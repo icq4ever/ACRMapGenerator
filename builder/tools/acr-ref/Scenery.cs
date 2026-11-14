@@ -183,7 +183,10 @@ internal static class Scenery
         cfg.Arr("persistent", "hide_actor_classes").Cast<string>().ToHashSet(),
         cfg.Arr("persistent", "hide_meshes").Cast<string>().Select(x => new Regex(x)).ToArray());
 
-    public static JsonObject Build(string legacy, string outRoot, Toml cfg, string usmap, bool actorHidden = false)
+    /// fill (fork extension): edits the package before the hiding pass (e.g. HismEdit.Fill) and returns component exports
+    /// that must stay visible, with a report stored under "fill".
+    public static JsonObject Build(string legacy, string outRoot, Toml cfg, string usmap, bool actorHidden = false,
+                                   Func<LegacyPackage, (HashSet<int> keep, JsonObject report)>? fill = null)
     {
         var path = HostPaths.Resolve(legacy, Persistent);
         var raw = (File.ReadAllBytes(path), File.ReadAllBytes(Path.ChangeExtension(path, ".uexp")));
@@ -221,6 +224,9 @@ internal static class Scenery
             ["moves"] = new JsonObject(moves.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))),
         };
 
+        var keep = new HashSet<int>();
+        if (fill is not null) { var (k, fr) = fill(pkg); keep = k; report["fill"] = fr; }
+
         // persistent actors
         var mappings = new FileUsmapTypeMappingsProvider(usmap, StringComparer.OrdinalIgnoreCase).MappingsForGame!;
         var byRule = new SortedDictionary<string, int>();
@@ -234,7 +240,8 @@ internal static class Scenery
             actorsHidden++;
             actorNames.Add(pkg.ExportName(actor));
             byRule[rule] = byRule.GetValueOrDefault(rule) + 1;
-            if (!actorHidden) { }
+            bool keepsSome = comps.Any(keep.Contains);   // an actor holding a refilled component keeps bHidden off
+            if (!actorHidden || keepsSome) { }
             else if (WithActorHidden(mappings, pkg.ExportClass(actor), pkg.GetExportData(actor)) is { } hiddenData)
             {
                 pkg.SetExportData(actor, hiddenData);
@@ -243,6 +250,7 @@ internal static class Scenery
             else actorFlagSkipped[pkg.ExportClass(actor)] = actorFlagSkipped.GetValueOrDefault(pkg.ExportClass(actor)) + 1;
             foreach (var c in comps)
             {
+                if (keep.Contains(c)) continue;
                 var ccls = pkg.ExportClass(c);
                 if (VisibleSlot(mappings, ccls) is not { } slot) continue;   // not a scene component (or not in the mappings)
                 var d = pkg.GetExportData(c);
@@ -455,8 +463,10 @@ internal static class Scenery
         C(forwardNames.ToHashSet().SetEquals(plan.KeepCells),
           $"scenery: {forward} of {total} streaming cells load in the forward variant ({string.Join(", ", forwardNames)}); kept: {string.Join(", ", plan.KeepCells)}");
         var mappings = new FileUsmapTypeMappingsProvider(usmap, StringComparer.OrdinalIgnoreCase).MappingsForGame!;
-        int actors = 0, comps = 0, hidden = 0;
+        int actors = 0, comps = 0, hidden = 0, kept = 0;
         var found = new HashSet<string>();
+        // components refilled by the build (fork extension, report scenery.fill.component = "<actor>.<component>") stay visible
+        var keepName = report?["fill"]?["component"]?.GetValue<string>();
         foreach (var (a, _, cs) in HiddenActors(pkg, plan, expected))
         {
             actors++;
@@ -464,12 +474,15 @@ internal static class Scenery
             foreach (var c in cs)
             {
                 if (VisibleSlot(mappings, pkg.ExportClass(c)) is not { } slot) continue;
+                if (keepName == $"{pkg.ExportName(a)}.{pkg.ExportName(c)}") { kept++; continue; }
                 comps++;
                 int p = 0;
                 if (Unv.ReadHeader(pkg.GetExportData(c), ref p).Any(s => s.Index == slot && s.Zero)) hidden++;
             }
         }
-        C(actors > 0 && hidden == comps, $"scenery: {hidden} of {comps} scene components of {actors} hidden persistent actors have bVisible = false");
+        C(actors > 0 && hidden == comps && kept == (keepName is null ? 0 : 1),
+          $"scenery: {hidden} of {comps} scene components of {actors} hidden persistent actors have bVisible = false" +
+          (keepName is null ? "" : $"; {kept} refilled component kept visible ({keepName})"));
         if (report?["persistent"]?["actors_bhidden"]?.GetValue<int>() is { } flagged && flagged > 0)
         {
             // the HLOD runtime switches its actors' components with SceneComponent::SetVisibility, overriding bVisible;

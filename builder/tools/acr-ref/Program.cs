@@ -47,6 +47,7 @@ internal static class Program
                 "scenery-survey" => Scenery.Survey(opts),
                 "scenery-actor-slots" => Scenery.ActorSlots(opts),
                 "mesh-uv" => MeshUv.Run(opts),
+                "hism-probe" => HismEdit.Probe(opts),
                 "sky-slots" => Sky.Probe(opts),
                 "tex-scan" => TexScan.Textures(opts),
                 "mic-scan" => TexScan.Materials(opts),

@@ -182,7 +182,8 @@ internal static class StageBuild
         if (o.Named.GetValueOrDefault("scenery") is { } sceneryCfg)
         {
             report["options"]!["scenery"] = sceneryCfg;
-            report["scenery"] = Scenery.Build(legacy, outRoot, Toml.Load(sceneryCfg), o.Usmap, o.Named.GetValueOrDefault("scenery-actor-hidden") == "1");
+            report["scenery"] = Scenery.Build(legacy, outRoot, Toml.Load(sceneryCfg), o.Usmap, o.Named.GetValueOrDefault("scenery-actor-hidden") == "1",
+                                              TreeFill(o, pl));
         }
         if (o.Named.GetValueOrDefault("names") is { } namesCfg)
         {
@@ -209,6 +210,32 @@ internal static class StageBuild
 
         int failures = Check(outRoot, ir, pl, hostColliders, Console.Out, report);
         return failures == 0 ? 0 : 5;
+    }
+
+    /// (fork extension, experimental) --trees <json: [[x, ground y, z, height m, yaw deg], ...] in IR metres>
+    /// --trees-target <actor>/<HISM component> --trees-root <x,y,z cm,yaw deg> --trees-mesh <origin xyz, extent xyz cm>:
+    /// refills one host tree container (HismEdit.Fill) and keeps it visible.
+    static Func<LegacyPackage, (HashSet<int>, JsonObject)>? TreeFill(Options o, Placement pl)
+    {
+        if (o.Named.GetValueOrDefault("trees") is not { } treesPath) return null;
+        float[] Nums(string k) => (o.Named.GetValueOrDefault(k) ?? throw new ArgumentException($"--{k} is required with --trees"))
+            .Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        var tgt = (o.Named.GetValueOrDefault("trees-target") ?? throw new ArgumentException("--trees-target is required with --trees")).Split('/');
+        var root = Nums("trees-root"); var mesh = Nums("trees-mesh");
+        var target = new HismEdit.Target(tgt[0], tgt[1], new Vector3(root[0], root[1], root[2]), root[3],
+                                         new Vector3(mesh[0], mesh[1], mesh[2]), new Vector3(mesh[3], mesh[4], mesh[5]));
+        float meshHeight = 2 * target.MeshExtent.Z;
+        var trees = JsonNode.Parse(File.ReadAllText(treesPath))!.AsArray().Select(t =>
+        {
+            var a = t!.AsArray().Select(x => x!.GetValue<double>()).ToArray();
+            var u = pl.ToUe([a[0], a[1], a[2]]);
+            return new HismEdit.Tree(new Vector3((float)u.X, (float)u.Y, (float)u.Z), (float)(a[3] * 100 / meshHeight), (float)a[4]);
+        }).ToList();
+        return pkg =>
+        {
+            var (e, rep) = HismEdit.Fill(pkg, target, trees);
+            return (new HashSet<int> { e }, rep);
+        };
     }
 
     static RoadProbe NewProbe(Ir ir, Placement pl, string objCfg)
