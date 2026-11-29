@@ -57,7 +57,7 @@ blender --python scripts/blender_view_package.py -- data/<stage>/package/<packag
 
 `builder/` builds a Stage IR into an ACR stage mod on your PC, using your own copy of the game. It is
 [ACR Extra Stages](https://github.com/cherrymcgerry/acr-extrastages) by cherrymcgerry (MIT OR Apache-2.0),
-included from our fork [icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages), which adds building
+included from my fork [icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages), which adds building
 from a Stage IR without any DR2 data, menu registration from the IR, pace notes and installing next to other stage
 mods. Its licence files and notices are in `builder/`.
 
@@ -77,7 +77,7 @@ pwsh -File scripts\install-ir-stages.ps1 -Prefix zz_acrmg -Check                
 ```
 
 Stages from this tool are packed as `zz_acrmg_*` under `/Game/AcrMg`. Menu name, location, country flag, surface,
-length, logo and the route/elevation images come from the IR's `stage.json`. Install stacks our menu tables on top of
+length, logo and the route/elevation images come from the IR's `stage.json`. Install stacks ACRMG's menu tables on top of
 every other installed stage mod (e.g. Sando, Thiérache); re-run it after adding, updating or removing another stage
 mod, or after a game update.
 

@@ -12,7 +12,7 @@ open data (LiDAR, OSM, ...) ──► generator (src/) ──► Stage IR ──
 - **Generator (`src/`, Python):** fetching open geodata, extracting the road and its profile, building physics
   ground and scenery, writing Stage IR (and the stage package for previews). It never touches game files.
 - **Builder (`builder/`, .NET / PowerShell):** everything that touches game files (cooking, baked physics, menu
-  tables, paks, install). It is ACR Extra Stages (cherrymcgerry) from our fork, included as a git subtree, and
+  tables, paks, install). It is ACR Extra Stages (cherrymcgerry) from my fork, included as a git subtree, and
   reads only the Stage IR from the generator. Keeping the IR as the only interface means the generator only ever
   handles open data.
 

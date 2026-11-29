@@ -55,7 +55,7 @@ blender --python scripts/blender_view_package.py -- data/<stage>/package/<packag
 ## ACR로 빌드하기
 
 `builder/`는 본인 PC에서 본인이 가진 게임을 사용해 Stage IR을 ACR 스테이지 모드로 빌드합니다. cherrymcgerry의
-[ACR Extra Stages](https://github.com/cherrymcgerry/acr-extrastages)(MIT OR Apache-2.0)를 우리 포크
+[ACR Extra Stages](https://github.com/cherrymcgerry/acr-extrastages)(MIT OR Apache-2.0)를 제 포크
 [icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages)에서 가져온 것입니다. 포크는 DR2 데이터 없이
 Stage IR에서 빌드하기, IR로 메뉴 등록, 페이스노트, 다른 스테이지 모드와 함께 설치하기를 추가했습니다.
 라이선스 파일과 고지문은 `builder/` 안에 있습니다.
@@ -77,7 +77,7 @@ pwsh -File scripts\install-ir-stages.ps1 -Prefix zz_acrmg -Check                
 
 이 도구로 만든 스테이지는 `/Game/AcrMg` 아래 `zz_acrmg_*` 파일로 만들어집니다. 메뉴의 스테이지 이름, 지역, 국기, 노면,
 길이, 로고, 경로·고도 그림은 IR의 `stage.json`에서 가져옵니다. 설치할 때는 이미 설치된 다른 스테이지 모드(Sando,
-Thiérache 등)의 메뉴 표 위에 우리 표를 쌓습니다. 다른 스테이지 모드를 설치, 업데이트, 삭제했거나 게임이 업데이트되면
+Thiérache 등)의 메뉴 표 위에 ACRMG의 표를 쌓습니다. 다른 스테이지 모드를 설치, 업데이트, 삭제했거나 게임이 업데이트되면
 설치를 다시 실행하세요.
 
 - **오프라인 전용.** 빌드한 스테이지는 오프라인 싱글 플레이용입니다. 온라인이나 리더보드 모드에서는 쓰지 마세요.

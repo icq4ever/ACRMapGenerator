@@ -15,12 +15,12 @@ uv run acr-map-generator stage-ir <stage> --from-m A --to-m B
 
 Output: `data/<stage>/stage_ir/<id>/` with `stage.json`, `collision.glb` and `render/vista.glb`.
 
-## What we write
+## What ACRMG writes
 
 The builder reads (`StageBuild.Ir.Load`): `id`, `name`, `length_m`, `total_distance_m`, `centreline` with one gate
 per point, `timing` (type, gate, distance), optional `triggers`, and `collision` {bounds, triangles, meshes}.
 
-| Field | Our source |
+| Field | Source in ACRMG |
 |---|---|
 | frame | stage frame converted to x east, y up, z south (right-handed, metres, glTF convention), absolute elevation |
 | `centreline`, `gates[]` | LiDAR centreline every 10 m (plus exact timing points). `left`/`right` from the measured width and crossfall; `right` = cross(forward, +Y), checked on export |
@@ -73,7 +73,7 @@ build <stage> ──► stage_ir/<id>/ ──► scripts/gen-ir-spec.ps1 -Ir <IR
 ```
 
 The building happens on the player's PC, because it needs the player's own copy of the game. The builder in
-`builder/` is ACR Extra Stages, which upstream builds DiRT Rally 2.0 stages only. Our fork
+`builder/` is ACR Extra Stages, which upstream builds DiRT Rally 2.0 stages only. My fork
 ([icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages), included here as a git subtree) adds an IR
 mode for IRs from other producers. A stage spec with `IrDir` is built without the DR2-only options, and
 `scripts/gen-ir-spec.ps1` writes that spec from the IR's `stage.json`. `-Id` is the ACR row/package name: letters
@@ -91,7 +91,7 @@ The authoritative contract is [builder/docs/stage-ir.md](../builder/docs/stage-i
 section **"IRs from other producers (no DR2 data)"**.
 Summary for this producer:
 
-| IR key | Used for | We write |
+| IR key | Used for | ACRMG writes |
 |---|---|---|
 | `schema`, `version` | must be `acrxs/stage-ir`, ≥ 2 | yes |
 | `name` | track and stage name in the menu | `[stage] name` (+ section range) |
@@ -102,7 +102,7 @@ Summary for this producer:
 | `collision` + `collision.glb`, `surfaces[]` | physics ground; material names are surface codes mapped to `PM_*` | yes |
 | `location.name` | menu location: the text before the first comma ("Corsica, FR" → "Corsica") | `"<[location] name>, <country>"` |
 | `location.country` | flag (ISO 3166 alpha-2) | yes |
-| `surface_segments[]` | the longest `surface` picks the menu surface and the vanilla location copied for it | yes (our extension) |
+| `surface_segments[]` | the longest `surface` picks the menu surface and the vanilla location copied for it | yes (an ACRMG extension) |
 | `sources.attribution[]` | the location's info-box text ("Corsica. Built from …") | from the manifest |
 | `sources.credit` | appended to the info box ("… Made with ACR Map Generator.") | yes |
 | `render/vista.glb` | distant terrain ring | when the `vista` step ran |
@@ -110,7 +110,7 @@ Summary for this producer:
 | `pacenotes.tokens[]` | co-driver calls (format below); **without them the stage has no calls** | yes (from the centreline) |
 | `objects` | object collision | not yet |
 
-Ignored by the build (kept for our own use): `structures`, `links`, `validation`, `surface_mix`, `sources` beyond
+Ignored by the build (kept for ACRMG's own use): `structures`, `links`, `validation`, `surface_mix`, `sources` beyond
 `attribution`, `location.id` / `surface` / `archive` / `route_index`.
 
 ### Pace notes format

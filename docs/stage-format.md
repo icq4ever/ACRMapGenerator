@@ -5,7 +5,7 @@ underscores). The models in `src/acr_map_generator/core/stage.py` are the source
 Make a file with `import-route <id> <route file>` ([route-import.md](route-import.md)) or `new <id>` (copies
 [`stages/_template.toml`](../stages/_template.toml)), then `validate <id>`.
 
-The format is our own and follows **Assetto Corsa Rally's** own structure: a menu location, a stage, three timed
+The format is ACRMG's own and follows **Assetto Corsa Rally's** own structure: a menu location, a stage, three timed
 sectors and a stop zone. Surfaces use ACR's physical material names. It replaces an earlier format that was
 modelled on rally-maps.com stage pages (see [From the deprecated format](#from-the-deprecated-format)).
 

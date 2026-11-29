@@ -48,7 +48,7 @@ hand and take geometry from LiDAR/OSM.
 - RBR / RallySimFans: real-world stages, including photogrammetry.
 - ACR official: laser-scanned real stages.
 - BeamNG: Pikes Peak LIDAR Edition; MapNG (real-world terrain generator); EarthNG.
-- acr-extrastages: DiRT Rally 2.0 → ACR stage converter; its Stage IR is our output format.
+- acr-extrastages: DiRT Rally 2.0 → ACR stage converter; its Stage IR is ACRMG's output format.
 
 ## Own capture (future, e.g. Korean roads)
 
