@@ -23,8 +23,8 @@ Each step also has a command-line form, so stages can be made and rebuilt withou
 - **Stage file format** `acrmg/stage` v1, modelled on the game's tables ([stage-format.md](stage-format.md)).
 - **Route files** (KML, KMZ, GPX, GeoJSON): one file is a location, one folder a stage; placemarks for start,
   splits, finish, stop and surface changes; `import-route --all` ([route-import.md](route-import.md)).
-- **Surfaces** from the game's own physical materials (wiki: Surfaces); without surface placemarks they come from
-  OSM's tags.
+- **Surfaces** from the game's own physical materials (wiki: Surfaces). Without surface placemarks they will come
+  from OSM's tags (PR #14).
 
 ## Now: the app
 
