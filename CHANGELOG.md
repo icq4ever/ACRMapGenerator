@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- App icon: a folded map (forest, river, roads) with a roadbook tulip and the call R3 (`assets/icon/`: SVG
+  sources and PNGs); the GUI window and its page use it, and the README shows it.
 - GUI (preview, `uv run --extra gui acr-map-generator-gui [file]`): a route file as a folder tree (location,
   stages, line and placemarks) and a map of all its stages, matched to OSM roads in the background; per stage the
   route coloured by surface, OSM's surfaces, timing badges (S, 1, 2, F, STOP) and surface tags, warnings, the

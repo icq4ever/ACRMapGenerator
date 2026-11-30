@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16">
+  <!-- ACR Map Generator icon for 16-24 px: the map without roads or the call, a heavier tulip -->
+  <defs><clipPath id="map"><path d="M7 15 L23 9 L41 15 L57 9 L57 49 L41 55 L23 49 L7 55 Z"/></clipPath></defs>
+  <rect width="64" height="64" rx="12" fill="#e7ebe1"/>
+  <path d="M7 15 L23 9 L41 15 L57 9 L57 49 L41 55 L23 49 L7 55 Z" fill="#bcd3ae"/>
+  <path d="M23 9 L41 15 L41 55 L23 49 Z" fill="#a6c297"/>
+  <g clip-path="url(#map)">
+    <path d="M42 34 C47 29 55 30 57 35 L57 49 L46 53 C40 48 38 39 42 34 Z" fill="#8fb27f"/>
+    <path d="M5 50 C14 44 12 36 20 32 S30 30 33 24 S40 12 50 10" fill="none" stroke="#6f9fc4" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+  <path d="M22 32 L22 8" stroke="#22262e" stroke-width="3.5"/>
+  <path d="M22 52 L22 32 L38.5 24.5" fill="none" stroke="#22262e" stroke-width="7"/>
+  <path d="M52 18.2 L41.8 32.1 L34.9 16.6 Z" fill="#22262e"/>
+</svg>

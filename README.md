@@ -1,3 +1,5 @@
+<img src="assets/icon/acrmg.svg" alt="" width="96" align="right">
+
 # ACR Map Generator
 
 **English** | [한국어](README.ko.md)

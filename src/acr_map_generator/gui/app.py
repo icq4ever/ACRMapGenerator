@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 WEB = Path(__file__).parent / "web"
+ICON = Path(__file__).parent / "icon.ico"  # from assets/icon/acrmg.svg (16-24 px: acrmg-small.svg)
 
 
 def main() -> None:
@@ -24,6 +25,7 @@ def main() -> None:
     clear_web_cache(storage_dir())
     webview.start(
         http_server=True,
+        icon=str(ICON),
         debug=os.environ.get("ACRMG_GUI_DEBUG") == "1",
         private_mode=False,  # keeps per-viewer settings (panel width) between runs
         storage_path=str(storage_dir()),  # the app's own browser data: not shared with other WebView2 windows
