@@ -728,15 +728,36 @@ class Api:
         return pacenote_view(st.stage_id)
 
     @_safe
-    def satellite_tiles(self) -> dict:
-        """The map's satellite background outside France (gui/satellite.py): its tile URL template and zoom range."""
+    def backgrounds(self) -> dict:
+        """The map's imagery backgrounds: the satellite one made by the app (gui/satellite.py; its tile URL template,
+        zoom range) and the countries' own (imagery providers' map_layers, each with its provider's area)."""
+        from ..core import registry
+        from ..sources.imagery.sentinel2 import Sentinel2
         from . import satellite
         from .files import FileServer
 
         if self._files is None:
             self._files = FileServer()
         url = self._files.made_url(satellite.from_path, "image/jpeg") + "{z}/{x}/{y}.jpg"
-        return {"url": url, "min_zoom": satellite.MIN_ZOOM, "native_zoom": satellite.NATIVE_ZOOM}
+        return {
+            "satellite": {
+                "url": url,
+                "min_zoom": satellite.MIN_ZOOM,
+                "native_zoom": satellite.NATIVE_ZOOM,
+                "attribution": Sentinel2.info.attribution,
+            },
+            "national": [
+                {
+                    "name": m.name,
+                    "url": m.url,
+                    "attribution": m.attribution,
+                    "max_native_zoom": m.max_native_zoom,
+                    "sharpest": m.sharpest,
+                    "envelope": list(info.envelope),
+                }
+                for info, m in registry.map_layers()
+            ],
+        }
 
     @_safe
     def terrain_view(self, key: str) -> dict:

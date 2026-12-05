@@ -28,6 +28,19 @@ USER_AGENT = "acr-map-generator/0.1"
 
 
 @dataclass(frozen=True)
+class MapLayer:
+    """A background the app's map can show where the provider serves (its SourceInfo.envelope): web map tiles."""
+
+    name: str  # in the layers menu, e.g. "IGN aerial (France)"
+    url: str  # tile URL template with {z}, {x}, {y} (EPSG:3857, the usual web map grid)
+    attribution: str  # shown at the map's corner while the layer is on
+    max_native_zoom: int = 19  # the last level the server has; closer, the tiles are enlarged
+    # the country's sharpest imagery: what B shows there, laid over Sentinel-2 in "Aerial / satellite", and where it
+    # has a tile the app makes no Sentinel-2 tile (gui/satellite.py)
+    sharpest: bool = False
+
+
+@dataclass(frozen=True)
 class SourceInfo:
     id: str  # stable identifier used in area files and on the CLI, e.g. "ign_lidarhd"
     kind: str  # one of KINDS
@@ -47,6 +60,9 @@ class SourceInfo:
     # Imagery: metres per pixel of the source's images (e.g. 0.2 for IGN BD ORTHO, 10 for Sentinel-2): it is not
     # fetched finer than that (process/imagery.tiers_for). 0: unknown, fetched as fine as the build asks.
     res: float = 0.0
+    # Imagery: the provider's own backgrounds for the app's map (gui/api.backgrounds), listed while the map is over
+    # its envelope.
+    map_layers: tuple[MapLayer, ...] = ()
 
     def contains(self, lon: float, lat: float) -> bool:
         if self.envelope is None:
@@ -166,6 +182,11 @@ def select(kind: str, area: Area, provider_id: str | None = None) -> Provider:
         if p.covers(area):
             return p
     raise LookupError(f"no {kind} provider covers area {area.name!r}")
+
+
+def map_layers() -> list[tuple[SourceInfo, MapLayer]]:
+    """The national backgrounds for the app's map, with the provider each comes from (its envelope, country)."""
+    return [(p.info, m) for p in providers("imagery") if p.info.envelope is not None for m in p.info.map_layers]
 
 
 def native_crs(lon: float, lat: float) -> str:

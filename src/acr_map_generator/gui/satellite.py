@@ -1,9 +1,9 @@
-"""The map's satellite background outside France: web map tiles (EPSG:3857, z/x/y) made from Copernicus Sentinel-2
-on request, only those the page shows (sources/imagery/sentinel2.py), cached in the app's cache folder.
+"""The map's satellite background: web map tiles (EPSG:3857, z/x/y) made from Copernicus Sentinel-2 on request, only
+those the page shows (sources/imagery/sentinel2.py), cached in the app's cache folder.
 
 Made from zoom MIN_ZOOM (a tile about 20 km across) to NATIVE_ZOOM (about 10 m per pixel, Sentinel-2's own); the page
-enlarges the native tiles beyond. Where IGN's aerial imagery serves the same tile (France), none is made: the page
-shows IGN's over it.
+enlarges the native tiles beyond. Where a country's sharpest aerial imagery (an imagery provider's MapLayer with
+sharpest set, e.g. IGN's in France) has the same tile, none is made: the page shows that one over it.
 """
 
 from __future__ import annotations
@@ -20,10 +20,6 @@ from ..core import paths
 MIN_ZOOM, NATIVE_ZOOM = 11, 14
 PX = 256
 HALF = 20037508.342789244  # EPSG:3857 half extent (m)
-IGN_TILE = (
-    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM"
-    "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg"
-)
 _reads = threading.BoundedSemaphore(4)  # scenes read at once: the page asks for a screenful of tiles together
 
 
@@ -47,16 +43,34 @@ def _scenes(z: int, x: int, y: int) -> tuple[dict, ...]:
     return tuple(sentinel2.search((w, s, e, n)))
 
 
-def _ign_has(z: int, x: int, y: int) -> bool:
-    try:
-        r = requests.get(IGN_TILE.format(z=z, x=x, y=y), timeout=10)
-        return r.ok and r.headers.get("content-type", "").startswith("image/")
-    except requests.RequestException:
-        return False
+def _aerials_over(z: int, x: int, y: int) -> list[str]:
+    """The tile URL templates of the countries' sharpest aerial imagery whose area overlaps the tile."""
+    from ..core import registry
+
+    minx, miny, maxx, maxy = bounds(z, x, y)
+    (w, s), (e, n) = _lonlat(minx, miny), _lonlat(maxx, maxy)
+    found = []
+    for info, layer in registry.map_layers():
+        ew, es, ee, en = info.envelope
+        if layer.sharpest and w <= ee and ew <= e and s <= en and es <= n:
+            found.append(layer.url)
+    return found
+
+
+def _national_has(z: int, x: int, y: int) -> bool:
+    """Whether a country's sharpest aerial imagery has this tile (asked only where one's area overlaps it)."""
+    for url in _aerials_over(z, x, y):
+        try:
+            r = requests.get(url.format(z=z, x=x, y=y), timeout=10)
+        except requests.RequestException:
+            continue
+        if r.ok and r.headers.get("content-type", "").startswith("image/"):
+            return True
+    return False
 
 
 def tile(z: int, x: int, y: int, folder: Path | None = None) -> bytes | None:
-    """The JPEG of a tile, or None (out of the zoom range, IGN serves it, or no clear scene there)."""
+    """The JPEG of a tile, or None (out of the zoom range, a country's aerial imagery has it, or no clear scene)."""
     from ..sources.imagery import sentinel2
 
     if not MIN_ZOOM <= z <= NATIVE_ZOOM or not (0 <= x < 2**z and 0 <= y < 2**z):
@@ -69,7 +83,7 @@ def tile(z: int, x: int, y: int, folder: Path | None = None) -> bytes | None:
     if none.is_file():
         return None
     f.parent.mkdir(parents=True, exist_ok=True)
-    if _ign_has(z, x, y):
+    if _national_has(z, x, y):
         none.touch()
         return None
     k = 2 ** (z - MIN_ZOOM)

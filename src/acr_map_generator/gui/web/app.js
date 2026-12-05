@@ -46,57 +46,55 @@ const MAX_ZOOM = 22; // closer than the tiles go (19): to place points on a hair
 // one: the OSM map up to zoom 10 under it) would otherwise pull the map out as they are added one by one;
 // no zoom on double-click: double-click edits (rounds a vertex, ends a line) and zooming in by mistake loses the place
 const map = L.map("map", { zoomControl: true, minZoom: 0, maxZoom: MAX_ZOOM, doubleClickZoom: false }).setView([46.5, 2.5], 6);
-const IGN = (layer) =>
-  "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM" +
-  `&LAYER=${layer}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg`;
 const bases = {
   OpenStreetMap: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxNativeZoom: 19, // the last level the server has; past it the tiles are enlarged
     maxZoom: MAX_ZOOM,
     attribution: "© OpenStreetMap contributors",
   }),
-  // the best imagery there is: IGN's aerial (20 cm) in France, over Sentinel-2 (10 m, made by the app from
-  // zoom 11: satellite.js below) elsewhere; zoomed out further, the OSM map under them
+  // the best imagery there is: a country's own aerial where there is one, over Sentinel-2 (10 m, made by the app
+  // from zoom 11: gui/satellite.py) elsewhere; zoomed out further, the OSM map under them. The imagery is added once
+  // the app gives it (addBackgrounds)
   "Aerial / satellite": L.layerGroup([
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 10, zIndex: 0, attribution: "© OpenStreetMap contributors" }),
-    L.tileLayer(IGN("ORTHOIMAGERY.ORTHOPHOTOS"), {
-      maxNativeZoom: 19, // the last level the server has; past it the tiles are enlarged
-      maxZoom: MAX_ZOOM,
-      zIndex: 2,
-      attribution: "© IGN – BD ORTHO (Etalab 2.0)",
-    }),
   ]),
-  // a country's own imagery, listed while the map is over that country (NATIONAL below)
-  "IGN aerial (France)": L.tileLayer(IGN("ORTHOIMAGERY.ORTHOPHOTOS"), {
-    maxNativeZoom: 19, // the last level the server has; past it the tiles are enlarged
-    maxZoom: MAX_ZOOM,
-    attribution: "© IGN – BD ORTHO (Etalab 2.0)",
-  }),
-  "IGN infrared (France)": L.tileLayer(IGN("ORTHOIMAGERY.ORTHOPHOTOS.IRC"), {
-    maxNativeZoom: 19, // the last level the server has; past it the tiles are enlarged
-    maxZoom: MAX_ZOOM,
-    attribution: "© IGN – BD ORTHO IRC (Etalab 2.0)",
-  }),
 };
 bases.OpenStreetMap.addTo(map);
-// where each country's own background serves (IGN: metropolitan France and Corsica, as sources/imagery/ign_bdortho.py)
-const FRANCE = L.latLngBounds([41.3, -5.5], [51.2, 9.7]);
-const NATIONAL = { "IGN aerial (France)": FRANCE, "IGN infrared (France)": FRANCE };
-const SHARPEST = ["IGN aerial (France)"]; // a country's high-resolution aerial imagery: what B shows there
+// a country's own backgrounds (the imagery providers' map layers, sources/imagery/), listed while the map is over
+// the provider's area
+const NATIONAL = {}; // name -> its area
+const SHARPEST = []; // a country's sharpest aerial imagery: what B shows there
+// a country's sharpest aerial in "Aerial / satellite", there only while the view overlaps its area (else its
+// attribution would show far from it): [layer, area]
+const OVER_SATELLITE = [];
 const shownBases = () => Object.keys(bases).filter((n) => !NATIONAL[n] || NATIONAL[n].contains(map.getCenter()));
-// Sentinel-2 under IGN's, once the app gives its tile address (pywebviewready)
-async function addSatellite() {
-  const s = await window.pywebview.api.satellite_tiles();
-  if (!s || s.error) return;
+// the imagery backgrounds the app gives (pywebviewready): Sentinel-2, and each country's own over it in its area
+async function addBackgrounds() {
+  const b = await window.pywebview.api.backgrounds();
+  if (!b || b.error) return;
+  const sat = b.satellite;
   bases["Aerial / satellite"].addLayer(
-    L.tileLayer(s.url, {
-      minZoom: s.min_zoom,
-      maxNativeZoom: s.native_zoom, // about 10 m per pixel: Sentinel-2's own; closer, the tiles are enlarged
+    L.tileLayer(sat.url, {
+      minZoom: sat.min_zoom,
+      maxNativeZoom: sat.native_zoom, // about 10 m per pixel: Sentinel-2's own; closer, the tiles are enlarged
       maxZoom: MAX_ZOOM,
       zIndex: 1,
-      attribution: "Contains modified Copernicus Sentinel data (Sentinel-2)",
+      attribution: sat.attribution,
     }),
   );
+  for (const n of b.national) {
+    const [west, south, east, north] = n.envelope;
+    const area = L.latLngBounds([south, west], [north, east]);
+    // tiles asked for only over the provider's area
+    const opts = { maxNativeZoom: n.max_native_zoom, maxZoom: MAX_ZOOM, bounds: area, attribution: n.attribution };
+    bases[n.name] = L.tileLayer(n.url, opts);
+    NATIONAL[n.name] = area;
+    if (n.sharpest) {
+      SHARPEST.push(n.name);
+      OVER_SATELLITE.push([L.tileLayer(n.url, { ...opts, zIndex: 2 }), area]);
+    }
+  }
+  listNational();
 }
 const layers = {
   overview: L.layerGroup().addTo(map), // every visible stage as drawn
@@ -297,7 +295,13 @@ function nextBase() {
 // a country's own backgrounds are in the menu while the map is over that country; leaving it with one of them on
 // goes back to the aerial / satellite one
 const listed = new Set(shownBases());
-map.on("moveend", () => {
+function listNational() {
+  const view = map.getBounds();
+  for (const [layer, area] of OVER_SATELLITE) {
+    const g = bases["Aerial / satellite"];
+    if (view.intersects(area)) g.hasLayer(layer) || g.addLayer(layer);
+    else if (g.hasLayer(layer)) g.removeLayer(layer);
+  }
   for (const [name, area] of Object.entries(NATIONAL)) {
     const here = area.contains(map.getCenter());
     if (here && !listed.has(name)) {
@@ -309,7 +313,8 @@ map.on("moveend", () => {
       listed.delete(name);
     }
   }
-});
+}
+map.on("moveend", listNational);
 const routeOn = { value: true };
 function setRoute(on) {
   routeOn.value = on;
@@ -369,7 +374,7 @@ const Tools = L.Control.extend({
     mk("tool-zone", "zone", "Z", "Side-road zone: draw a polygon and give the side roads' length in it", () => zone.toggle());
     group("tools-tools", "Tools");
     mk("tool-measure", "measure", "D", "Measure distances: click to add points; near the route they snap to it", () => measure.toggle());
-    mk("tool-base", "base", "B", "Background: the map, or the sharpest imagery here (the country's own aerial where there is one, IGN in France; else satellite)", nextBase);
+    mk("tool-base", "base", "B", "Background: the map, or the sharpest imagery here (the country's own aerial where there is one, e.g. IGN in France; else satellite)", nextBase);
     L.DomEvent.disableClickPropagation(d);
     return d;
   },
@@ -3083,7 +3088,7 @@ function wireProjects() {
 
 // --- wiring ---
 window.addEventListener("pywebviewready", async () => {
-  addSatellite();
+  addBackgrounds();
   state.info = await api("info");
   $("gravel").replaceChildren(...state.info.gravels.map((g) => el("option", { value: g, textContent: g })));
   $("gravel").onchange = () => {

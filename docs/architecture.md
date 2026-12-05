@@ -98,7 +98,10 @@ To add a provider:
      points (ASPRS, 2 = ground) near the line. COPC: `core/copc.Reader` (its `gap` is the server's request limit).
      `SourceInfo.density` (points/m²) sets the grid it is read into (0.5 m, or 1 m under 8 points/m²).
    - imagery (`ImageryProvider`): `fetch_jpeg(bbox, px, crs)`; `SourceInfo.res` (m per pixel) keeps it from being
-     fetched finer than it is.
+     fetched finer than it is. A national provider may also declare backgrounds for the app's map
+     (`SourceInfo.map_layers`, `registry.MapLayer`: name, web map tile URL, attribution); they are listed while the
+     map is over its envelope. The one with `sharpest` set is what B shows there, lies over Sentinel-2 in
+     "Aerial / satellite", and where it has a tile the app makes no Sentinel-2 tile.
 2. Call `register(...)` at module level and import the module in `sources/<kind>/__init__.py`.
    Selection tries providers with an envelope (national) before those without (worldwide fallbacks: Copernicus
    DEM, Sentinel-2), each group in import order.

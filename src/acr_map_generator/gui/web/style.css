@@ -176,7 +176,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* no browser focus box around a clicked route line or marker */
 .leaflet-container path.leaflet-interactive:focus,
-.leaflet-container .leaflet-marker-icon:focus { outline: none; }
+.leaflet-container .leaflet-marker-icon:focus,
+.leaflet-container:focus { outline: none; } /* nor around the map itself once clicked: its keys work without it */
 
 /* tape measure */
 .map-tools a.active { background: #ffd400; color: #111; }

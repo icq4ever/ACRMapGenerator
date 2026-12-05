@@ -30,6 +30,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A country's own map backgrounds are declared by its imagery provider (`SourceInfo.map_layers`), no longer written
+  into the page: a country added with its aerial imagery gets the layers menu entries, B and "Aerial / satellite"
+  without changing the app. France looks the same. Outside a country's area its tiles are no longer asked for (the
+  page asked IGN for every tile, and the app checked IGN before making each Sentinel-2 tile anywhere), and its
+  attribution is no longer shown there ("© IGN" over Wales).
+- No focus box around the map once it is clicked.
 - Ready for providers of other countries (#38): each kind's provider methods are written down
   (`core/registry.py`: grids, point clouds, imagery) and take the stage's CRS; reading COPC point clouds is shared
   (`core/copc.py`, LAS point formats 6 to 10, with the server's request limit per provider); grids from rasters in
