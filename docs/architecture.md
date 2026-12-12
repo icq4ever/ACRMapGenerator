@@ -30,10 +30,11 @@ src/acr_map_generator/
     registry.py    data kinds, Provider protocol and each kind's (GridProvider, PointCloudProvider, ImageryProvider),
                    provider selection
     copc.py        reading COPC point clouds over HTTP near a line (any provider that serves COPC.LAZ)
-    laz.py         reading a whole LAZ/LAS file from the disk (point clouds without an index); near_kept: the points
-                   near a line kept in <project>/_lidar/near/, so a later build whose line moved less than
-                   KEEP_MARGIN m reads them instead of the whole file (the same points), and one with the
-                   same line and band takes the last read's selection of them (<file>.<n>.sel)
+    laz.py         reading a whole LAZ/LAS file from the disk (point clouds without an index), in batches, only the
+                   fields used; near_kept: the points near a line, without the coordinates of all, kept in
+                   <project>/_lidar/near/, so a later build whose line moved less than KEEP_MARGIN m reads them
+                   instead of the whole file (the same points), and one with the same line and band takes the last
+                   read's selection of them (<file>.<n>.sel)
     warp.py        grids from rasters in any CRS (write_grid), canopy as surface minus terrain (difference)
     manifest.py    <stage>/build/manifest.json: layers, licences, attribution, step fingerprints
     raster.py      bilinear DTM sampling, LayeredRaster, load_terrain()

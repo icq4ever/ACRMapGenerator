@@ -89,6 +89,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   scenery step asked for (set on France's far denser LiDAR), so no tree was placed. Each point cloud provider may now
   state its own least density; Estonia's is 3.0, at which Vissi SS1 gets 18,775 trees, 6.5-28 m tall, as its forest
   is. The stage needs building again (#207).
+- Scenery: the step no longer runs out of memory on a long stage with far trees the first time it reads the LiDAR
+  (Perafort SS8: "MemoryError: Unable to allocate 156. MiB"). A LiDAR file read whole keeps only the fields used, 14
+  bytes a point instead of the file's 42, and only the points near the road get coordinates (ICGC and Estonian point
+  clouds): Perafort SS8's scenery step 2.8 GB at most instead of 5.9 GB and 165 s instead of 219 s, with the same
+  trees, buildings and ground cover. A build that finds the points kept is as before.
 - **A call found by the app can be removed and moved again when a call added by hand is beside it** (4 ·
   Pacenotes). Its removal went to the added call instead, which silently went away, and the found call stayed: Remove
   did nothing and dragging it left a copy behind. A removal or change now only looks at the calls the app found

@@ -54,7 +54,7 @@ def test_read_all_cores_as_in_batches(tmp_path, monkeypatch):
     _write_laz(f, x, y, z, rng.integers(0, 4000, n), cls, returns)
     calls = []
     par = laz._decompress_parallel
-    monkeypatch.setattr(laz, "_decompress_parallel", lambda *a: calls.append(par(*a)))
+    monkeypatch.setattr(laz, "_decompress_parallel", lambda *a: calls.append(1) or par(*a))
     p = laz.read(f)
     assert calls  # read on all cores, not fallen back
     monkeypatch.setattr(laz, "_decompress_parallel", lambda *a: (_ for _ in ()).throw(RuntimeError("no")))
@@ -141,6 +141,30 @@ def test_near_kept_takes_the_last_selection_for_the_same_line(tmp_path, monkeypa
     assert len(measured) == 1  # another line: measured, and its selection kept
     assert _same(laz.near_kept(f, moved, 30.0, keep), ref[1, 30.0]) and len(measured) == 1
     assert _same(laz.near_kept(f, moved, 25.0, keep), ref[1, 25.0]) and len(measured) == 2
+
+
+def test_near_kept_whatever_the_batches_and_the_chunks(tmp_path, monkeypatch):
+    """The same points in the same order as the distance to the line gives, read and from those kept."""
+    rng = np.random.default_rng(6)
+    n = 130_000
+    x, y = rng.uniform(1000, 1300, n), rng.uniform(2000, 2300, n)
+    x[: n // 5] = np.round(x[: n // 5] / laz.NEAR_CELL) * laz.NEAR_CELL  # on the grid's lines
+    f = tmp_path / "t.laz"
+    _write_laz(f, x, y, rng.uniform(0, 50, n), rng.integers(0, 4000, n), rng.choice([2, 5, 8], n).astype(np.uint8),
+               (rng.integers(1, 3, n) | (2 << 4)).astype(np.uint8))  # fmt: skip
+    t = np.linspace(0, 1, 200)
+    line = np.column_stack([1000 + 300 * t, 2150 + 40 * np.sin(4 * t)])
+    whole = laz.read(f)
+    dist = np.sqrt(((np.column_stack([whole.x, whole.y])[:, None] - line[None]) ** 2).sum(2)).min(1)
+    for band in (2.0, 13.0, 80.0, 500.0):
+        want = Points(*(getattr(whole, k)[dist <= band] for k in Points.__dataclass_fields__))
+        assert len(want.x)
+        for chunk, batch in ((777, 9_999), (33_333, 60_000), (n, n)):
+            monkeypatch.setattr(laz, "NEAR_CHUNK", chunk)
+            monkeypatch.setattr(laz, "PAR_BATCH", batch)
+            assert _same(laz.near(whole, line, band), want)
+            for _ in ("read", "kept"):
+                assert _same(laz.near_kept(f, line, band, tmp_path / f"{band}_{chunk}"), want), (band, chunk)
 
 
 class _Resp:

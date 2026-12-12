@@ -3,8 +3,9 @@ COPC), so each is downloaded whole and read here (core/copc.py reads only the ch
 
 LAS 1.2-1.4, point formats 0-10: x, y, z, intensity, the returns and the classification (ASPRS: 2 is ground).
 Decompressed on all cores and, for point formats 6-10, only those fields (a 400 MB, 28 M point ICGC tile: 1.4 s instead
-of 22 s); the serial path, in batches, where that fails. Also: points near a line (`near`) and a resumable download
-(`download`) for the providers that read whole files.
+of 22 s); the serial path where that fails. Either in batches, those fields kept as 14 bytes a point (_REC) rather than
+the file's whole records (42 bytes a point in the ICGC's: 1 GB less for a 36 M point tile). Also: points near a line
+(`near`, `near_kept`) and a resumable download (`download`) for the providers that read whole files.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import io
 import os
 import struct
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import lazrs
@@ -22,7 +24,11 @@ import requests
 
 from .copc import Points
 
-BATCH = 50_000  # points decompressed at a time
+BATCH = 50_000  # points decompressed at a time (the serial path)
+PAR_BATCH = 2_000_000  # ... on all cores (36 M points: 2.8 s, 4.4 s all at once)
+# the fields read, packed: what _records gives and near_kept keeps
+_REC = np.dtype([("X", "<i4"), ("Y", "<i4"), ("Z", "<i4"), ("intensity", "<u2"), ("returns", "u1"),
+                 ("classification", "u1")])  # fmt: skip
 # The ground's ASPRS classes: 2, and 8, LAS 1.2's model key points (ground points kept for the terrain model, as the
 # ICGC's are). The point cloud step's road intensity and the scenery's ground both take these.
 GROUND_CLASSES = (2, 8)
@@ -48,7 +54,7 @@ def read(path: Path) -> Points:
 
 
 def _records(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-    """The file's point records (the fields read: _dtype), its scale, its offset and its point format."""
+    """The file's point records (the fields read, packed: _REC), its scale, its offset and its point format."""
     b = path.read_bytes()
     if b[:4] != b"LASF":
         raise ValueError(f"not a LAS/LAZ file: {path}")
@@ -70,20 +76,29 @@ def _records(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
             pos += 54 + length
         if laszip is None:
             raise ValueError(f"compressed, but no LASzip record: {path}")
-        raw = bytearray(n * record_len)
         try:
-            _decompress_parallel(b, data_off, laszip, raw, fmt)
+            recs = _decompress_parallel(b, data_off, laszip, fmt, record_len, n)
         except Exception:  # noqa: BLE001 - the serial path below reads what this one cannot
             src = io.BytesIO(b)
             src.seek(data_off)
             dec = lazrs.LasZipDecompressor(src, laszip)  # in batches: decompress_points() fails on some files
-            view = memoryview(raw)
-            for k in range(0, n, BATCH):
-                dec.decompress_many(view[k * record_len : min(n, k + BATCH) * record_len])
-        data = raw
+            recs = _packed(dec.decompress_many, n, fmt, record_len, BATCH)
     else:
-        data = b[data_off : data_off + n * record_len]
-    return np.frombuffer(data, dtype=_dtype(fmt, record_len), count=n), scale, offset, fmt
+        recs = np.empty(n, _REC)
+        recs[...] = np.frombuffer(b, _dtype(fmt, record_len), count=n, offset=data_off)
+    return recs, scale, offset, fmt
+
+
+def _packed(fill, n: int, fmt: int, record_len: int, batch: int) -> np.ndarray:
+    """n point records as _REC, `batch` at a time: fill(buffer) decompresses the next ones into the buffer."""
+    out = np.empty(n, _REC)
+    buf = bytearray(min(batch, n) * record_len)
+    dt = _dtype(fmt, record_len)
+    for i in range(0, n, batch):
+        m = min(batch, n - i)
+        fill(memoryview(buf)[: m * record_len])
+        out[i : i + m] = np.frombuffer(buf, dt, count=m)  # by position: the same fields in the same order
+    return out
 
 
 def _points(p: np.ndarray, scale: np.ndarray, offset: np.ndarray, fmt: int) -> Points:
@@ -114,15 +129,19 @@ SELECTION = (
 )
 
 
-def _decompress_parallel(b: bytes, data_off: int, laszip: bytes, raw: bytearray, fmt: int) -> None:
-    """All of the file's points into raw, its chunks on all cores; for formats 6-10 only the fields read."""
+def _decompress_parallel(b: bytes, data_off: int, laszip: bytes, fmt: int, record_len: int, n: int) -> np.ndarray:
+    """All of the file's points (_REC), PAR_BATCH at a time, their chunks on all cores; for formats 6-10 only the
+    fields read."""
     src = io.BytesIO(b)
     src.seek(data_off)
     kw = {"selection": lazrs.DecompressionSelection(SELECTION)} if fmt >= 6 else {}
-    lazrs.ParLasZipDecompressor(src, laszip, **kw).decompress_many(raw)
+    dec = lazrs.ParLasZipDecompressor(src, laszip, **kw)
+    return _packed(dec.decompress_many, n, fmt, record_len, PAR_BATCH)
 
 
 NEAR_CELL = 4.0  # m: the grid points are sorted on before the exact distance (near)
+NEAR_CHUNK = 500_000  # points measured at a time by each of NEAR_WORKERS threads (near): the memory of those points'
+NEAR_WORKERS = 4  # temporaries, not of a whole file's
 
 
 def near(p: Points, pts: np.ndarray, band: float) -> Points:
@@ -130,38 +149,56 @@ def near(p: Points, pts: np.ndarray, band: float) -> Points:
     one wholly beyond drops them; only the points of the cells in between are measured one by one."""
     if not len(p.x) or not len(pts):
         return Points.concat([])
-    k = _near_index(p.x, p.y, pts, band)
+    k = _near_index(lambda s: (p.x[s], p.y[s]), len(p.x), pts, band)
     return Points(p.x[k], p.y[k], p.z[k], p.intensity[k], p.classification[k], p.last_return[k])
 
 
-def _near_index(px: np.ndarray, py: np.ndarray, pts: np.ndarray, band: float) -> np.ndarray:
-    """The indices (ascending) of the points (px, py) within `band` m of any of `pts` (near)."""
+def _near_index(xy, n: int, pts: np.ndarray, band: float) -> np.ndarray:
+    """The indices (ascending) of the n points within `band` m of any of `pts` (near), NEAR_CHUNK at a time: xy(slice)
+    gives their plan coordinates. The grid's cells are those of the CRS (multiples of NEAR_CELL): a point's cell is the
+    same whichever points it is measured with."""
     from scipy.spatial import cKDTree
 
     lo, hi = pts.min(0) - band, pts.max(0) + band
-    box = (px >= lo[0]) & (px <= hi[0]) & (py >= lo[1]) & (py <= hi[1])
-    idx = np.flatnonzero(box)
-    x, y = px[idx], py[idx]
-    keep = np.zeros(len(idx), bool)
-    if len(idx):
-        x0, y0 = x.min(), y.min()
-        ix, iy = ((x - x0) // NEAR_CELL).astype(np.int64), ((y - y0) // NEAR_CELL).astype(np.int64)
-        nx = int(ix.max()) + 1
-        cell = iy * nx + ix
-        cells = np.unique(cell)
-        cx = x0 + (cells % nx + 0.5) * NEAR_CELL
-        cy = y0 + (cells // nx + 0.5) * NEAR_CELL
-        tree = cKDTree(pts)
-        dc, _ = tree.query(np.column_stack([cx, cy]))
-        r = NEAR_CELL * np.sqrt(0.5)  # a point is at most this far from its cell's centre
-        state = np.where(dc + r <= band, 1, np.where(dc - r > band, 0, 2))  # 1 in, 0 out, 2 measure
-        st = state[np.searchsorted(cells, cell)]
+    tree = cKDTree(pts)
+    r = NEAR_CELL * np.sqrt(0.5)  # a point is at most this far from its cell's centre
+
+    def kept(i: int) -> np.ndarray:
+        x, y = xy(slice(i, min(i + NEAR_CHUNK, n)))
+        idx = np.flatnonzero((x >= lo[0]) & (x <= hi[0]) & (y >= lo[1]) & (y <= hi[1]))
+        if not len(idx):
+            return idx
+        x, y = x[idx], y[idx]
+        ix, iy = np.floor(x / NEAR_CELL).astype(np.int64), np.floor(y / NEAR_CELL).astype(np.int64)
+        ix0, iy0 = ix.min(), iy.min()
+        nx = int(ix.max() - ix0) + 1
+        cell = (iy - iy0) * nx + (ix - ix0)
+        state = np.zeros(int(cell.max()) + 1, np.uint8)  # of each cell: 1 in, 0 out, 2 measure
+        state[cell] = 1
+        cells = np.flatnonzero(state)  # those with points
+        centre = np.column_stack([cells % nx + ix0, cells // nx + iy0]) + 0.5
+        dc, _ = tree.query(centre * NEAR_CELL)
+        state[cells] = np.where(dc + r <= band, 1, np.where(dc - r > band, 0, 2))
+        st = state[cell]
         keep = st == 1
         m = st == 2
         if m.any():
             d, _ = tree.query(np.column_stack([x[m], y[m]]), distance_upper_bound=band)
             keep[m] = np.isfinite(d)
-    return idx[keep]
+        return idx[keep] + i
+
+    with ThreadPoolExecutor(NEAR_WORKERS) as pool:
+        return np.concatenate(list(pool.map(kept, range(0, n, NEAR_CHUNK))))
+
+
+def _near_records(recs: np.ndarray, scale: np.ndarray, offset: np.ndarray, pts: np.ndarray, band: float) -> np.ndarray:
+    """_near_index of point records (_REC): only a chunk's coordinates at a time, not those of all (x, y, z in float64:
+    0.9 GB for a 36 M point ICGC tile)."""
+
+    def xy(s: slice):
+        return recs["X"][s] * scale[0] + offset[0], recs["Y"][s] * scale[1] + offset[1]  # as _points
+
+    return _near_index(xy, len(recs), pts, band)
 
 
 # Points near a line, kept between builds. Reading a whole file is most of a build's LiDAR time (a 400-850 MB ICGC tile:
@@ -173,8 +210,6 @@ def _near_index(px: np.ndarray, py: np.ndarray, pts: np.ndarray, band: float) ->
 # (<file>.<n>.sel, _select), so a read with the same line and band measures no point at all.
 KEEP_MARGIN = 15.0  # m
 KEEP_MAX = 3  # kept reads per file (the stages passing by it, the point cloud step's narrower band): the oldest go
-_KEPT = np.dtype([("X", "<i4"), ("Y", "<i4"), ("Z", "<i4"), ("intensity", "<u2"), ("returns", "u1"),
-                  ("classification", "u1")])  # fmt: skip
 
 
 def _within(pts: np.ndarray, box: tuple[float, float, float, float], band: float) -> np.ndarray:
@@ -212,18 +247,16 @@ def near_kept(path: Path, pts: np.ndarray, band: float, keep: Path) -> Points:
         os.utime(e)  # the newest used: kept longest
         return _select(e, token, recs, scale, offset, fmt, pts, band, key)
     recs, scale, offset, fmt = _records(path)
-    p = _points(recs, scale, offset, fmt)
-    if not len(p.x):
-        return near(p, pts, band)
-    box = (float(p.x.min()), float(p.y.min()), float(p.x.max()), float(p.y.max()))
+    if not len(recs):
+        return Points.concat([])
+    ex, ey = (np.array([recs[c].min(), recs[c].max()]) * scale[i] + offset[i] for i, c in enumerate("XY"))
+    box = (float(ex[0]), float(ey[0]), float(ex[1]), float(ey[1]))
     wide = band + KEEP_MARGIN
     line = _within(pts, box, wide)
     if not len(line):
         return Points.concat([])
-    k = _near_index(p.x, p.y, line, wide)
-    sub = np.empty(len(k), _KEPT)
-    for name in _KEPT.names:
-        sub[name] = recs[name][k]
+    sub = recs[_near_records(recs, scale, offset, line, wide)]
+    del recs  # the whole file's: 0.5 GB for a 36 M point ICGC tile
     keep.mkdir(parents=True, exist_ok=True)
     taken = {e.name for e in keep.glob(f"{path.name}.*.npz")}
     n = next(i for i in range(len(taken) + 1) if f"{path.name}.{i}.npz" not in taken)
@@ -252,15 +285,14 @@ def _select(
                 return _points(recs[np.unpackbits(s["mask"], count=len(recs)).astype(bool)], scale, offset, fmt)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         pass
-    p = _points(recs, scale, offset, fmt)
-    k = _near_index(p.x, p.y, pts, band) if len(p.x) and len(pts) else np.empty(0, np.int64)
+    k = _near_records(recs, scale, offset, pts, band) if len(recs) and len(pts) else np.empty(0, np.int64)
     mask = np.zeros(len(recs), bool)
     mask[k] = True
     tmp = side.with_name(side.name + ".part")
     with tmp.open("wb") as f:
         np.savez(f, token=np.array(token), key=np.array(key), mask=np.packbits(mask))
     tmp.replace(side)
-    return Points(p.x[k], p.y[k], p.z[k], p.intensity[k], p.classification[k], p.last_return[k])
+    return _points(recs[k], scale, offset, fmt)
 
 
 def _drop(entry: Path) -> None:
