@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from acr_map_generator.process.surface import road_mask
+from acr_map_generator.process.surface import FALLBACK_M, level_with_road, road_mask
 
 RES = 0.5
 
@@ -39,3 +39,34 @@ def test_few_ground_points_give_a_band_along_the_line():
     d_main = np.abs(y - 30)
     m = road_mask(inten, d_main, np.full(x.shape, np.inf), RES)
     assert m[(d_main <= 2.0) & inner(x)].all() and not m[d_main >= 4.0].any()
+
+
+def test_ground_as_bright_as_the_road_is_road_only_level_with_it():
+    """A 10 % graded road with a bank on one side, a drop on the other and a level lay-by: all of it as bright."""
+    x, y = grid()
+    off = y - 30
+    z = 100 + 0.1 * x + 1.0 * np.clip(off - 3.5, 0, None) + 0.6 * np.clip(off + 3.5, None, 0)  # 45 degrees up, 31 down
+    bay = (x > 20) & (x < 35) & (off > 0)
+    z = np.where(bay, 100 + 0.1 * x + 0.03 * off, z)
+    z[:, 100:] = np.nan  # not known there: as without the terrain
+    on = np.abs(off) < RES / 2
+    d_main = np.abs(off)
+    level = level_with_road(z, on, d_main, RES)
+    inten = np.full(x.shape, 600, np.float32)
+    m = road_mask(inten, d_main, np.full(x.shape, np.inf), RES, level)
+    known = inner(x) & (x < 48)
+    beside = known & ((x < 18) | (x > 37))
+    assert m[known & (np.abs(off) <= 3.0)].all()  # the road
+    assert m[(x > 22) & (x < 33) & (off > 0) & (off <= 6.5)].all()  # the lay-by
+    assert not m[beside & (np.abs(off) > 4.5)].any()  # neither bank
+    assert m[(x > 52) & (x < 57) & (np.abs(off) <= 6.5)].all()  # no terrain: by the intensity alone
+
+
+def test_the_road_itself_stays_on_a_bridge():
+    x, y = grid()
+    off = np.abs(y - 30)
+    z = np.where((x > 20) & (x < 40), 80.0, 100.0) + 5 * off  # the terrain model has the valley under the deck
+    level = level_with_road(z, off < RES / 2, off, RES)
+    assert level[off <= FALLBACK_M].all() and not level[off > 4].any()
+    none = np.full(x.shape, np.inf)
+    assert level_with_road(z, np.zeros(x.shape, bool), none, RES).all()  # no line on the grid: no rule

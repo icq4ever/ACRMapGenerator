@@ -6,7 +6,8 @@ says how far the surface goes. Per tile (with a margin from its neighbours):
 1. Seeds: cells within SEED_M of a line that have ground points. Their intensity, averaged locally (a Gaussian of
    REF_SIGMA m, so tarmac and gravel stretches each get their own), is the road's intensity there.
 2. Candidates: cells whose intensity is within K_SPREAD robust spreads of that local road intensity, no further from
-   a line than MAX_MAIN_M (the route) or MAX_SIDE_M (a side road).
+   a line than MAX_MAIN_M (the route) or MAX_SIDE_M (a side road), on ground level with the road (level_with_road):
+   bare soil, rock and a dry ditch are often as bright as worn tarmac, and a bank beside the road is none.
 3. Road: the candidates connected to the seeds, closed (gaps of CLOSE_M), holes filled, thin spurs opened away.
 4. Where there are few ground points (under trees), the band FALLBACK_M either side of the line is road.
 
@@ -30,10 +31,12 @@ import rasterio
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from ..core import manifest
 from ..core.curve import arc_length
 from ..core.files import read_line
+from ..core.raster import load_terrain
 from ..core.stage import Stage
 
 SEED_M = 1.0  # m either side of a line: surely road
@@ -46,6 +49,9 @@ CLOSE_M = 1.0  # m: gaps this wide are closed
 OPEN_M = 0.5  # m: spurs thinner than this go
 FALLBACK_M = 2.5  # m either side of the line where there are few ground points
 FEW_POINTS = 0.3  # share of cells with ground points (locally) under which the fallback band is used
+LEVEL_SLOPE = 20.0  # degrees: steeper ground beside the road is a bank, not road
+LEVEL_DZ = 0.25  # m above or below the road at the nearest line point: road no further off than this ...
+LEVEL_FALL = 0.08  # ... and this much per metre from the line (a banked road's crossfall, a shoulder's)
 MARGIN = 32  # cells taken from the neighbouring tiles (16 m: more than the furthest growth)
 
 
@@ -108,9 +114,30 @@ def _canvas(index: dict, folder: Path, ix: int, iy: int, n: int, m: int) -> np.n
     return out
 
 
-def road_mask(inten: np.ndarray, d_main: np.ndarray, d_side: np.ndarray, res: float) -> np.ndarray:
+def level_with_road(z: np.ndarray, on_line: np.ndarray, d_line: np.ndarray, res: float) -> np.ndarray:
+    """Cells (bool) whose ground (z, m; NaN: not known, taken as level) may be road: no steeper than LEVEL_SLOPE and
+    about as high as the road at the nearest line cell (on_line: route and side roads, d_line m away; LEVEL_DZ,
+    LEVEL_FALL). Within FALLBACK_M of a line always: the road itself, also on a bridge, where the terrain model has the
+    ground below."""
+    level = np.ones(z.shape, bool)
+    cells = np.nonzero((d_line > FALLBACK_M) & np.isfinite(z) & np.isfinite(d_line))  # the few that may not be
+    if not len(cells[0]):
+        return level
+    line = np.nonzero(on_line)
+    _, k = cKDTree(np.column_stack(line)).query(np.column_stack(cells))
+    dy, dx = (g[cells] for g in np.gradient(z, res))
+    steep = np.hypot(dx, dy) > np.tan(np.radians(LEVEL_SLOPE))
+    off = np.abs(z[cells] - z[line][k]) > LEVEL_DZ + LEVEL_FALL * d_line[cells]
+    level[cells] = ~(steep | off)
+    return level
+
+
+def road_mask(
+    inten: np.ndarray, d_main: np.ndarray, d_side: np.ndarray, res: float, level: np.ndarray | None = None
+) -> np.ndarray:
     """Road cells (bool) of an intensity grid (NaN: no ground points) given each cell's distance (m) to the route
-    and to the nearest side road. See the module doc."""
+    and to the nearest side road, and whether its ground is level with the road (level_with_road; None: all of it).
+    See the module doc."""
     have = np.isfinite(inten)
     d_line = np.minimum(d_main, d_side)
     seed = have & (d_line <= SEED_M)
@@ -122,6 +149,8 @@ def road_mask(inten: np.ndarray, d_main: np.ndarray, d_side: np.ndarray, res: fl
         dev = np.abs(inten[seed] - ref[seed])
         spread = max(1.48 * float(np.median(dev)), MIN_SPREAD * float(np.median(ref[seed])))
         allowed = (d_main <= MAX_MAIN_M) | (d_side <= MAX_SIDE_M)
+        if level is not None:
+            allowed &= level
         cand = (have & (np.abs(inten - ref) <= K_SPREAD * spread) & allowed & (w > 1e-3)) | seed
         lab, _ = ndimage.label(cand)
         keep = np.unique(lab[seed])
@@ -132,6 +161,8 @@ def road_mask(inten: np.ndarray, d_main: np.ndarray, d_side: np.ndarray, res: fl
     k_close = max(1, int(round(CLOSE_M / res)))
     road = ndimage.binary_closing(road, structure=np.ones((2 * k_close + 1,) * 2), border_value=0)
     road = ndimage.binary_fill_holes(road)
+    if level is not None:  # what the closing and the filling took of a bank
+        road &= level
     k_open = max(1, int(round(OPEN_M / res)))
     road = ndimage.binary_opening(road, structure=np.ones((2 * k_open + 1,) * 2))
     return road & ((d_main <= MAX_MAIN_M + CLOSE_M) | (d_side <= MAX_SIDE_M + CLOSE_M))
@@ -185,17 +216,25 @@ class SurfaceLabels:
         return self.names[self.label_at(e, n)]
 
 
-def _distance(lines: list[np.ndarray], x0: float, y1: float, shape: tuple[int, int], res: float) -> np.ndarray:
-    """Distance (m) from each cell to the nearest of the lines (inf without any)."""
-    if not lines:
-        return np.full(shape, np.inf)
-    geoms = [{"type": "LineString", "coordinates": ln.tolist()} for ln in lines if len(ln) > 1]
-    on = rasterize(
-        [(g, 1) for g in geoms], out_shape=shape, transform=from_origin(x0, y1, res, res), fill=0, all_touched=True
-    )
-    if not on.any():
-        return np.full(shape, np.inf)
-    return ndimage.distance_transform_edt(on == 0) * res
+def _line_cells(lines: list[np.ndarray], x0: float, y1: float, shape: tuple[int, int], res: float) -> np.ndarray:
+    """The cells (bool) the lines cross."""
+    shapes = [({"type": "LineString", "coordinates": ln.tolist()}, 1) for ln in lines if len(ln) > 1]
+    if not shapes:
+        return np.zeros(shape, bool)
+    return rasterize(shapes, out_shape=shape, transform=from_origin(x0, y1, res, res), fill=0, all_touched=True) > 0
+
+
+def _distance(on: np.ndarray, res: float) -> np.ndarray:
+    """Distance (m) from each cell to the nearest line cell (inf without any)."""
+    return ndimage.distance_transform_edt(~on) * res if on.any() else np.full(on.shape, np.inf)
+
+
+def _ground(terrain, x0: float, y1: float, near: np.ndarray, res: float) -> np.ndarray:
+    """The terrain's height at the cells' centres where near, NaN elsewhere."""
+    z = np.full(near.shape, np.nan)
+    r, c = np.nonzero(near)
+    z[r, c] = terrain.sample(x0 + (c + 0.5) * res, y1 - (r + 0.5) * res)
+    return z
 
 
 def build_surface(stage: Stage) -> Path:
@@ -207,6 +246,8 @@ def build_surface(stage: Stage) -> Path:
     res, tile = float(index["res"]), float(index["tile_m"])
     n = int(round(tile / res))
     main, side, labelled = _lines(stage)
+    terrain = load_terrain(area)
+    reach = max(MAX_MAIN_M, MAX_SIDE_M) + CLOSE_M + 2 * res  # m from a line: the cells that may be road, and the next
     names = sorted({name for _, name in labelled})
     out_dir = area.kind_dir("surface")
     tiles, cells = [], 0
@@ -216,11 +257,14 @@ def build_surface(stage: Stage) -> Path:
         inten = _canvas(index, pc_index.parent, ix, iy, n, m)
         x0, y1 = ix * tile - m * res, (iy + 1) * tile + m * res
         shape = inten.shape
-        d_main = _distance(main, x0, y1, shape, res)
-        d_side = _distance(side, x0, y1, shape, res)
-        if np.minimum(d_main, d_side).min() > MAX_MAIN_M + m * res:
+        on_main, on_side = (_line_cells(lines, x0, y1, shape, res) for lines in (main, side))
+        d_main, d_side = _distance(on_main, res), _distance(on_side, res)
+        d_line = np.minimum(d_main, d_side)
+        if d_line.min() > MAX_MAIN_M + m * res:
             continue
-        road = road_mask(inten, d_main, d_side, res)
+        z = _ground(terrain, x0, y1, d_line <= reach, res)
+        level = level_with_road(z, on_main | on_side, d_line, res)
+        road = road_mask(inten, d_main, d_side, res, level)
         if not road[m : m + n, m : m + n].any():
             continue
         road = np.where(road, _labels(labelled, names, x0, y1, shape, res), 0)[m : m + n, m : m + n]
@@ -247,7 +291,12 @@ def build_surface(stage: Stage) -> Path:
     out = out_dir / "index.json"
     out.write_text(json.dumps({**stats, "surfaces": names, "tiles": tiles}, indent=1), encoding="utf-8")
     manifest.record_derived(
-        area, "surface", out, inputs=["pointcloud", "route", "junctions"], osm_derived=False, stats=stats
+        area,
+        "surface",
+        out,
+        inputs=["pointcloud", "route", "junctions", "terrain", "terrain_fine"],
+        osm_derived=False,
+        stats=stats,
     )
     print(f"  road surface: {stats['road_m2'] / 10000:.2f} ha in {len(tiles)} tiles")
     return out

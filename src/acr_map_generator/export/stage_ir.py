@@ -413,6 +413,7 @@ def _terrain_tiles(stage: Stage, road: _Road, ground, frame: Frame, st: np.ndarr
         extra_road=extra,
         verge_mid=rs_plan.verge_mid() if rs_plan is not None else None,
         verge_look=rs_plan.verge_look() if rs_plan is not None else None,
+        verge_open=(rs_plan.excluded["left"], rs_plan.excluded["right"]) if rs_plan is not None else None,
         edge_strip=rs_plan.edge_strip_widths() if rs_plan is not None else None,
         road_lines=paint,
         banks=banks,

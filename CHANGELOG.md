@@ -27,6 +27,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Tarmac no longer runs over the ditches and up the banks.** Road found in the LiDAR was anything as bright as the
+  tarmac within 7 m of the line, and dry soil and rock often are. Now it must also be level with the road: ground
+  steeper than 20 degrees, or well above or below the road there, is none. A lined ditch keeps its lining all the way,
+  and nothing behind it is road, except at a side road's mouth. Perafort PR87 SS8: 30 % of its 13.4 km of ditch was
+  drawn and driven as tarmac, now none; tarmac beyond the road's edge on steep or uneven ground 23,800 -> 2,100 m².
+  The stages need building and installing again. By @aleixpg.
 - **Aerial tiles of a country's own imagery no longer stay grey** (IGN in France, PNOA in Spain, and the others
   cut to their border): a tile the server failed once (busy a moment) was never asked for again, so blocks of the map
   stayed grey until it moved. They are now asked for again 1, 2 and 3 s later, as the other tiles were.

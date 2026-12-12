@@ -60,3 +60,35 @@ def test_road_frays_into_the_verge_only_where_a_side_road_crosses_it():
         by_mouth = (c[:, 0] > 97) & (c[:, 0] < 109)
         far, mouth = far + int((verge & ~by_mouth).sum()), mouth + int((verge & by_mouth).sum())
     assert far == 0 and mouth > 0
+
+
+def test_road_found_past_a_ditch_stays_out_of_it_except_at_a_side_road():
+    """Road found 5 m past the left edge all along, a lined ditch there: the ditch keeps its lining and nothing behind
+    it is road; at a side road's mouth (verge_open) it is."""
+    n = len(line())
+    e = line()[:, 0]
+    look = np.full(n, "ditch_concrete", dtype=object), np.full(n, None, dtype=object)
+    mouth = (e > 100) & (e < 120), np.zeros(n, bool)
+
+    def area(x, y):
+        o = off_road(np.asarray(x, float), -np.asarray(y, float)) - HALF
+        out = np.full(np.shape(o), None, dtype=object)
+        out[(o > -2 * HALF) & (o < 5)] = "asphalt"
+        return out
+
+    def beyond(tiles, name, lo, hi):
+        """E of the triangles of a material lo-hi m past the left edge."""
+        out = []
+        for t in tiles:
+            c = t.positions[t.materials.get(name, np.zeros((0, 3), int))].mean(axis=1)
+            o = off_road(c[:, 0], -c[:, 1]) - HALF
+            out.append(c[(o > lo) & (o < hi) & (np.abs(c[:, 0]) < 290), 0])
+        return np.concatenate(out)
+
+    tiles = build(Ground(cut), extra_road=area, verge_look=look, verge_open=mouth)
+    for x in (beyond(tiles, "road_asphalt", 0.01, VERGE), beyond(tiles, "road_asphalt", VERGE, 5)):
+        assert len(x) and x.min() > 97 and x.max() < 123  # only at the side road
+    d = beyond(tiles, "ditch_concrete", 0.01, VERGE)
+    assert len(d) and not ((d > 103) & (d < 117)).any()
+    # without verge_open the ditch runs on
+    assert not len(beyond(build(Ground(cut), extra_road=area, verge_look=look), "road_asphalt", 0.01, 5))
