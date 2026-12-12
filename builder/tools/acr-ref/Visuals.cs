@@ -1234,6 +1234,10 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
             for (int t = 0; t + 2 < s.Idx.Count; t += 3)
                 foreach (var k in new[] { 0, 1, 2 }) { var v = s.Pos[(int)s.Idx[t + k]]; ground.Add(Key(v.X, v.Y)); }
 
+        var drawn = new PlanMask(100);   // fork extension: made before the vista's triangles, for cover (was after them)
+        foreach (var s in groundSecs)
+            for (int t = 0; t + 2 < s.Idx.Count; t += 3) drawn.Add(s.Pos[(int)s.Idx[t]], s.Pos[(int)s.Idx[t + 1]], s.Pos[(int)s.Idx[t + 2]]);
+        var cover = VistaCover.For(ir.FromProducer, cfg, drawn);   // fork extension: up to the ground's edge (Visuals.VistaCover.cs)
         var vista = new ProcMesh.Section();
         int dropped = 0, source = 0;
         var prims = new Glb(Path.Combine(ir.Dir, "render", "vista.glb")).Primitives().ToList();
@@ -1258,6 +1262,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
             {
                 if (map[v] >= 0) return map[v];
                 map[v] = vista.Pos.Count;
+                cover?.Sink(ref ue[v]);   // fork extension
                 vista.Pos.Add(ue[v]); vista.Nrm.Add(Vector3.Zero); vista.Uv.Add(new Vector2(ue[v].X / 400, ue[v].Y / 400));
                 if (colourMapUv) vista.Uv1.Add(new Vector2((prim.Positions[v * 3] - x0) / (x1 - x0), (prim.Positions[v * 3 + 2] - z0) / (z1 - z0)));
                 return map[v];
@@ -1267,7 +1272,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                 source++;
                 uint a = prim.Indices[t], b = prim.Indices[t + 1], c = prim.Indices[t + 2];
                 var g = (ue[a] + ue[b] + ue[c]) / 3;
-                if (ground.Contains(Key(g.X, g.Y))) { dropped++; continue; }
+                if (ground.Contains(Key(g.X, g.Y)) && cover?.Hides(ue[a], ue[b], ue[c]) != false) { dropped++; continue; }   // fork extension: cover
                 AddTri(vista, Add(a), Add(b), Add(c));
             }
         }
@@ -1277,9 +1282,6 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
         // Vista vertices inside the physics bounds over no drawn ground fill a gap in DR2's own terrain (e.g. beside the run-up
         // of Waimarama Sprint, where terrain.glb and the collision mesh have nothing): they are not "too close to the road"
         // and the ground check verifies that they cover the gap. The distance minimum applies to every other vertex.
-        var drawn = new PlanMask(100);
-        foreach (var s in groundSecs)
-            for (int t = 0; t + 2 < s.Idx.Count; t += 3) drawn.Add(s.Pos[(int)s.Idx[t]], s.Pos[(int)s.Idx[t + 1]], s.Pos[(int)s.Idx[t + 2]]);
         bool InBounds(Vector3 v) => v.X >= StageBuild.PhysMinX * 100 && v.X <= StageBuild.PhysMaxX * 100 && v.Y >= StageBuild.PhysMinZ * 100 && v.Y <= StageBuild.PhysMaxZ * 100;
         double nearest = double.MaxValue, nearestGap = double.MaxValue; Vector3 nearGapV = default; int gapVerts = 0;
         foreach (var v in vista.Pos)
@@ -1297,6 +1299,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
             ["source_triangles"] = source,
             ["triangles"] = vista.Idx.Count / 3,
             ["dropped_under_ground"] = dropped,
+            ["vertices_sunk_under_ground"] = cover?.Sunk,   // fork extension
             ["nearest_to_centreline_m"] = Math.Round(Math.Sqrt(nearest) / 100, 1),
             ["gap_vertices"] = gapVerts,
             ["nearest_gap_vertex_m"] = gapVerts > 0 ? Math.Round(Math.Sqrt(nearestGap) / 100, 1) : null,

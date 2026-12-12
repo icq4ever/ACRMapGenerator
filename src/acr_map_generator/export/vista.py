@@ -1,8 +1,8 @@
 """Distant scenery ring (Stage IR render/vista.glb): a coarse terrain mesh far around the route.
 
 The ACR builder draws only the collision corridor near the road. Without a vista the stage floats in the sky,
-seen from the service park and the intro cameras. It drops vista triangles in every 100 m cell the corridor
-touches and draws the rest with the host's terrain material.
+seen from the service park and the intro cameras. It drops the vista triangles the corridor covers whole and draws the
+rest, also those across its edge, with the host's terrain material.
 
 Mesh: one global grid whose spacing grows with distance from the route (ZONES), Delaunay-triangulated in one
 piece, plus a vertical skirt SKIRT m deep hanging from the outer edge so its underside never shows sky.

@@ -30,6 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Aerial tiles of a country's own imagery no longer stay grey** (IGN in France, PNOA in Spain, and the others
   cut to their border): a tile the server failed once (busy a moment) was never asked for again, so blocks of the map
   stayed grey until it moved. They are now asked for again 1, 2 and 3 s later, as the other tiles were.
+- **The hills behind no longer float.** A ring without ground up to 130 m wide was left between the ground by the road
+  and the distant terrain; the distant terrain now reaches under the ground's edge (`builder/`,
+  `Visuals.VistaCover.cs`). Perafort PR87 SS8: 13,800 triangles more (+0.4 %). Installed stages need installing again.
+  By @aleixpg.
 
 ## [0.7.2] - 2026-12-13
 

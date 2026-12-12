@@ -150,6 +150,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Before, it was taken for one without menu tables, so its stages could vanish from the menu without a word. When
   another mod's DT_Levels cannot be read, the warning now says the stacking check was skipped, and the folder it
   was read into is removed either way.
+- IR stages (fork extension): no ring without ground between the drawn corridor and the vista. A vista triangle over a
+  100 m cell the ground touches is dropped only when the ground covers all of it; covered vertices go down by `[vista]
+  cover_sink_m` (1 m), so the coarser vista does not show through the ground. `Visuals.VistaCover.cs` (new). Without the
+  key, and for DR2 stages, as before.
 - The native ground's relief (fork extension): the MIC template extracted for it is read from `config/visuals.toml`
   (`relief_mic_template`), not kept as a second copy in `scripts/native-ground-lib.ps1`.
 - The native ground's relief (fork extension): installing a stage into a work folder made before the relief no

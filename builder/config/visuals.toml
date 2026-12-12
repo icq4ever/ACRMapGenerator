@@ -121,6 +121,9 @@ material = ""                   # engine default, like the terrain
 exclude_cell_m = 100            # vista triangles over a grid cell touched by the drawn ground are dropped
 min_distance_m = 50             # offline check: nearest vista vertex to the DR2 centreline (plan; DR2's own ring
                                 #   comes to ~83 m on nz01r5)
+# fork extension, IR stages: a vista triangle over such a cell is dropped only where the drawn ground covers all of it, so
+# no ring is left without ground around the corridor; the vertices under the ground go down by this (Visuals.VistaCover.cs)
+cover_sink_m = 1
 
 [ground]
 # only with stage-build --visuals-ground render (build.ps1 v1.10): the terrain section is DR2's render terrain
