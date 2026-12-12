@@ -358,6 +358,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
         // fork extension: the vista is made before the objects (added after them as before), so the room the visuals export
         // has left for the decor is known (ExportRoom: the cell's exports together under 2 GiB)
         (ProcMesh.Section, JsonObject)? vistaBuilt = opt.Vista ? BuildVista(ir, pl, cfg, [terrain, road, .. bakeSections.Select(b => b.s), .. styledRoads.Select(x => x.Section)], colourMapUv: opt.Dr2On("vista")) : null;   // fork extension: the road looks' sections too
+        UvWrap.Apply(ir.FromProducer, cfg, sections, sectionNames);   // fork extension: tiling UVs near zero (UvWrap.cs); before the objects, whose room counts the vertices copied
         if (objects is not null && cfg.Num("objects", "enabled") != 0)
         {
             var objJson = opt.Dr2On("objects")
@@ -450,6 +451,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
             }
             r["service_park_pad"] = padRep;
         }
+        if (UvWrap.Apply(ir.FromProducer, cfg, sections, sectionNames) is { } wrapped) r["uv_wrap"] = wrapped;   // fork extension: the sections added since, and the ground the pad moved (UvWrap.cs)
         r["sections"] = sectionNames;
         r["triangles_total"] = sections.Sum(s => s.Idx.Count / 3);
         if (ir.FromProducer) CheckExportRoom(cell, e, sections, sectionNames);   // fork extension: the cell's exports under 2 GiB (IR stages; DR2 builds as upstream)
@@ -768,6 +770,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
               $"visuals: road UVs follow the road: UV0 median {mu:0.##} m across / {mv:0.##} m along per unit (nominal {nomU} / {nomV}), " +
               $"{inside:P1} of {road.Idx.Count / 3} triangles within 1.5x (min {min:P0}); UV1..UV3 on every vertex, UV1.U in 0..1, colour {road.Color:X8}");
         }
+        UvWrap.Check(secs, secNames, visualsReport, C);   // fork extension: only with wrapped UVs in the report (UvWrap.cs)
         if (opt.Vista)
         {
             var vr = visualsReport?["vista"];

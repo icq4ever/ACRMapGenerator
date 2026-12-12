@@ -11,6 +11,7 @@ internal static partial class StageSelfTest   // fork extension: partial (StageS
         var root = o.Named.GetValueOrDefault("legacy") ?? throw new ArgumentException("--legacy <dir> is required");
         int failures = 0;
         void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {what}"); if (!ok) failures++; }
+        UvWrapTest(Check);   // fork extension (StageSelfTest.Look.cs)
         SectionBytesTest(Check);   // fork extension (StageSelfTest.Fork.cs)
 
         foreach (var rel in HostPaths.All)

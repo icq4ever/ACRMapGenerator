@@ -146,6 +146,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- IR stages (fork extension): the ground's, walls' and road's textures no longer stretched into streaks. A
+  ProceduralMeshComponent draws its UVs as 16-bit floats, so UVs projected from world positions or measured from the
+  start were rounded by up to metres. `UvWrap.cs` (new, one-line hooks in `Visuals.cs`) takes whole repeats off them per
+  group of triangles, in steps of `[textured] uv_wrap_repeats` (16; the trajectory UVs `uv_wrap_trajectory_repeats`,
+  4), copying the vertices on the borders (Perafort PR87 SS8: 4 % more vertices). `stage-check` reads the cell's UVs back
+  as 16-bit floats. Without the keys, and for DR2 stages, nothing changes.
 - Installing IR stages (fork extension): a stage mod whose container retoc cannot list is now named in a warning.
   Before, it was taken for one without menu tables, so its stages could vanish from the menu without a word. When
   another mod's DT_Levels cannot be read, the warning now says the stacking check was skipped, and the folder it

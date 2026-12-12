@@ -157,6 +157,11 @@ road_stretch_min_fraction = 0.95  # offline check: road triangles whose UV0 scal
 # fork extension, IR stages: road triangles within road_follow_max_m whose road-following UV0 is stretched past this
 # factor (side-road mouths at junctions, the inside of tight bends) get world-planar UVs too (RoadUvStretch)
 road_planar_over_stretch = 1.5
+# fork extension, IR stages: the ground's, road's and walls' UVs shifted by whole repeats, per group of triangles, to stay
+# near zero: the mesh component draws them as 16-bit floats, which streak the textures away from the origin (UvWrap.cs).
+# In steps of this many repeats; the road's trajectory UVs (road_traj_along_m a repeat) in steps of their own
+uv_wrap_repeats = 16
+uv_wrap_trajectory_repeats = 4
 # fork extension, IR stages with a look per surface kind (RoadLooks.cs): where the surface changes, the two looks are
 # mixed over this length centred on the change (0: a straight cut) in round patches about road_look_patch_m apart that
 # grow and merge along it; the road triangles there are cut into pieces of about road_look_detail_m, and those a patch's
