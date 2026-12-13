@@ -759,7 +759,9 @@ body.notes-drive #v3-mode-orbit, body.notes-drive #v3-mode-drive { display: none
 #notes-list li.edited span:last-child { color: #ffd400; }
 #notes-list li.current { background: rgba(127,196,255,.22); box-shadow: inset 3px 0 0 #7fc4ff; }
 #notes-list li.surface-row { color: var(--muted); font-style: italic; align-items: center; }
-#notes-based { margin: 2px 0 4px; font-size: 12px; }
+#notes-based { margin: 2px 0 4px; font-size: 12px; flex: 1; }
+#notes-box h4.notes-sub { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
+#notes-box .notes-help { margin: 0 0 4px; }
 #notes-based.warn { color: var(--warn); }
 /* a stage deleted, gone on Save */
 .node.stage.deleted .name { text-decoration: line-through; opacity: .55; }

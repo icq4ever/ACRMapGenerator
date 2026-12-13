@@ -225,6 +225,30 @@ def test_edits_live_beside_the_stage_file_with_named_versions(example_location):
         builds.set_pacenote_edits("x_t", edits, name="no spaces")
 
 
+def test_a_named_version_is_deleted_and_the_edits_in_use_stay(example_location):
+    from acr_map_generator import builds
+    from acr_map_generator.core import stage as stage_mod
+
+    stages = example_location()
+    edits = [{"at": [3.09, 44.87], "severity": "3"}]
+    builds.set_pacenote_edits("x_t", edits, name="old")
+    builds.set_pacenote_edits("x_t", edits, name="fast")
+    builds.load_pacenote_version("x_t", "fast")
+    assert builds.pacenote_based_on("x_t") == "fast"
+    builds.delete_pacenote_version("x_t", "old")  # another version: nothing else changes
+    assert [v["name"] for v in builds.pacenote_versions("x_t")] == ["fast"]
+    assert builds.pacenote_based_on("x_t") == "fast"
+    builds.delete_pacenote_version("x_t", "fast")  # the one in use came from: the edits stay, naming none
+    assert builds.pacenote_versions("x_t") == []
+    assert not (stages / "t.pacenotes.fast.json").exists()
+    assert builds.pacenote_based_on("x_t") is None
+    assert len(stage_mod.load_stage("x_t").config.pacenotes.edits) == 1
+    with pytest.raises(FileNotFoundError):
+        builds.delete_pacenote_version("x_t", "fast")
+    with pytest.raises(stage_mod.StageError):
+        builds.delete_pacenote_version("x_t", "../t")
+
+
 def test_a_warning_put_after_the_corner_reads_back_after_it(example_location):
     from acr_map_generator import builds
     from acr_map_generator.core import stage as stage_mod

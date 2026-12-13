@@ -337,9 +337,11 @@ A call moved in the app is a `delete` where it was found and an `add` where it w
 to it as `<stage>.pacenotes.<name>.json` (same format, plus `"name"`). In the app, each change goes into
 `<stage>.pacenotes.~draft.json` (the build does not read it) until the project's Save puts it in
 `<stage>.pacenotes.json`, the edits the build uses, keeping `"based_on": "<name>"` of the version they come from (the
-version itself stays as kept). **Keep as version** writes them as a named version (new, or over it), puts them in use
-and makes it the one they come from; **Load** puts a version in use, and **Back to version** goes back to the version
-they come from. Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
+version itself stays as kept). The app's Pacenotes panel shows the two apart: **In use** (the edits the build uses,
+how many, the copy they come from and whether they changed since) and **Copies (versions)**, the named versions.
+**Save as…** writes the edits in use as a named version (new, or over it) and makes it the one they come from;
+**Back** goes back to the copy they come from; **Load** puts a copy in use, and **Delete** deletes a copy's file
+(the edits in use stay; when they came from it, they no longer name it). Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
 load and move to the JSON file the first time the app saves.
 
 ### `[junctions]` (optional, written by `import-route` and the app)

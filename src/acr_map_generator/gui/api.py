@@ -1197,6 +1197,15 @@ class Api:
         return pacenote_view(sid)
 
     @_safe
+    def delete_pacenote_version(self, key: str, name: str) -> dict:
+        """A named version deleted; the pacenotes in use stay. Returns the calls again."""
+        from ..builds import delete_pacenote_version, pacenote_view
+
+        sid = self._session.stage(key).stage_id
+        delete_pacenote_version(sid, name)
+        return pacenote_view(sid)
+
+    @_safe
     def pacenote_guess(self, key: str, lonlat: list) -> dict:
         """A new call's direction and grade from the bend of the road at a point."""
         from ..builds import pacenote_guess

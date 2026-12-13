@@ -326,9 +326,11 @@ notes.versions = async function () {
   }
   if (state.stage !== o) return;
   const based = notes.view && notes.view.based_on;
+  const changed = notes.view && (notes.view.changed || notes.view.unsaved);
+  const mark = (x) => (x.name !== based ? "" : changed ? " · in use, changed since" : " · in use");
   $("notes-version").replaceChildren(
-    el("option", { value: "", textContent: r.versions.length ? "versions…" : "no versions yet" }),
-    ...r.versions.map((x) => el("option", { value: x.name, textContent: `${x.name} (${x.edits ?? "?"} edits)`, selected: x.name === based }))
+    el("option", { value: "", textContent: r.versions.length ? "copies…" : "no copies kept" }),
+    ...r.versions.map((x) => el("option", { value: x.name, textContent: `${x.name} (${x.edits ?? "?"} edits)${mark(x)}`, selected: x.name === based }))
   );
   notes.showSaved();
 };
@@ -337,11 +339,13 @@ notes.versions = async function () {
 notes.showSaved = function () {
   const v = notes.view || {};
   const b = v.based_on;
-  const since = v.changed ? (b ? ` · changed since "${b}"` : "") : "";
-  $("notes-based").textContent = v.unsaved ? `${b ? `version: ${b}` : "no named version"} · changes not saved: Save (Ctrl+S)` : `saved${b ? ` · version: ${b}` : ""}${since}`;
+  const n = (v.edits || []).length;
+  const from = b ? ` · from the copy "${b}"${v.changed || v.unsaved ? ", changed since" : ""}` : " · no copy kept";
+  $("notes-based").textContent = `${n} edit${n === 1 ? "" : "s"}${from}${v.unsaved ? " · not saved: Save (Ctrl+S)" : ""}`;
   $("notes-based").classList.toggle("warn", !!v.unsaved);
   $("notes-revert").disabled = !(b && (v.changed || v.unsaved));
-  $("notes-revert").title = b ? `Back to the version "${b}" (Ctrl+Z brings the changes back)` : "No named version to go back to: Keep as version keeps one";
+  $("notes-delete").disabled = !$("notes-version").value;
+  $("notes-revert").title = b ? `Back to the copy "${b}" (Ctrl+Z brings the changes back)` : "No copy to go back to: Save as… keeps one";
   const o = state.stage; // the one Save (Ctrl+S) saves them: it knows which stages have changes
   if (o && state.file) {
     const ids = new Set(state.file.pacenotes_unsaved || []);
@@ -359,14 +363,14 @@ notes.saveAs = async function (name) {
     if (state.stage !== o) return;
     notes.view = v;
     notes.draw();
-    setStatus(`${shown(o)}: pacenotes kept as the version "${name}" (${(o.file || o.stage_id).replace(/\.toml$/, "")}.pacenotes.${name}.json), and saved · Update puts them in the Stage IR`);
+    setStatus(`${shown(o)}: pacenotes kept as the copy "${name}" (${(o.file || o.stage_id).replace(/\.toml$/, "")}.pacenotes.${name}.json), and saved · Update puts them in the Stage IR`);
     notes.versions();
     refreshStates();
   } catch (e) {
     reportError(e.message);
   }
 };
-const askVersionName = (dflt, text = "Keep the pacenotes as the version (a name: letters, digits, _ and -; an existing one is overwritten):") =>
+const askVersionName = (dflt, text = "Save the pacenotes as a copy under a name (letters, digits, _ and -; an existing one is overwritten):") =>
   (prompt(text, dflt || "") || "").trim();
 window.addEventListener("pywebviewready", () => {
   $("notes-save-as").onclick = () => {
@@ -377,7 +381,7 @@ window.addEventListener("pywebviewready", () => {
     const o = state.stage;
     const b = notes.view && notes.view.based_on;
     if (!o || !b) return;
-    if (!confirm(`Go back to the version "${b}"? (Ctrl+Z brings the changes back)`)) return;
+    if (!confirm(`Go back to the copy "${b}"? (Ctrl+Z brings the changes back)`)) return;
     notes.undo.push(notes.plain(notes.view.edits));
     try {
       notes.view = await api("revert_pacenotes", o.label);
@@ -386,6 +390,21 @@ window.addEventListener("pywebviewready", () => {
       setStatus(`${shown(o)}: pacenotes as in "${b}"`);
     } catch (e) {
       notes.undo.pop();
+      reportError(e.message);
+    }
+  };
+  $("notes-version").onchange = () => ($("notes-delete").disabled = !$("notes-version").value);
+  $("notes-delete").onclick = async () => {
+    const o = state.stage,
+      name = $("notes-version").value;
+    if (!o || !name) return;
+    if (!confirm(`Delete the copy "${name}"? Its file goes; the pacenotes in use stay as they are.`)) return;
+    try {
+      notes.view = await api("delete_pacenote_version", o.label, name);
+      notes.draw();
+      notes.versions();
+      setStatus(`${shown(o)}: the pacenote copy "${name}" deleted`);
+    } catch (e) {
       reportError(e.message);
     }
   };
@@ -481,7 +500,7 @@ notes.draw = function () {
     el("div", {
       className: "muted hint",
       textContent: "Click a call to change it, the road to add one.",
-      title: "Click a call to change it, the road to add one; Drive runs it in 3D. Changes wait for Save (Ctrl+S); Keep as version keeps a copy under a name; Update puts the saved ones in the Stage IR.",
+      title: "Click a call to change it, the road to add one; Drive runs it in 3D. Changes wait for Save (Ctrl+S); Save as… keeps a copy under a name; Update puts the saved ones in the Stage IR.",
     })
   );
   const surfRows = [...(v.surfaces || [])];

@@ -340,6 +340,20 @@ def load_pacenote_version(stage_id: str, name: str) -> Path:
     return out
 
 
+def delete_pacenote_version(stage_id: str, name: str) -> None:
+    """A named version deleted (<stage>.pacenotes.<name>.json). The edits in use stay as they are; when they came from
+    that version they no longer name it (Back has nothing to go back to until a version is kept again)."""
+    from ..core.stage import pacenotes_path, read_pacenotes_file
+
+    path = pacenotes_path(stage_id, name)
+    if not path.exists():
+        raise FileNotFoundError(f"no pacenote version {name!r} for {stage_id}")
+    path.unlink()
+    data = read_pacenotes_file(pacenotes_path(stage_id))
+    if data is not None and data.get("based_on") == name:
+        set_pacenote_edits(stage_id, data.get("edits", []))
+
+
 def save_pacenote_drafts(stage_ids: list[str]) -> list[str]:
     """The app's Save, for the pacenotes: each of these stages' edits not saved yet (a draft) put in use, still from
     the named version they come from (that version stays as kept: Keep as version writes one). Returns the stage

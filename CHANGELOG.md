@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Delete a pacenote version** (4 · Pacenotes, Copies, Delete): the copy chosen goes (its file beside the stage
+  file, `<stage>.pacenotes.<name>.json`); the pacenotes in use stay as they are. Until now a version kept with
+  Keep… stayed for good, and went along when the project was shared.
 - **Each stage's credits in a file, CREDITS.md**: the stage and its location, who made it (name, the email only
   when one is given, website), the tool, the licence of the stage's design and the open data it was built from
   (attribution, licence and link of each), then what to keep when sharing it. Build writes it into the Stage IR;
@@ -56,6 +59,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The Pacenotes panel tells the pacenotes in use from the copies** (4 · Pacenotes): **In use** is what Build puts
+  in the stage (`<stage>.pacenotes.json`: how many edits, the copy they come from, whether they changed since), with
+  Back and Save as…; **Copies (versions)** are the named versions kept to come back to, which Build never reads,
+  with Load and Delete. The copy the pacenotes in use come from is marked "in use" in the list.
 - **Export this project always keeps who made it** (#239): the project file's author and the stages' author keys go
   in the zip as they are; the question whether to leave them out is gone, so a design shared keeps its original
   authors.
