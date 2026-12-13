@@ -294,19 +294,17 @@
     <section id="notes-box" hidden>
       <h3 id="notes-title">Pacenotes</h3>
       <div id="notes-meta"></div>
-      <h4 class="terrain-sub notes-sub">In use</h4>
-      <p class="muted small notes-help">The pacenotes Build puts in the stage (<code>&lt;stage&gt;.pacenotes.json</code>). Your changes go here when you Save (Ctrl+S).</p>
-      <div class="row tight">
-        <div id="notes-based" class="muted"></div>
-        <button id="notes-revert" title="Back to the copy these pacenotes come from (Ctrl+Z brings the changes back)">Back</button>
-        <button id="notes-save-as" title="Save the pacenotes in use as a copy under a name (they are saved too)">Save as…</button>
-      </div>
-      <h4 class="terrain-sub notes-sub">Copies (versions)</h4>
-      <p class="muted small notes-help">Snapshots you keep to come back to (<code>&lt;stage&gt;.pacenotes.&lt;name&gt;.json</code>). Build never reads them: Load puts one in use, and deleting one changes nothing in the stage.</p>
+      <h4 class="terrain-sub notes-sub">Versions</h4>
+      <p class="muted small notes-help">Build uses the version marked <b>in use</b>, as last saved. Save (Ctrl+S) writes your changes into it; Save as… makes a new version and puts it in use; Load puts another one in use; Delete removes a version.</p>
+      <div id="notes-based" class="muted"></div>
       <div id="notes-versions" class="row tight">
-        <select id="notes-version"><option value="">copies…</option></select>
-        <button id="notes-load" title="Put this copy in use (the pacenotes in use are replaced; Ctrl+Z brings them back)">Load</button>
-        <button id="notes-delete" title="Delete this copy (its file beside the stage file); the pacenotes in use stay">Delete</button>
+        <select id="notes-version"><option value="">versions…</option></select>
+        <button id="notes-load" title="Put this version in use (the pacenotes in use are replaced; Ctrl+Z brings them back)">Load</button>
+      </div>
+      <div class="row tight">
+        <button id="notes-save" title="Save (Ctrl+S): the changes into the pacenotes in use and the version they come from">Save</button>
+        <button id="notes-save-as" title="Keep the pacenotes in use as a new version under a name">Save as…</button>
+        <button id="notes-delete" title="Delete this version (its file beside the stage file); the pacenotes in use stay">Delete</button>
       </div>
       <ol id="notes-list" class="list notes"></ol>
     </section>

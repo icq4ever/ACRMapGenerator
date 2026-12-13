@@ -326,10 +326,11 @@ notes.versions = async function () {
   }
   if (state.stage !== o) return;
   const based = notes.view && notes.view.based_on;
-  const changed = notes.view && (notes.view.changed || notes.view.unsaved);
-  const mark = (x) => (x.name !== based ? "" : changed ? " · in use, changed since" : " · in use");
+  const v = notes.view || {};
+  // a version saved before Save wrote it can differ from the pacenotes in use: the next Save writes it
+  const mark = (x) => (x.name !== based ? "" : v.unsaved ? " · in use, not saved" : v.changed ? " · in use, differs" : " · in use");
   $("notes-version").replaceChildren(
-    el("option", { value: "", textContent: r.versions.length ? "copies…" : "no copies kept" }),
+    el("option", { value: "", textContent: r.versions.length ? "versions…" : "no versions yet" }),
     ...r.versions.map((x) => el("option", { value: x.name, textContent: `${x.name} (${x.edits ?? "?"} edits)${mark(x)}`, selected: x.name === based }))
   );
   notes.showSaved();
@@ -340,12 +341,11 @@ notes.showSaved = function () {
   const v = notes.view || {};
   const b = v.based_on;
   const n = (v.edits || []).length;
-  const from = b ? ` · from the copy "${b}"${v.changed || v.unsaved ? ", changed since" : ""}` : " · no copy kept";
-  $("notes-based").textContent = `${n} edit${n === 1 ? "" : "s"}${from}${v.unsaved ? " · not saved: Save (Ctrl+S)" : ""}`;
+  const what = b ? `in use: "${b}"` : "in use: no version (Save as… names one)";
+  const note = v.unsaved ? " · changes not saved (Ctrl+S)" : b && v.changed ? ` · "${b}" holds older ones: Save writes these into it` : "";
+  $("notes-based").textContent = `${what} · ${n} edit${n === 1 ? "" : "s"}${note}`;
   $("notes-based").classList.toggle("warn", !!v.unsaved);
-  $("notes-revert").disabled = !(b && (v.changed || v.unsaved));
-  $("notes-delete").disabled = !$("notes-version").value;
-  $("notes-revert").title = b ? `Back to the copy "${b}" (Ctrl+Z brings the changes back)` : "No copy to go back to: Save as… keeps one";
+  notes.chosen();
   const o = state.stage; // the one Save (Ctrl+S) saves them: it knows which stages have changes
   if (o && state.file) {
     const ids = new Set(state.file.pacenotes_unsaved || []);
@@ -354,7 +354,12 @@ notes.showSaved = function () {
     updateSave();
   }
 };
-// Keep as version: the edits shown kept as a named version, and put in use (saved)
+// the buttons that need a version chosen
+notes.chosen = function () {
+  const name = $("notes-version").value;
+  $("notes-load").disabled = $("notes-delete").disabled = !name;
+};
+// Save / Save as: the edits shown written as a named version, and put in use (saved)
 notes.saveAs = async function (name) {
   const o = state.stage;
   if (!o || !notes.view || !name) return;
@@ -363,47 +368,38 @@ notes.saveAs = async function (name) {
     if (state.stage !== o) return;
     notes.view = v;
     notes.draw();
-    setStatus(`${shown(o)}: pacenotes kept as the copy "${name}" (${(o.file || o.stage_id).replace(/\.toml$/, "")}.pacenotes.${name}.json), and saved · Update puts them in the Stage IR`);
+    setStatus(`${shown(o)}: pacenotes saved as the version "${name}" (${(o.file || o.stage_id).replace(/\.toml$/, "")}.pacenotes.${name}.json), and saved · Update puts them in the Stage IR`);
     notes.versions();
     refreshStates();
   } catch (e) {
     reportError(e.message);
   }
 };
-const askVersionName = (dflt, text = "Save the pacenotes as a copy under a name (letters, digits, _ and -; an existing one is overwritten):") =>
+const askVersionName = (dflt, text = "Save the pacenotes as a version under a name (letters, digits, _ and -; an existing one is overwritten):") =>
   (prompt(text, dflt || "") || "").trim();
 window.addEventListener("pywebviewready", () => {
   $("notes-save-as").onclick = () => {
     if (!notes.view) return;
     notes.saveAs(askVersionName(notes.view.based_on));
   };
-  $("notes-revert").onclick = async () => {
-    const o = state.stage;
-    const b = notes.view && notes.view.based_on;
-    if (!o || !b) return;
-    if (!confirm(`Go back to the copy "${b}"? (Ctrl+Z brings the changes back)`)) return;
-    notes.undo.push(notes.plain(notes.view.edits));
-    try {
-      notes.view = await api("revert_pacenotes", o.label);
-      notes.draw();
-      notes.showSaved();
-      setStatus(`${shown(o)}: pacenotes as in "${b}"`);
-    } catch (e) {
-      notes.undo.pop();
-      reportError(e.message);
-    }
+  // the app's Save (Ctrl+S): the pacenotes in use and the version they come from; with nothing to save but a version
+  // kept before Save wrote it, that version gets the pacenotes in use
+  $("notes-save").onclick = () => {
+    const v = notes.view || {};
+    if (!v.unsaved && v.changed && v.based_on) return notes.saveAs(v.based_on);
+    saveFile();
   };
-  $("notes-version").onchange = () => ($("notes-delete").disabled = !$("notes-version").value);
+  $("notes-version").onchange = notes.chosen;
   $("notes-delete").onclick = async () => {
     const o = state.stage,
       name = $("notes-version").value;
     if (!o || !name) return;
-    if (!confirm(`Delete the copy "${name}"? Its file goes; the pacenotes in use stay as they are.`)) return;
+    if (!confirm(`Delete the version "${name}"? Its file goes; the pacenotes in use stay as they are.`)) return;
     try {
       notes.view = await api("delete_pacenote_version", o.label, name);
       notes.draw();
       notes.versions();
-      setStatus(`${shown(o)}: the pacenote copy "${name}" deleted`);
+      setStatus(`${shown(o)}: the pacenote version "${name}" deleted`);
     } catch (e) {
       reportError(e.message);
     }
@@ -500,7 +496,7 @@ notes.draw = function () {
     el("div", {
       className: "muted hint",
       textContent: "Click a call to change it, the road to add one.",
-      title: "Click a call to change it, the road to add one; Drive runs it in 3D. Changes wait for Save (Ctrl+S); Save as… keeps a copy under a name; Update puts the saved ones in the Stage IR.",
+      title: "Click a call to change it, the road to add one; Drive runs it in 3D. Changes wait for Save (Ctrl+S); Save / Save as… keep them as a version; Update puts the saved ones in the Stage IR.",
     })
   );
   const surfRows = [...(v.surfaces || [])];

@@ -59,10 +59,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **The Pacenotes panel tells the pacenotes in use from the copies** (4 · Pacenotes): **In use** is what Build puts
-  in the stage (`<stage>.pacenotes.json`: how many edits, the copy they come from, whether they changed since), with
-  Back and Save as…; **Copies (versions)** are the named versions kept to come back to, which Build never reads,
-  with Load and Delete. The copy the pacenotes in use come from is marked "in use" in the list.
+- **Pacenote versions work like files** (4 · Pacenotes, Versions): Save (Ctrl+S, or the panel's Save) writes the
+  changes into the version in use too, so the version marked "in use" is what Build uses, as last saved; Save as…
+  makes a new version and puts it in use; Load puts another one in use; Delete removes one. Until now Save left the
+  version as kept and the panel said "changed since"; Keep as version is now Save as…, and Back is gone (Load the
+  version in use does the same). A version kept before this can hold older pacenotes than the ones in use: the
+  panel says so, and its Save writes them into it.
 - **Export this project always keeps who made it** (#239): the project file's author and the stages' author keys go
   in the zip as they are; the question whether to leave them out is gone, so a design shared keeps its original
   authors.

@@ -355,8 +355,8 @@ def delete_pacenote_version(stage_id: str, name: str) -> None:
 
 
 def save_pacenote_drafts(stage_ids: list[str]) -> list[str]:
-    """The app's Save, for the pacenotes: each of these stages' edits not saved yet (a draft) put in use, still from
-    the named version they come from (that version stays as kept: Keep as version writes one). Returns the stage
+    """The app's Save (Ctrl+S), for the pacenotes: each of these stages' edits not saved yet (a draft) put in use and
+    written over the named version they come from, when there is one (Save as writes a new one). Returns the stage
     ids."""
     from ..core.stage import pacenotes_draft_path, stage_exists
 
@@ -364,7 +364,10 @@ def save_pacenote_drafts(stage_ids: list[str]) -> list[str]:
     for sid in stage_ids:
         if not stage_exists(sid) or not pacenotes_draft_path(sid).exists():
             continue
-        set_pacenote_edits(sid, pacenote_draft(sid) or [], based_on=pacenote_based_on(sid))
+        edits, based = pacenote_draft(sid) or [], pacenote_based_on(sid)
+        if based:
+            set_pacenote_edits(sid, edits, name=based)
+        set_pacenote_edits(sid, edits, based_on=based)
         discard_pacenote_draft(sid)
         done.append(sid)
     return done

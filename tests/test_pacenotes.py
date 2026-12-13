@@ -259,7 +259,7 @@ def test_a_warning_put_after_the_corner_reads_back_after_it(example_location):
     assert (e.pre, e.extras) == ([], ["OverCrest", "Brake"])  # not moved before it, as an edit of before would be
 
 
-def test_changes_wait_for_save_and_a_version_is_kept_as_it_was(example_location):
+def test_changes_wait_for_save_which_writes_the_version_they_come_from(example_location):
     from acr_map_generator import builds
     from acr_map_generator.core import stage as stage_mod
 
@@ -278,12 +278,14 @@ def test_changes_wait_for_save_and_a_version_is_kept_as_it_was(example_location)
     builds.save_pacenotes("x_t", "fast")  # Keep as version
     assert builds.pacenote_based_on("x_t") == "fast" and not builds._changed_from_version("x_t", "fast", one)
     builds.change_pacenote_edits("x_t", four)
+    assert builds._changed_from_version("x_t", "fast", four)  # changed since, until Save
     builds.save_pacenote_drafts(["x_t"])
-    assert in_use() == ["4"] and builds.pacenote_based_on("x_t") == "fast"  # still from it, changed since
-    assert builds._changed_from_version("x_t", "fast", four)
-    assert [e["severity"] for e in stage_mod.read_pacenote_edits("x_t", "fast")] == ["3"]  # the version as kept
-    builds.revert_pacenotes("x_t")
-    assert in_use() == ["3"]
+    assert in_use() == ["4"] and builds.pacenote_based_on("x_t") == "fast"
+    assert [e["severity"] for e in stage_mod.read_pacenote_edits("x_t", "fast")] == ["4"]  # Save wrote the version
+    assert not builds._changed_from_version("x_t", "fast", four)
+    builds.set_pacenote_edits("x_t", one, name="slow")
+    builds.load_pacenote_version("x_t", "slow")
+    assert in_use() == ["3"] and [e["severity"] for e in stage_mod.read_pacenote_edits("x_t", "fast")] == ["4"]
 
 
 def test_a_change_back_to_the_edits_in_use_drops_the_draft(example_location):
