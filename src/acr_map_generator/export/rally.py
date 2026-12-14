@@ -210,7 +210,7 @@ class _Placer:
             return inside
         for e, n, length, width, a in self.houses:
             d = xy - (e, n)
-            near = np.hypot(*d.T) <= np.hypot(length, width) / 2 + margin
+            near = np.hypot(*d.T) <= np.hypot(length / 2 + margin, width / 2 + margin)
             if not near.any():
                 continue
             c, s = np.cos(a), np.sin(a)
@@ -252,7 +252,7 @@ class _Placer:
                 return None
             k = near
             p = self.t.point(s[k], side, -ON_ROAD)
-            ok = self.apart(p)
+            ok = self.apart(p) & ~self.in_building(p, SIGN_CLEAR)
         if not ok.any():
             return None
         i = int(np.argmax(ok))

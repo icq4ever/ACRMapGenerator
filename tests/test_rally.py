@@ -13,7 +13,7 @@ from acr_map_generator.core.rally import GROUPS, KINDS, RallyConfig
 from acr_map_generator.core.stage import StageError
 from acr_map_generator.export import rally_objects as ro
 from acr_map_generator.export import rally_view
-from acr_map_generator.export.rally import Track, Where, place
+from acr_map_generator.export.rally import Track, Where, _Placer, place
 
 HALF = 3.0
 
@@ -371,3 +371,22 @@ def test_the_marshals_are_the_installs_not_the_builds(example_location):
     assert stage_spec.marshals("x_t")
     assert "-Marshals" in stage_spec.spec_args(Path("ir"), "X", {}, out_dir=Path("o"), marshals=True)
     assert "-Marshals" not in stage_spec.spec_args(Path("ir"), "X", {}, out_dir=Path("o"))
+
+
+@pytest.mark.parametrize("angle", [0.0, np.pi / 2, np.pi / 4])
+def test_building_clearance_includes_the_grown_rectangle_corners(angle):
+    houses = np.array([[100.0, 200.0, 4.0, 4.0, angle]])
+    where = Where(100.0, 4700.0, 4900.0, 0.0, 5000.0, buildings=houses)
+    placer = _Placer(road(), where, RallyConfig())
+    local = np.array([[2.8, 2.8], [2.8, 0], [3.1, 0]])
+    c, s = np.cos(angle), np.sin(angle)
+    world = local @ np.array([[c, s], [-s, c]]) + [100, 200]
+    assert placer.in_building(world, 1.0).tolist() == [True, True, False]
+
+
+def test_signs_do_not_fall_back_to_a_road_edge_inside_a_building():
+    houses = np.array([[2500.0, y, 6000.0, 44.0, 0.0] for y in (-24.0, 24.0)])
+    where = Where(100.0, 4700.0, 4900.0, 0.0, 5000.0, buildings=houses)
+    _, objects, notes = rules(where, max_spectators=0)
+    assert not objects
+    assert any("no room for the start sign" in note for note in notes)
