@@ -188,7 +188,7 @@ boxes.drawTiming = function (layer) {
   for (const m of boxes.timing()) {
     const b = badgeSpec(m);
     const [w, h] = b.size;
-    const html = `<div class="badge ${b.cls}" style="height:${h}px;${b.bg ? `background:${b.bg}` : ""}">${b.text}</div><i style="height:${PIN_PX}px"></i>`;
+    const html = `<div class="badge ${b.cls}" style="height:${h}px">${b.text}</div><i style="height:${PIN_PX}px"></i>`;
     L.marker(onCentreLine(m), {
       icon: L.divIcon({ className: "timing-pin", html, iconSize: [w, h + PIN_PX], iconAnchor: [w / 2, h + PIN_PX] }),
       zIndexOffset: 1000,

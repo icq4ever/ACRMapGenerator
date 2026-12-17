@@ -156,11 +156,7 @@ async function commitLine(o, coords) {
 }
 
 // adding: a click on the map while editing opens a small menu at that point (snapped to the route)
-const TIMING_WORDS = [
-  ["start", "S", TIMING_COLORS.start],
-  ["split", "1·2", TIMING_COLORS.split],
-  ["finish", "F", TIMING_COLORS.finish],
-];
+const TIMING_WORDS = [["start", ""], ["split", "1·2"], ["finish", ""], ["stop", ""]]; // and the text in its badge
 // the surfaces with their own button in the placemark menu (the others are in its list)
 const QUICK_SURFACES = ["TarmacSmooth", "GravelHard", "GravelFine", "Concrete"];
 
@@ -173,16 +169,12 @@ function markMenu(at, title, pick, { current = null, look = null, onDelete = nul
     pick(word);
   };
   const row1 = el("div", { className: "add-row" });
-  for (const [word, text, color] of TIMING_WORDS) {
-    const b = el("button", { className: "badge round", style: `background:${color}`, textContent: text, title: word });
+  for (const [word, text] of TIMING_WORDS) {
+    const b = el("button", { className: `badge timing ${word}`, textContent: text, title: word });
     if (current === word) b.classList.add("current");
     b.onclick = () => choose(word);
     row1.append(b);
   }
-  const stop = el("button", { className: "badge stop", textContent: "STOP", title: "stop" });
-  if (current === "stop") stop.classList.add("current");
-  stop.onclick = () => choose("stop");
-  row1.append(stop);
   const row2 = el("div", { className: "add-row" });
   // the surface is the physics; the look (below) only how the stretch is drawn
   row2.append(el("span", { className: "muted", textContent: t("route.menu.drives"), title: t("route.menu.drives.title") }));

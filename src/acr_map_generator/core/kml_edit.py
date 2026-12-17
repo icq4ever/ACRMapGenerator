@@ -8,11 +8,12 @@ its line ("route") and placemarks.
 
 from __future__ import annotations
 
+import html
 import io
 import os
 import xml.etree.ElementTree as ET
 import zipfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .trace import (
@@ -546,7 +547,8 @@ def document_description(tf: TraceFile) -> str:
         return ""
     doc = _doc_of(ET.fromstring(_kml_bytes(tf)))
     el = next((c for c in doc if _local(c.tag) == "description"), None) if doc is not None else None
-    return (el.text or "").strip() if el is not None else ""
+    text = (el.text or "") if el is not None else ""
+    return text.partition(STAGES_HEADING)[0].strip()  # without the stage list Export KML adds
 
 
 # what may follow ExtendedData in a KML Document: its schemas and features
@@ -601,27 +603,134 @@ def _document(
     return buf.getvalue()
 
 
+@dataclass
+class StageInfo:
+    """What an exported stage says about itself: its timed length and its surfaces."""
+
+    length_m: float  # start to finish (the whole line without them)
+    timed: bool  # it has a start and a finish
+    surfaces: list[tuple[str, float]]  # (surface name, metres), longest first; [] when not known
+    auto_splits: list[tuple[float, float]] = field(
+        default_factory=list
+    )  # lon / lat: the build's own two, when it uses those
+
+
+MARKERS = Path(__file__).with_name("markers")  # the icons, PNG (scripts/make_markers.py)
+# a plain .kml holds no pictures: Google's own pins
+_PIN = "http://maps.google.com/mapfiles/kml/paddle/{}.png"
+_PINS = {"start": "grn-circle", "split": "ylw-circle", "finish": "red-circle", "stop": "red-square"}
+LINE_COLOR = "#fbc02d"  # every exported stage line, whatever its colour in the app
+LINE_WIDTH = 6  # px, of an exported stage line: seen among the roads with the map zoomed out
+_TIMING_ORDER = ("start", "split", "finish", "stop")
+# the line before the stage list in an exported document's description; what follows is not the user's own text
+STAGES_HEADING = "Stages (ACR Map Generator):"
+
+
+def _info_lines(info: StageInfo | None) -> list[str]:
+    if info is None:
+        return []
+    out = [f"Length: {info.length_m / 1000:.2f} km" + (" (start to finish)" if info.timed else "")]
+    total = sum(m for _, m in info.surfaces)
+    if total > 0:
+        parts = [f"{name} {m / 1000:.2f} km ({100 * m / total:.0f}%)" for name, m in info.surfaces]
+        out.append("Surface: " + ", ".join(parts))
+    return out
+
+
+def _marker_style(icon: str, kmz: bool) -> ET.Element:
+    """The shared style of one kind of marker: our icon (in the KMZ), or Google's pin."""
+    style = ET.Element(_k("Style"), {"id": icon})
+    st = ET.SubElement(style, _k("IconStyle"))
+    ET.SubElement(st, _k("scale")).text = "0.8" if kmz else "1"
+    href = f"icons/{icon}.png" if kmz else _PIN.format(_PINS[icon.rstrip("0123456789")])
+    ET.SubElement(ET.SubElement(st, _k("Icon")), _k("href")).text = href
+    units = {"xunits": "fraction", "yunits": "fraction"}
+    ET.SubElement(st, _k("hotSpot"), {"x": "0.5", "y": "0.5" if kmz else "0"} | units)
+    return style
+
+
+def _describe(placemark: ET.Element, text: str) -> None:
+    told = ET.Element(_k("description"))
+    told.text = text
+    placemark.insert(1, told)  # after its name
+
+
 def location_kml(
-    stages: list[StageEdit], out: str | Path, name: str, description: str = "", author: dict | None = None
+    stages: list[StageEdit],
+    out: str | Path,
+    name: str,
+    description: str = "",
+    author: dict | None = None,
+    infos: list[StageInfo] | None = None,
 ) -> Path:
-    """A location's stages as one KML (Export KML): one folder per stage, named by its code with its place as the
-    description, holding its line "route" (in its colour) and its placemarks. No side roads: those are the app's
-    working data (Import finds them again from OpenStreetMap). Imported again, it makes the same project."""
+    """A location's stages as one KML or KMZ (by `out`'s suffix) to look at and share (Export KML): one folder per
+    stage, named by its code with its place as the description, holding its line (in orange) and its start,
+    splits (the build's own where the stage has none), finish and stop, with the icons of rally stage maps in a KMZ. The
+    line's and the start's description tells the place, length, surfaces and author (name, email and site).
+    The document's description lists the stages. No surface placemarks and no side roads: imported again, the stages
+    take both from OpenStreetMap."""
+    out = Path(out)
+    kmz = out.suffix.lower() == ".kmz"
+    by = " ".join(x for x in ((author or {}).get(k) for k in ("name", "email", "url")) if x)
     root = ET.Element(_k("kml"))
     doc = ET.SubElement(root, _k("Document"))
     ET.SubElement(doc, _k("name")).text = name
-    if description:
-        ET.SubElement(doc, _k("description")).text = description
-    for st in stages:
-        doc.append(_stage_folder(replace(st, side_roads=None, side_zones=None)))
-    if author:
+    about = ET.SubElement(doc, _k("description"))
+    used: list[str] = []
+    folders, listed = [], []
+    for st, info in zip(stages, infos or [None] * len(stages)):
+        title = " ".join(x for x in (st.name or st.label, st.place) if x)
+        lines = _info_lines(info)
+        listed.append("\n".join([title, *lines]))
+        folder = _stage_folder(replace(st, color=LINE_COLOR, marks=None, side_roads=None, side_zones=None))
+        line = next(c for c in folder if _local(c.tag) == "Placemark")
+        next(c for c in line if _local(c.tag) == "name").text = title
+        next(c for c in line.iter() if _local(c.tag) == "width").text = str(LINE_WIDTH)
+        # a placemark's description is HTML
+        told = "<br>".join(html.escape(x) for x in [title, *lines, *([f"Author: {by}"] if by else [])])
+        _describe(line, told)
+        marks = [m for m in st.marks or [] if m.timing]
+        if info and info.auto_splits:
+            marks = [m for m in marks if m.timing != "split"]
+            marks += [Mark("split", lon, lat, "split", None) for lon, lat in info.auto_splits]
+        splits = 0
+        for m in sorted(marks, key=lambda m: _TIMING_ORDER.index(m.timing)):
+            icon = m.timing
+            if icon == "split":
+                splits += 1
+                icon = f"split{min(splits, 9)}"
+            if icon not in used:
+                used.append(icon)
+            pm = _placemark(m.timing.capitalize(), m.lon, m.lat)
+            url = ET.Element(_k("styleUrl"))
+            url.text = f"#{icon}"
+            pm.insert(1, url)
+            if m.timing == "start":
+                _describe(pm, told)
+            folder.append(pm)
+        folders.append(folder)
+    about.text = "\n\n".join(x for x in (description, "\n".join([STAGES_HEADING, *listed])) if x)
+    if by:
+        about.text += f"\n\nAuthor: {by}"
+    for icon in used:
+        doc.append(_marker_style(icon, kmz))
+    for folder in folders:
+        doc.append(folder)
+    if by:
         _set_author(root, author)
     set_generator(root)
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ")
-    out = Path(out)
     tmp = out.with_name(out.name + ".tmp")
-    tree.write(tmp, encoding="utf-8", xml_declaration=True)
+    if kmz:
+        buf = io.BytesIO()
+        tree.write(buf, encoding="utf-8", xml_declaration=True)
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("doc.kml", buf.getvalue())
+            for icon in used:
+                z.write(MARKERS / f"{icon}.png", f"icons/{icon}.png")
+    else:
+        tree.write(tmp, encoding="utf-8", xml_declaration=True)
     os.replace(tmp, out)
     return out
 

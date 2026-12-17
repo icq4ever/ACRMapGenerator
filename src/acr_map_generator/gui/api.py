@@ -841,8 +841,8 @@ class Api:
 
     @_safe
     def export_kml(self) -> dict | None:
-        """The location's stages, all of them, as one KML where the user chooses (their lines, placemarks and side
-        roads as they are now): to share, or to import again. The project stays as it is."""
+        """The location's stages, all of them, as one KMZ (or KML) where the user chooses, to share: their lines, start,
+        splits, finish and stop as they are now. The project stays as it is."""
         import webview
 
         s = self._session
@@ -851,14 +851,14 @@ class Api:
         chosen = self._window.create_file_dialog(
             webview.FileDialog.SAVE,
             directory=str(Path.home()),
-            save_filename=f"{s.location['id']}.kml",
-            file_types=("KML (*.kml)",),
+            save_filename=f"{s.location['id']}.kmz",  # with the markers' pictures in it
+            file_types=("KMZ (*.kmz)", "KML (*.kml)"),
         )
         if not chosen:
             return None
         path = chosen if isinstance(chosen, str) else chosen[0]
-        if not path.lower().endswith(".kml"):
-            path += ".kml"
+        if not path.lower().endswith((".kmz", ".kml")):
+            path += ".kmz"
         out = s.export_kml(path)
         return {"path": str(out), "stages": len(s.stages)}
 

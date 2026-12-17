@@ -1,8 +1,11 @@
 """A project's route as one GeoJSON file per stage (core/route_store.py)."""
 
 import json
+import re
 import shutil
+import zipfile
 
+import pytest
 from conftest import EXAMPLE
 
 from acr_map_generator.core import route_store
@@ -58,7 +61,8 @@ def test_the_example_opens_as_it_is(tmp_path):
     assert (p / "la_fauge.kml").is_file()  # the route file it was imported from: not the project's, left alone
 
 
-def test_export_kml_imports_as_the_same_location(tmp_path):
+@pytest.mark.parametrize("suffix", ["kml", "kmz"])
+def test_export_kml_imports_as_the_same_location(tmp_path, suffix):
     from acr_map_generator.core.kml_edit import line_colors, read_author
     from acr_map_generator.session import Session
 
@@ -66,15 +70,60 @@ def test_export_kml_imports_as_the_same_location(tmp_path):
     shutil.copytree(EXAMPLE, p)
     s = Session(stage_mod.project_route_file(p))
     s.set_place("SS3", "Chambon bis")  # edits not saved go too
-    out = s.export_kml(tmp_path / "out.kml")
+    out = s.export_kml(tmp_path / f"out.{suffix}")
     kml, mine = read_trace(out), read_trace(p / "la_fauge.acrmg")
     assert kml.document == "La Fauge" and read_author(kml)["name"] == read_author(mine)["name"]
     assert [(e.label, e.place) for e in stage_entries(kml)][2] == ("SS3", "Chambon bis")
-    assert line_colors(kml) == line_colors(mine)
+    assert line_colors(kml) == dict.fromkeys(["SS1", "SS2", "SS3"], "#fbc02d")  # all orange, chosen or not
     for e in stage_entries(mine):
         a, b = pick_trace(mine, pick=e.label), pick_trace(kml, pick=e.label)
-        assert a.coords == b.coords and [m.name for m in a.marks] == [m.name for m in b.marks]
+        assert a.coords == b.coords
+        order = ["start", "split", "finish", "stop"]
+        timing = sorted((m for m in a.marks if m.timing), key=lambda m: order.index(m.timing))
+        placed = [m for m in b.marks if m.timing != "split" or any(m.lon == x.lon for x in timing)]
+        assert [(m.timing, m.lon, m.lat) for m in timing] == [(m.timing, m.lon, m.lat) for m in placed]
+        assert sum(m.timing == "split" for m in b.marks) >= 2  # the build's own where the stage has none
+        assert not any(m.surface for m in b.marks)  # the surface tags stay in the project too
         assert a.side_roads and not b.side_roads  # the side roads stay in the project
+
+
+def test_export_kmz_has_the_badges_and_tells_about_the_stages(tmp_path):
+    from acr_map_generator.session import Session
+
+    p = _project(tmp_path)
+    s = Session(p / "la_fauge.acrmg")
+    s.edit_location(description="Spring <rally>")
+    s.edit_author("Someone", "someone@example.com", "https://example.com")
+    out = s.export_kml(tmp_path / "out.kmz")
+    with zipfile.ZipFile(out) as z:
+        kml = z.read("doc.kml").decode("utf-8")
+        icons = set(re.findall(r"<href>(.*?)</href>", kml))
+        assert icons and icons == set(z.namelist()) - {"doc.kml"}
+    assert set(re.findall(r"<styleUrl>#(.*?)</styleUrl>", kml)) == set(re.findall(r'<Style id="(.*?)"', kml))
+    assert (
+        kml.count("Length: ") == kml.count("Surface: ") == 9
+    )  # each stage: on its line, its start and in the document's list
+    assert re.findall(r"<width>(.*?)</width>", kml) == ["6"] * 3
+    assert kml.count("Author: Someone someone@example.com https://example.com") == 7
+    assert Session(out).location_description == "Spring <rally>"  # the list is not taken for the user's own text
+
+
+def test_exported_surfaces_are_those_between_start_and_finish(tmp_path):
+    from acr_map_generator.core.trace import Mark
+    from acr_map_generator.session import Session
+
+    s = Session(stage_mod.project_route_file(stage_mod.new_project("Test", "FR")))
+    s.add_stage("SS1", [[3.0, 44.5], [3.1, 44.5]])
+    _, st = route_store.project_stages(s._parsed(), s._stage_edits(), "test")[0]
+    names = [("TarmacSmooth", 3.0), ("start", 3.02), ("GravelHard", 3.04), ("finish", 3.08)]
+    st.marks = [Mark(n, x, 44.5, n if n.islower() else None, None if n.islower() else n) for n, x in names]
+    info = s._stage_info("test_ss1", st)
+    assert info.timed and [n for n, _ in info.surfaces] == ["GravelHard", "TarmacSmooth"]
+    assert info.surfaces[0][1] == pytest.approx(2 * info.surfaces[1][1], rel=0.01)
+    assert sum(m for _, m in info.surfaces) == pytest.approx(info.length_m)
+    assert [x for x, _ in info.auto_splits] == pytest.approx([3.04, 3.06], abs=1e-4)
+    st.marks += [Mark("split", x, 44.5, "split", None) for x in (3.03, 3.05)]
+    assert s._stage_info("test_ss1", st).auto_splits == []  # its own two are used
 
 
 def test_thin_keeps_the_line_to_a_tenth_of_a_metre():

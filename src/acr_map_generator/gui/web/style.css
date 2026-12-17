@@ -123,12 +123,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 .lineicon { width: 14px; height: 3px; display: inline-block; border-radius: 2px; }
 .collapsed > ul { display: none; }
 
-/* map badges: timing letters, surface tags */
+/* map badges: timing points, surface tags */
 .badge { display: flex; align-items: center; justify-content: center; font: 700 12px/1 system-ui, "Segoe UI", sans-serif;
   color: #fff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
 .badge.round { width: 24px; height: 24px; border-radius: 50%; }
-.badge.stop { width: 30px; height: 30px; border: none; font-size: 8px; letter-spacing: .02em; background: #c62828;
-  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); box-shadow: none; }
+/* the timing points as on a rally's stage maps: a flag on green, a chequered flag and STOP on red, the
+   splits' numbers on white. An exported KMZ has the same ones: the drawings are those of scripts/make_markers.py */
+.badge.timing, .tbadge.timing { border: 2px solid #111; border-radius: 50%; color: #111; background: #fff center / contain no-repeat; }
+.badge.timing { width: 24px; height: 24px; box-shadow: 0 0 0 1px #fff, 0 1px 3px 1px rgba(0,0,0,.45); }
+.timing.start { background-color: #2e7d32; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='8 8 48 48'%3E%3Cg transform='rotate(14 32 32)'%3E%3Cpath d='M19 17V48' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'/%3E%3Crect x='19' y='17' width='27' height='19' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E"); }
+.timing.finish { background-color: #c62828; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='8 8 48 48'%3E%3Cg transform='rotate(14 32 32)'%3E%3Cpath d='M19 17V48' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'/%3E%3Crect x='19.8' y='17.8' width='25.4' height='17.4' fill='%23fff' stroke='%23fff' stroke-width='1.6'/%3E%3Crect x='19.00' y='17.00' width='6.75' height='6.33' fill='%23111'/%3E%3Crect x='32.50' y='17.00' width='6.75' height='6.33' fill='%23111'/%3E%3Crect x='25.75' y='23.33' width='6.75' height='6.33' fill='%23111'/%3E%3Crect x='39.25' y='23.33' width='6.75' height='6.33' fill='%23111'/%3E%3Crect x='19.00' y='29.67' width='6.75' height='6.33' fill='%23111'/%3E%3Crect x='32.50' y='29.67' width='6.75' height='6.33' fill='%23111'/%3E%3C/g%3E%3C/svg%3E"); }
+.timing.stop { background-color: #c62828; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='8 8 48 48'%3E%3Ctext transform='translate(32 38.5) scale(0.86 1)' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='18' fill='%23fff'%3ESTOP%3C/text%3E%3C/svg%3E"); }
 .badge.surface { min-width: 22px; height: 18px; padding: 0 4px; border-radius: 4px; background: #ffd400; color: #222;
   border-color: #222; font-size: 11px; }
 .badge.surface.osm { background: rgba(255, 212, 0, .25); border: 2px dashed #ffd400; color: #fff; text-shadow: 0 0 2px #000; }
@@ -137,8 +142,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tbadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px;
   padding: 0 3px; font: 700 10px/1 system-ui, sans-serif; color: #fff; border-radius: 50%; }
 .tbadge.surface { border-radius: 3px; background: #ffd400; color: #222; }
-.tbadge.stop { border-radius: 0; font-size: 7px; background: #c62828;
-  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); min-width: 18px; height: 18px; }
+.tbadge.timing { width: 18px; height: 18px; padding: 0; border-width: 1.5px; }
 
 /* Pacenotes' play buttons are in the legend's corner: the legend above them */
 #map-wrap:has(#notes-mapplay:not([hidden])) #legend { margin-bottom: 66px; }

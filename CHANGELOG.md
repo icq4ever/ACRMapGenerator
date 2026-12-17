@@ -31,6 +31,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Export KML is made to be shared** (Google My Maps, Google Earth): it writes a KMZ with the icons of a rally's stage
+  maps (a flag on green, a chequered flag and STOP on red, the splits' numbers), and no longer the surface tags. Every
+  stage is a thick orange line, whatever its colour in the app; its description and its start's tell the stage's name,
+  length, surfaces and author (name, email, site), and the map's description lists all the stages. A stage with no
+  splits of its own shows the two the build gives it, at 1/3 and 2/3. A plain `.kml` can still be chosen, with Google's
+  pins in place of the badges. A project made from the file takes its surfaces from OpenStreetMap: to pass on a project
+  whole, use Export this project (Settings).
+- **The start, splits, finish and stop on the map** have the icons of a rally's stage maps: a flag on green, the splits'
+  numbers on white, a chequered flag and STOP on red, all of one size (the stop was larger than the finish beside it).
 - **Ground look: one choice, the regional style** (2 · Terrain, #340): Wales, Alsace, Monte Carlo or Greece sets the grass, banks,
   steep faces and verge together. Turned on for the first time, a stage starts with the one for its country. The single
   textures, their size, the slopes, patches and seed are in Advanced settings, now right below it. Stages already set up keep their look.

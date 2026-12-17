@@ -119,5 +119,5 @@
   "pacenotes.ir.building": "3D용으로 {{stage}}의 Stage IR 빌드 중…",
   "pacenotes.recce.none": "여기에 콜 없음",
   "pacenotes.recce.close": "닫기 (Esc)",
-  "pacenotes.exportKml.done_other": "스테이지 {{count}}개를 {{path}}에 저장(새 프로젝트에서 경로 파일로 다시 프로젝트를 만들 수 있음)"
+  "pacenotes.exportKml.done_other": "스테이지 {{count}}개를 {{path}}에 저장"
 }

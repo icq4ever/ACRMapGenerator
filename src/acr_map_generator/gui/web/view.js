@@ -641,7 +641,7 @@ function stageSwatch(o) {
   return pick;
 }
 
-// badges: S / 1 / 2 / F, a STOP octagon, yellow surface tags (TS = TarmacSmooth, GF = GravelFine, ...)
+// badges: a flag (start), 1 / 2 (splits), a chequered flag (finish), STOP (pictures: style.css); yellow surface tags (TS = TarmacSmooth, GF = GravelFine, ...)
 function abbrev(name) {
   const caps = (name || "?").match(/[A-Z]/g);
   return caps ? caps.join("") : name.slice(0, 2);
@@ -651,12 +651,9 @@ function splitNumbers(marks) {
   return marks.map((m) => (m.timing === "split" ? ++n : null));
 }
 function badgeSpec(m, n) {
-  if (m.timing === "start") return { cls: "round", text: "S", bg: TIMING_COLORS.start, size: [24, 24] };
-  if (m.timing === "split") return { cls: "round", text: String(n || "·"), bg: TIMING_COLORS.split, size: [24, 24] };
-  if (m.timing === "finish") return { cls: "round", text: "F", bg: TIMING_COLORS.finish, size: [24, 24] };
-  if (m.timing === "stop") return { cls: "stop", text: "STOP", bg: null, size: [30, 30] };
+  if (m.timing) return { cls: `timing ${m.timing}`, text: m.timing === "split" ? String(n || "·") : "", size: [24, 24] };
   const text = abbrev(m.surface);
-  return { cls: "surface", text, bg: null, size: [Math.max(22, 10 + 8 * text.length), 18] };
+  return { cls: "surface", text, size: [Math.max(22, 10 + 8 * text.length), 18] };
 }
 // the looks a stretch of this surface can take (core/surfaces.py looks_for), [] for a surface that is not a road's
 function looksOf(surface) {
@@ -700,7 +697,6 @@ function markTitle(m, k) {
 }
 function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = false } = {}) {
   const b = badgeSpec(m, n);
-  const style = b.bg ? `background:${b.bg}` : "";
   return L.marker([m.lat, m.lon], {
     opacity,
     draggable,
@@ -708,7 +704,7 @@ function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = fa
     zIndexOffset: m.timing ? 1000 : 0,
     icon: L.divIcon({
       className: "",
-      html: `<div class="badge ${b.cls}${osm ? " osm" : ""}" style="${style}">${b.text}</div>`,
+      html: `<div class="badge ${b.cls}${osm ? " osm" : ""}">${b.text}</div>`,
       iconSize: b.size,
       iconAnchor: [b.size[0] / 2, b.size[1] / 2],
     }),
@@ -716,9 +712,5 @@ function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = fa
 }
 function treeBadge(m, n) {
   const b = badgeSpec(m, n);
-  return el("span", {
-    className: `tbadge ${b.cls === "round" ? "" : b.cls}`,
-    style: b.bg ? `background:${b.bg}` : "",
-    textContent: b.cls === "stop" ? "STOP" : b.text,
-  });
+  return el("span", { className: `tbadge ${b.cls}`, textContent: b.text });
 }
