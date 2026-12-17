@@ -85,6 +85,28 @@ inst.refresh = async function () {
   updateInstallButtons();
 };
 
+// The game opened or closed while the page is shown: its line and the buttons follow. Only that is asked (the rest of
+// install_states takes longer), and not while a job runs: some of them start the game themselves
+const GAME_POLL_MS = 2000;
+async function pollGame() {
+  const shownNow = () => inst.states && state.stepNo === STEP.install && !document.hidden && !anyJob();
+  if (inst.asking || !shownNow()) return;
+  inst.asking = true;
+  try {
+    const running = await window.pywebview.api.game_running();
+    const q = inst.states.requirements.find((x) => x.key === "closed");
+    if (!q || !shownNow() || q.ok === !running) return;
+    q.ok = !running;
+    q.detail = running ? "Assetto Corsa Rally is running" : ""; // install/needs.py
+    renderInstallReqs(inst.states.requirements);
+    updateInstallButtons();
+  } catch (_) {
+    // asked again in a moment
+  } finally {
+    inst.asking = false;
+  }
+}
+
 function installReady() {
   return inst.states && inst.states.requirements.every((q) => q.ok);
 }
@@ -111,7 +133,7 @@ function renderInstallReqs(reqs) {
         const fix = q.fix === "mappings" ? "install.fix.mappings" : "install.fix.extract";
         const b = el("button", { textContent: t(fix), title: t(`${fix}.title`) });
         b.onclick = () => startInstallJob("install_fix", q.fix);
-        b.disabled = !!(inst.job && inst.job.running);
+        b.disabled = anyJob();
         li.append(" ", b);
       }
       if (!q.ok && q.settings) {
@@ -366,13 +388,14 @@ function markInstallRows() {
 }
 
 function updateInstallButtons() {
-  const busy = !!(inst.job && inst.job.running);
+  const running = !!(inst.job && inst.job.running);
+  const busy = anyJob();
   const ready = installReady();
   const rows = state.file && inst.states && inst.states.stages ? state.outlines.map(installRow).filter(Boolean) : [];
   const isIn = (s) => s && (s.state === "installed" || s.state === "outdated");
   // the button of the stage a job is at says so; in the steps for them all (into the game, out of it) each one's
-  const at = busy && state.outlines.find((x) => x.stage_id === inst.job.stage);
-  const now = !busy ? [] : at ? [at.label] : inst.labels || [];
+  const at = running && state.outlines.find((x) => x.stage_id === inst.job.stage);
+  const now = !running ? [] : at ? [at.label] : inst.labels || [];
   for (const b of $("inst-stages").querySelectorAll("button[data-act]")) {
     b.disabled = busy || (b.dataset.act === "install" && !ready);
     const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === (b.dataset.act === "install" ? "install" : "uninstall");
@@ -381,7 +404,8 @@ function updateInstallButtons() {
   $("install-all").disabled = busy || !ready || !rows.some((s) => s.state === "none" || s.state === "outdated");
   $("uninstall-all").disabled = busy || !rows.some(isIn);
   $("install-check").disabled = busy || !inst.states || !inst.states.requirements.find((q) => q.key === "game").ok;
-  $("install-cancel").hidden = !busy;
+  $("install-cancel").hidden = !running;
+  $("install-wait").hidden = !busy || running;
   for (const b of document.querySelectorAll("#inst-reqs button, #inst-lost button")) b.disabled = busy;
 }
 
@@ -398,6 +422,8 @@ async function startInstallJob(call, ...args) {
   $("inst-error").hidden = true;
   setBusy(+1);
   updateInstallButtons();
+  updateBuildButtons();
+  updateFetchButtons();
   pollInstall();
   inst.timer = setInterval(pollInstall, 1000);
 }
@@ -423,6 +449,8 @@ async function pollInstall() {
     $("inst-progress-text").textContent = what;
   }
   updateInstallButtons();
+  updateBuildButtons();
+  updateFetchButtons();
   if (j.running) return;
   clearInterval(inst.timer);
   inst.timer = null;
@@ -447,6 +475,7 @@ function startsOk(list) {
 }
 
 window.addEventListener("pywebviewready", () => {
+  setInterval(pollGame, GAME_POLL_MS);
   $("install-all").onclick = () => {
     const todo = state.outlines.filter((o) => {
       const s = installRow(o);

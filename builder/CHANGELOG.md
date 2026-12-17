@@ -15,6 +15,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- IR stages (fork extension): the native ground's classes are mixed into each other instead of parted by lines
+  (`ground_blend` in `config/native-ground.toml`, on; `NativeGround.Blend.cs`, `DropIn.GroundMic.cs`). Fields, meadows, forest
+  floor and banks are drawn in copies of the game's service park ground, up to four textures in one by the vertex
+  colour, over 9 m at a border of the land cover map and 8 degrees of slope at a bank, with patches inside each where the colours are near, and in the
+  repeat, tint, saturation and shine the game's stages draw each texture with (`[ground_look.*]`) instead of the same 1.5 times too bright
+  for all. The road's worn edge follows. Same triangles, no more sections than before; the material costs more to
+  draw. Rock, the verge and linings stay as they were, and `ground_blend = false` gives the ground of before.
+  `stage-selftest` (its materials with `--visuals <config/visuals.toml>`) and `stage-check`, which reads each material back, cover it.
 - IR stages (fork extension): the start's marshals stand upright and on the road's level. The one who starts the car was
   beside a narrow road, on ground up to 13 cm lower, and so stood in the road to his ankles once he walked onto it; he
   now always stands at the road's height, 3 m from its centre, and so stops in the middle of it. The others are at most 0.9 m from the edge, nearer where the ground is not level with the road, and lean 2 degrees at most (was 6).
@@ -25,6 +33,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IR stages (fork extension): the native ground can follow a land cover map (#360): fields, meadows, forest floor, scrub,
+  yards and wetland each in their own game texture, where there was one grass for all. The map is in the IR
+  (`render/land_cover`, docs/stage-ir.md), `land_cover` in `config/native-ground.toml` turns it on, and a class of the map without a texture there
+  is drawn as the default. The borders are cut smooth through the triangles (`NativeGround.Cover.cs`). Slopes (dirt, rock) and
+  surface codes with a look of their own win over the map; the verge beside a road with a worn edge takes the map's class.
+  Off by default; without it, or without a map, nothing changes. `stage-selftest` covers it.
 - `stage-check` no longer stops at a stage whose only objects are decor (no largest drawn object).
 - IR stages (fork extension): the road's UVs follow `road_line` of `stage.json` when it has one, a point every metre, instead of
   the gates 10 m apart (`RoadUv.cs`). In a hairpin the wheel lines turned in one or two sharp corners, up to 108 degrees;
@@ -45,9 +59,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`road_edge` in `config/visuals.toml`, the game's own `...SideInner`), then the stones into the very ground texture
   beside it (`road_edge_ground`, a copy of that material with its textures, tints and tiling changed:
   `Dr2Materials.EdgeMic`; only with the native ground). A gravel road's own gravel thins out into that ground instead
-  (`road_edge_blend`, from 0.4 m inside the edge to 1.3 m beyond: the game's gravel roadside copied as a child of the
-  stage's road material, so its gravel has the road's textures and tints, mixed as that region's roadsides are:
-  `Dr2Materials.EdgeRoadMic`; native ground only). Beside such an edge the earth ditch, the gravel
+  (`road_edge_blend`, from 0.45 m inside the edge to 0.85 m beyond: the game's gravel roadside copied as a child of the
+  stage's road material, so its gravel has the road's textures and tints:
+  `Dr2Materials.EdgeRoadMic`; native ground only). It is all road on its inner line and all ground on its
+  outer one whatever the ground's texture (`road_edge_blend_mix`; with the values of the game's roadsides a high grass
+  stood at full along the inner line), its gravel as coarse as the road's beside it (`road_edge_blend_line`), and both
+  lines are ragged in the mesh, up to 0.3 m either way with teeth of 10 to 30 cm (`road_edge_ragged_m`, `road_edge_detail_m`,
+  `RoadEdges.Ragged.cs`). That makes a gravel stage some 9 % more triangles and its build about 15 s longer for 7.5 km. The
+  build warns of values that would draw a straight line, and `stage-selftest` refuses one. A gravel ditch's outer edge is worn into
+  the bank the same way (`[textured.ditch_gravel]`): 0.9 m, 0.3 m of it in the ditch, in a copy of the game's edge material. Where it
+  begins and ends its gravel narrows over 5.5 m to a ragged tip on the road's edge, the strip round it too, instead of stopping square
+  across; on a short one over at most 0.4 of its length at either end (`RoadEdges.Ends.cs`; `ditch_end_m`, `ditch_end_share`,
+  `ditch_end_ragged_m`). An end at a side road or at another lining stays, as do concrete ditches'. Only how it is drawn. Beside such an edge the earth ditch, the gravel
   strip and the verge's gravel are drawn as the ground around them (`road_edge_open_codes`), so no band of another
   texture follows the road; their surface codes, and how they drive, stay. For Monte Carlo's and both Alsace asphalts, and
   Greece's and Hafren's gravels. No strip beside concrete ditches, where two looks are mixed, or beside a look without the keys.

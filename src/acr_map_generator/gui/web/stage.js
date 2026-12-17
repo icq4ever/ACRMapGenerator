@@ -2,7 +2,7 @@
 // --- one stage ---
 // keepView: the map stays where it is (a step change), else it shows the stage
 async function selectStage(o, keepView = false) {
-  checkImagery([o.label]);
+  checkServers([o.label]);
   edgeEdit.showFor(o); // its road's edges drawn (those of the stage before go)
   if (state.stepNo === STEP.notes) return notes.select(o, keepView);
   if (state.stepNo === STEP.install) {

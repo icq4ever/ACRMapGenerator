@@ -550,7 +550,10 @@ async function setSideRoads(roads) {
 // relabel: only the text redrawn (another language), so the stage's road edges are not fetched again
 function drawLegend(p, relabel = false) {
   const names = [...new Set(p.segments.map((s) => s.style))];
+  const cover = landCover.rows(); // the land cover view's, while it shows (map_tools.js)
   $("legend").replaceChildren(
+    ...cover,
+    ...(cover.length ? [el("div", { className: "legend-sep" })] : []),
     ...names.map((n) => {
       const run = n === "runup" || n === "runout";
       return el(

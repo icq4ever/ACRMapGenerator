@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from .copc import Points
 
-KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover")
+KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse")
 
 USER_AGENT = "acr-map-generator/0.1"
 
@@ -183,6 +183,29 @@ class ImageryProvider(Provider, Protocol):
 
     def fetch_jpeg(self, bbox: tuple[float, float, float, float], px: int, crs: str) -> bytes:
         """A JPEG of bbox in `crs`, px x px."""
+        ...
+
+
+class LandUseProvider(Provider, Protocol):
+    """landuse: the outlines of fields, forest, yards, ... (process/landuse.py). `params`: what is asked for (layers,
+    the year); changed, the squares kept are fetched again."""
+
+    params: dict
+
+    def features(self, bbox: tuple[float, float, float, float], crs: str) -> list[dict]:
+        """What lies in or reaches into bbox, as the source has it: {"id" (its own, the same from one bbox to the next),
+        "layer", "type" (the source's word for the sort of land), "geometry" (GeoJSON in `crs`: areas; a line is not
+        drawn)}. Raises requests' exceptions, or a ValueError, where the server does not answer as it should."""
+        ...
+
+    def classify(self, feature: dict) -> str | None:
+        """Its class (core/land_cover.CLASSES), land_cover.FIELD for arable land (what grows there is told by the aerial
+        photo), or None for a sort of land the provider does not know."""
+        ...
+
+    def answers(self, bbox: tuple[float, float, float, float], crs: str, timeout: float = 30.0) -> bool:
+        """Whether the server gives now what `features` needs of it there, asked small: every layer, one object each (a
+        slow server's first answer can take a while)."""
         ...
 
 

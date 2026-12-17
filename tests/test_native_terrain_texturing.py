@@ -43,8 +43,11 @@ def test_the_choices_wait_for_save_like_the_steps_others(stage_file):
     assert got["config"]["enabled"] is True and got["file"] is True
     assert stage_file.read_text(encoding="utf-8") == STAGE  # in the Terrain draft until Save
     assert stage_mod.save_terrain("ss1")
-    assert tomllib.loads(stage_file.read_text(encoding="utf-8"))["native_ground"] == {"enabled": True}
-    ng.set_settings("ss1", {"grass": "dry", "tile_scale": 1.5, "seed": 7})
+    assert tomllib.loads(stage_file.read_text(encoding="utf-8"))["native_ground"] == {
+        "enabled": True,
+        "land_cover": True,
+    }
+    ng.set_settings("ss1", {"grass": "dry", "tile_scale": 1.5, "seed": 7, "land_cover": False})
     assert ng.settings("ss1")["config"]["grass"] == "dry"  # shown as the draft has it
     stage_mod.save_terrain("ss1")
     table = tomllib.loads(stage_file.read_text(encoding="utf-8"))["native_ground"]
@@ -117,6 +120,107 @@ def test_the_builder_value_uses_the_builder_configs_keys():
     assert cfg["tile_scale"] == ng.DEFAULTS["tile_scale"]
 
 
+def test_land_cover_is_on_for_a_stage_set_up_now_only(stage_file):
+    assert ng.DEFAULTS["land_cover"] is False
+    got = ng.set_settings("ss1", {"enabled": True, "style": "alsace"})  # as the app's list does it
+    assert got["config"]["land_cover"] is True
+    assert ng.set_settings("ss1", {"land_cover": False})["config"]["land_cover"] is False
+    ng.set_settings("ss1", {"enabled": False})
+    assert ng.set_settings("ss1", {"enabled": True})["config"]["land_cover"] is False  # set up already: as it was
+    stage_mod.terrain_draft_path("ss1").unlink()
+    stage_file.write_text(STAGE + "\n[native_ground]\nenabled = false\n", encoding="utf-8")  # from an earlier version
+    assert ng.set_settings("ss1", {"enabled": True})["config"]["land_cover"] is False
+    stage_mod.terrain_draft_path("ss1").unlink()
+    stage_file.write_text(STAGE, encoding="utf-8")
+    assert ng.set_settings("ss1", {"enabled": True, "land_cover": False})["config"]["land_cover"] is False
+    stage_mod.terrain_draft_path("ss1").unlink()
+    assert ng.set_settings("ss1", {"seed": 4})["config"]["land_cover"] is False  # not turned on
+
+
+def test_the_builder_gets_the_land_covers_textures_only_with_it():
+    off = ng.builder_value({"enabled": True, "seed": 3})
+    assert "land_cover" not in off and "class_straw" not in off  # a stage installed before stays up to date
+    assert ng.builder_value({"enabled": False, "land_cover": True}) is None
+    on = ng.builder_value({"enabled": True, "seed": 3, "land_cover": True})
+    assert on.startswith(off + ";land_cover=1;")
+    parts = dict(p.split("=", 1) for p in on.split(";"))
+    for name, (textures, _) in ng.LAND_COVER.items():
+        assert parts[f"class_{name}"] == "|".join(textures)
+    assert not [k for k in parts if k.startswith("tile_") and k != "tile_scale"]  # the builder's own
+    assert not any(c in on for c in '"#[] ')
+    assert ng.spec_matches({"NativeGround": ng.spec_entry(on)}, on)
+    assert not ng.spec_matches({"NativeGround": ng.spec_entry(off)}, on)
+
+
+def test_the_ground_is_mixed_unless_switched_off(stage_file):
+    on = ng.builder_value({"enabled": True})
+    assert ng.DEFAULTS["mixed"] is True and "ground_blend" not in on  # the builder's own default
+    assert ng.set_settings("ss1", {"enabled": True, "mixed": False})["config"]["mixed"] is False
+    assert "ground_blend=0" in ng.builder_value({"enabled": True, "mixed": False}).split(";")
+    assert ng.set_settings("ss1", {"mixed": None})["config"]["mixed"] is True
+
+
+def test_the_land_cover_follows_the_region():
+    greece = ng.STYLES["greece"]
+    on = {**ng.DEFAULTS, **greece, "enabled": True, "land_cover": True}
+    parts = dict(p.split("=", 1) for p in ng.builder_value(on).split(";"))
+    assert parts["class_meadow"].endswith("T_GrassDried_01_BC") and parts["tile_meadow_m"] == "4"
+    assert parts["class_crop"] == ng.LAND_COVER["crop"][0][0] and "tile_crop_m" not in parts
+    assert ng.nearest_style({**greece, "rock": "lichen"}) == "greece"  # a mix keeps its region's
+    assert all(ng.nearest_style(by) == s for s, by in ng.STYLES.items())
+    for s, by in ng.LAND_COVER_STYLES.items():
+        assert s in ng.STYLES and set(by) <= set(ng.LAND_COVER)
+
+
+def test_every_land_cover_class_has_a_texture_in_every_style():
+    from acr_map_generator.core import land_cover
+
+    for style in ng.STYLES:
+        by = ng.land_cover_textures(style)
+        assert list(by) == list(land_cover.CLASSES[1:])
+        for textures, tile in by.values():
+            assert textures and all(t.startswith("/Game/") and "." not in t for t in textures) and 1 <= tile <= 5
+
+
+def test_the_land_cover_classes_are_the_builder_configs():
+    """Names, textures and metres as builder/config/native-ground.toml has them. The builder's part of #360 comes on a
+    branch of its own: until its land_cover key is in that file there is nothing to compare, and the test skips."""
+    cfg = tomllib.loads(BUILDER_CONFIG.read_text(encoding="utf-8"))["native_ground"]
+    if "land_cover" not in cfg:
+        pytest.skip("the builder's config has no land cover classes yet")
+    assert cfg["land_cover"] is False
+    for k, (textures, tile) in ng.LAND_COVER.items():
+        assert (tuple(cfg[f"class_{k}"]), cfg[f"tile_{k}_m"]) == (textures, tile)
+
+
+def test_the_builder_has_a_look_for_every_texture_it_mixes():
+    """[ground_look.<texture>] in builder/config/native-ground.toml: without one a texture is drawn in its plain colour,
+    beside others graded as the game's. Rock and the verge are not mixed."""
+    looks = tomllib.loads(BUILDER_CONFIG.read_text(encoding="utf-8"))["ground_look"]
+    used = {t for c in ("grass", "dirt") for textures, _ in ng.CHOICES[c].values() for t in textures}
+    used |= {t for style in ng.STYLES for textures, _ in ng.land_cover_textures(style).values() for t in textures}
+    assert {t.rsplit("/", 1)[1] for t in used} <= set(looks)
+    for look in looks.values():
+        assert set(look) == {"tile_m", "saturation", "tint", "specular", "normal", "mean"}
+        assert 1 <= look["tile_m"] <= 5 and len(look["tint"]) == len(look["mean"]) == 3
+
+
+def test_where_the_land_cover_map_stands(example_location, monkeypatch):
+    from acr_map_generator.core import registry
+
+    folder = example_location("ss1")
+    assert ng.settings("x_t")["land_cover_map"] == "none"  # France: no source
+    assert ng.settings("not_there")["land_cover_map"] == "none"
+    monkeypatch.setattr(registry, "select", lambda kind, area: None)  # one that serves it
+    assert ng.settings("x_t")["land_cover_map"] == "build"
+    ir = folder / "stage_ir" / stage_mod.load_stage("x_t").config.export.stage_ir.id
+    (ir / "render" / "land_cover").mkdir(parents=True)
+    (ir / "stage.json").write_text("{}", encoding="utf-8")
+    assert ng.settings("x_t")["land_cover_map"] == "build"  # built, without the map
+    (ir / "render" / "land_cover" / "manifest.json").write_text("{}", encoding="utf-8")
+    assert ng.settings("x_t")["land_cover_map"] == "ready"
+
+
 def test_every_texture_is_a_game_package_path():
     for by in ng.CHOICES.values():
         for textures, text in by.values():
@@ -187,6 +291,8 @@ def _installed(root: Path, native: dict | None) -> None:
         ({"enabled": True}, None, "the ground's look changed"),  # turned off since
         ({"enabled": True}, {"enabled": True}, None),
         ({"enabled": True}, {"enabled": True, "seed": 2}, "the ground's look changed"),
+        ({"enabled": True}, {"enabled": True, "land_cover": True}, "the ground's look changed"),
+        ({"enabled": True, "land_cover": True}, {"enabled": True, "land_cover": True}, None),
     ],
 )
 def test_a_stage_installed_with_another_ground_is_out_of_date(builder, monkeypatch, installed, now, why):

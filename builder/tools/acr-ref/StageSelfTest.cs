@@ -4,6 +4,7 @@ namespace AcrRef;
 
 /// `stage-selftest --legacy <root>`: proves the legacy-package, collider, stride-map and spline (de)serializers
 /// reproduce the host packages byte for byte, and that Splines.Build reproduces the host CenterSpline.
+/// fork extension: with `--visuals <config/visuals.toml>` also the mixed ground's and the road edge's materials.
 internal static partial class StageSelfTest   // fork extension: partial (StageSelfTest.Fork.cs)
 {
     public static int Run(Options o)
@@ -12,6 +13,10 @@ internal static partial class StageSelfTest   // fork extension: partial (StageS
         int failures = 0;
         void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {what}"); if (!ok) failures++; }
         UvWrapTest(Check);   // fork extension (StageSelfTest.Look.cs)
+        RoadEdgesTest(Check);   // fork extension (StageSelfTest.Look.cs)
+        LandCoverTest(Check);   // fork extension (StageSelfTest.Look.cs)
+        GroundBlendTest(Check);   // fork extension (StageSelfTest.Blend.cs)
+        GroundMicTest(root, o.Named.GetValueOrDefault("visuals"), Check);   // fork extension (StageSelfTest.Blend.cs)
         SectionBytesTest(Check);   // fork extension (StageSelfTest.Fork.cs)
         Visuals.VistaCoverTest(Check);   // fork extension (Visuals.VistaCover.cs)
         KnockGroundTest(Check);   // fork extension

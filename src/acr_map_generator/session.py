@@ -1067,7 +1067,9 @@ class Session:
             row = {"stage_id": st.stage_id, "file": stage_exists(st.stage_id)}
             if row["file"]:
                 try:
-                    steps = {r["step"]: r["state"] for r in pipeline.status(st.stage_id)}
+                    # "waiting": a server failed and the stage goes without: nothing a build is needed for
+                    rows = pipeline.status(st.stage_id)
+                    steps = {r["step"]: "ok" if r.get("waiting") else r["state"] for r in rows}
                     built = [v for v in steps.values() if v != "n/a"]
                     row["state"] = (
                         "built"

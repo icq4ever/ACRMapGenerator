@@ -195,7 +195,7 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
     $bake = Join-Path $ir 'render\ground_bake\manifest.json'
     # fork extension: an IR stage whose spec has NativeGround is drawn in the game's own textures, not the ground bake
     $nativeGround = if ($irMode) { New-NativeGroundConfig $s $root $work $idLower } else { $null }
-    if ($nativeGround) { $sbArgs += @('--visuals-native-ground', $nativeGround); Confirm-ReliefTemplate $stageLegacy $Retoc $paks; 'edge_mic_template', 'edge_road_mic_template' | ForEach-Object { Confirm-ReliefTemplate $stageLegacy $Retoc $paks $_ } }   # fork extension: the relief's MIC template
+    if ($nativeGround) { $sbArgs += @('--visuals-native-ground', $nativeGround); Confirm-ReliefTemplate $stageLegacy $Retoc $paks; 'edge_mic_template', 'edge_road_mic_template', 'ground_mic_template' | ForEach-Object { Confirm-ReliefTemplate $stageLegacy $Retoc $paks $_ } }   # fork extension: the templates of the ground's materials
     elseif (Test-Path $bake) { $sbArgs += @('--visuals-ground-bake', $bake) }
     Run $acrRef @sbArgs
 

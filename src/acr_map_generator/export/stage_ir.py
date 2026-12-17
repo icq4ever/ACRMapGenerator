@@ -38,6 +38,7 @@ from . import menu_images
 from .banks import BankGround, bank_rows
 from .gltf import write_glb
 from .ground_bake import write_ground_bake
+from .land_cover import write_land_cover
 from .pacenotes import make_pacenotes, road_grip
 from .pacenotes import summary as pacenote_summary
 from .terrain_mesh import ZONES_LIGHT, ZONES_LONG, Frame, build_tiles
@@ -512,9 +513,12 @@ def _objects(
     cl, hw = road.cl, (road.hl, road.hr)
     objects, proto, glb = None, None, None
     if rs_plan is not None:
+        from .mesh_ground import MeshGround
         from .roadside import build_objects, write_preview
 
-        objects, proto, lines = build_objects(rs_plan, dtm, cl, hw, road.cf, origin, sec.s0, sec.s1, ground)
+        objects, proto, lines = build_objects(
+            rs_plan, dtm, cl, hw, road.cf, origin, sec.s0, sec.s1, ground, MeshGround(*mesh, origin)
+        )
         if objects is not None:
             glb = proto  # template space is already y-up
             print(
@@ -612,7 +616,8 @@ def _pebbles(stage: Stage, road: _Road, rs_plan, origin, mesh, runs, menu_surfac
     from .pebbles import build_objects, gravel_codes
     from .scenery import _ditch_keep_out, _walls, by_reference
 
-    if not by_reference():
+    amount = stage.config.roadside.loose_stones_pct / 100
+    if not amount or not by_reference():
         return None, {}
     codes = {**DEFAULT_SURFACES, **stage.config.export.stage_ir.surfaces}
 
@@ -624,6 +629,7 @@ def _pebbles(stage: Stage, road: _Road, rs_plan, origin, mesh, runs, menu_surfac
     return build_objects(
         runs, menu_surface, road.cl, (road.hl, road.hr), origin, MeshGround(*mesh, origin), part(gravel_codes(codes)),
         part({codes[v.mesh_material] for v in SURFACES.values()}), _ditch_keep_out(rs_plan), _walls(rs_plan),
+        amount=amount,
     )  # fmt: skip
 
 
@@ -703,6 +709,10 @@ def export_stage_ir(
     # Ground colour from aerial imagery (optional: needs the imagery layer)
     ge, gn = frame.to_proj(g.c3[:, 0], g.c3[:, 1])
     ground_bake = write_ground_bake(area, out, ox, oy, np.column_stack([ge, gn]))
+    # What the ground is, a class per cell (only where a country's map is read), clear of the drawn road and its lines
+    road_codes = {surfaces[m] for m in (*(x.mesh_material for x in SURFACES.values()), "road_line")}
+    drawn = [v for code, v in prims.items() if code in road_codes - {surfaces["terrain"]}]
+    land_cover = write_land_cover(area, out, ox, oy, pos, np.vstack(drawn)) if drawn else None
 
     # Self-checks (same intent as the DR2 exporter's validation block)
     up = []
@@ -783,6 +793,8 @@ def export_stage_ir(
         "objects": objects,  # roadside ([roadside]: guardrails, walls) and scenery ([scenery]: trees, buildings), or None
         "render": render,
         "ground_bake": ground_bake,  # render/ground_bake/manifest.json summary (aerial imagery), or None
+        # extension: render/land_cover/manifest.json summary; no key without a map (the rest of the file as it was)
+        **({"land_cover": land_cover} if land_cover else {}),
         "links": [x.model_dump() for x in stage.config.links],  # extension: reference pages about the real stage
         # extension: menu images copied to menu/ and where each came from ("local" ones are never released)
         "menu": menu_images.copy_to(stage, out),

@@ -10,10 +10,10 @@
 #   codes_<name> = ["<IR surface code>", ...]   that class for those codes (wins over [textured] ground_look_<code> in
 #                                               visuals.toml; road codes stay road)
 #   slope_<name>_deg = N                         else the steepest class whose threshold its slope reaches
+#   land_cover = true                            else the land cover map's class there (below)
 #   default = "<name>"                           else this class
 # Textures: Texture2D packages that are not virtual textures (acr-ref tex-scan: "VT False"), sRGB colour maps; they are
-# drawn through the MIC writer's M_Simple (colour only, flat normal and roughness, as the ground looks and the steep
-# texture). A virtual texture or a missing package draws white or the default checker.
+# drawn through the MIC writer's M_Simple, or most of them mixed in one material (ground_blend, below). A virtual texture or a missing package draws white or the default checker.
 
 [native_ground]
 default = "grass"
@@ -29,6 +29,29 @@ relief = true
 smooth_borders = true
 slope_smooth = 2
 min_patch_m2 = 6
+
+# ground_blend (NativeGround.Blend.cs): the default class, the land cover's and the dirt of the banks drawn in copies of the
+# game's service park ground ([dr2_textures] ground_mic_template in visuals.toml) instead of a texture per section: up to four
+# textures in one material, mixed by each vertex's colour, by the height in the textures (_L, blue) and by the game's own
+# noise, the first three laid at random offsets and sizes so that their repeat does not show, and in the brightness, colour
+# and repeat the game draws it with ([ground_look.*] below, over tile_<name>_m). false: as before, a texture each, parted by hard lines
+# (not seen in the game yet: what to set if the ground comes out black or as a checker, or costs too many frames).
+# The material lays its textures from straight above, so the steepest class (rock) keeps its own box-projected
+# section, and a slope class is mixed in up to blend_steepest_deg only: where the next steeper one starts later, its own faces
+# from there on are drawn as rock is. A class with codes_<name> or
+# material_<name> is never mixed. Of a class's textures the first two are used, in patches about patch_m wide.
+#   blend_border_m     two classes of the map mix over this width (m), about two thirds of it plainly mixed (ground_mic_mix in visuals.toml):
+#                      from the driver's seat 1 m of ground 20 m ahead is about 3 pixels high, so a metre or two still looks like a line
+#   blend_slope_deg    banks mix into the ground over this many degrees of slope
+#   blend_patches      in patches about blend_patch_m wide up to this share of the grass shows through the other classes: a
+#                      field of one texture is one flat colour from 20 m on. Less of it the further a texture is from the grass in
+#                      colour (its [ground_look.*] tint and mean), none from twice as bright on: there it is a blot, as in straw
+ground_blend = true
+blend_border_m = 9
+blend_slope_deg = 8
+blend_steepest_deg = 60
+blend_patches = 0.7
+blend_patch_m = 18
 
 # grass: Wales' tall grass and Monte Carlo's uncut grass (2048 DXT1, mean colour both ~(92, 92, 46))
 class_grass = ["/Game/Environments/WalesShared/TerrainTextures/T_TallGrass_00_BC", "/Game/Environments/MonteCarloShared/TerrainTextures/T_Uncut_Grass_B"]
@@ -50,6 +73,188 @@ class_verge = ["/Game/Environments/WalesShared/TerrainTextures/T_GravelOnSoil_00
 tile_verge_m = 2
 codes_verge = ["DB0+"]
 
-# forest floor: no rule takes it yet (a class for the stage's own mask later); Alsace's forest mulch (1024 DXT1)
-class_forest = ["/Game/Environments/AlsaceShared/TerrainTextures/T_ForestMulchVlzneern_B"]
+# land_cover (NativeGround.Cover.cs): the default class's ground by the stage's land cover map (render/land_cover in the
+# IR, docs/stage-ir.md): a field, a meadow or a forest floor each in its own class below, parted along smooth lines. Slopes
+# win over the map, and codes with a class or look of their own (not the verge beside a road with a worn edge: visuals.toml,
+# road_edge_open_codes); a class of the map that is not here is drawn as the default. false: the map is not used.
+# Only the map draws the classes below, so without it they change nothing
+land_cover = false
+
+# ploughed or bare soil: Greece's trampled soil
+class_soil = ["/Game/Environments/GreeceShared/TerrainTextures/T_TrampledSoil_BC"]
+tile_soil_m = 4
+
+# a ripe or cut field: Alsace's dried grass
+class_straw = ["/Game/Environments/AlsaceShared/TerrainTextures/T_AlsaceDriedGrass2_C"]
+tile_straw_m = 3
+
+# a green crop
+class_crop = ["/Game/Environments/AlsaceShared/TerrainTextures/T_AlsaceGreenGrass1_C"]
+tile_crop_m = 3
+
+# meadow, pasture: the grass class's two
+class_meadow = ["/Game/Environments/WalesShared/TerrainTextures/T_TallGrass_00_BC", "/Game/Environments/MonteCarloShared/TerrainTextures/T_Uncut_Grass_B"]
+tile_meadow_m = 3
+
+# forest floor, and the needles under conifers
+class_forest = ["/Game/Environments/AlsaceShared/TerrainTextures/T_AlsaceForest1_C"]
 tile_forest_m = 3
+class_forest_conifer = ["/Game/Environments/MonteCarloShared/TerrainTextures/T_Pine_Needles_B"]
+tile_forest_conifer_m = 3
+
+# scrub, hedges
+class_scrub = ["/Game/Environments/AlsaceShared/TerrainTextures/T_AlsaceDriedGrass1_C"]
+tile_scrub_m = 3
+
+# yards, gardens
+class_yard = ["/Game/Environments/AlsaceShared/TerrainTextures/T_AlsaceGreenGrass2_C"]
+tile_yard_m = 3
+
+# wetland: Wales' mossy ground
+class_wetland = ["/Game/Environments/WalesShared/TerrainTextures/T_MossyGround_00_BC"]
+tile_wetland_m = 4
+
+# How the game draws each texture on its own ground, for ground_blend, from the terrain materials of its stages (named after
+# each): tile_m one repeat (MaterialNSize), saturation and tint (what the colour is mixed with grey and multiplied by:
+# MaterialNAlbedoControls and Tint, the stage's BaseColorIntensity, the grass lighting, and the darkening
+# of its "Fuzzy" towards the angle a driver sees the ground 8 m ahead at, which the copy does not have), specular, normal (the normal
+# map's strength); mean: the texture's own mean colour (linear; acr-ref tex-mean), for the road's edge in a
+# material that has no saturation. A texture without an entry: its class's tile_<name>_m and the plain colour.
+# Three are not as bright as in the game, so that fields of different regions' textures lie side by side without a jump in
+# brightness, which is what makes a border a line: T_TallGrass_00_BC, T_Uncut_Grass_B and T_AlsaceDriedGrass2_C (each says how).
+
+[ground_look.T_TallGrass_00_BC]   # MI_WalesTerrainServicePark; the game's 0.7 is dark under standing grass, here as bright as the other grasses
+tile_m = 3
+saturation = 1
+tint = [0.98, 0.98, 0.98]
+specular = 0.1
+normal = 1
+mean = [0.109, 0.109, 0.027]
+
+[ground_look.T_Uncut_Grass_B]   # MI_MonteCarloS1BolleneTerrainFirstChild; less grey than its 0.72 and [0.87, 0.87, 0.91] and as bright as the one above, in which it lies in patches; its 1.5 m has no structure left from 10 m on
+tile_m = 3
+saturation = 0.9
+tint = [0.96, 1, 0.96]
+specular = 0.1
+normal = 2
+mean = [0.111, 0.107, 0.029]
+
+[ground_look.T_GrassDried_01_BC]   # MI_ElatiaTerrainParent
+tile_m = 4
+saturation = 0.5
+tint = [0.89, 0.7, 0.64]
+specular = 0.02
+normal = 1
+mean = [0.228, 0.194, 0.075]
+
+[ground_look.T_LowGrass_00_BC]   # MI_HafrenSouthTerrainFirstChild
+tile_m = 2
+saturation = 0.72
+tint = [0.76, 0.53, 0.3]
+specular = 0.1
+normal = 1
+mean = [0.235, 0.198, 0.059]
+
+[ground_look.T_AlsaceGreenGrass1_C]   # MI_SaverneTerrainFirstChild
+tile_m = 3
+saturation = 0.8
+tint = [1.21, 1.52, 1.02]
+specular = 0.1
+normal = 1
+mean = [0.069, 0.078, 0.015]
+
+[ground_look.T_AlsaceGreenGrass2_C]   # MI_SaverneTerrainFirstChild
+tile_m = 3
+saturation = 0.8
+tint = [1.05, 1.16, 0.85]
+specular = 0.1
+normal = 1
+mean = [0.102, 0.084, 0.021]
+
+[ground_look.T_AlsaceDriedGrass1_C]   # MI_AlsaceServiceParkTerrain
+tile_m = 3
+saturation = 0.8
+tint = [1.28, 1.28, 1.28]
+specular = 0.1
+normal = 2
+mean = [0.162, 0.11, 0.041]
+
+[ground_look.T_AlsaceDriedGrass2_C]   # MI_SaverneTerrainFirstChild; a fifth darker than its [1.05, 1.17, 0.84], which is 2.5 times as bright as the grass
+tile_m = 3
+saturation = 0.8
+tint = [0.85, 0.95, 0.68]
+specular = 0.1
+normal = 1
+mean = [0.321, 0.204, 0.102]
+
+[ground_look.T_AlsaceForest1_C]   # MI_SaverneTerrainFirstChild
+tile_m = 3
+saturation = 1
+tint = [1.31, 1.46, 1.05]
+specular = 0.2
+normal = 2
+mean = [0.144, 0.083, 0.057]
+
+[ground_look.T_Pine_Needles_B]   # MI_MonteCarloS1BolleneTerrainFirstChild
+tile_m = 3
+saturation = 0.6
+tint = [1.29, 1.41, 1.47]
+specular = 0.1
+normal = 2
+mean = [0.102, 0.054, 0.04]
+
+[ground_look.T_PineNeedles_BC]   # MI_ElatiaTerrainParent
+tile_m = 2
+saturation = 0.9
+tint = [1.07, 1.07, 1.07]
+specular = 0.1
+normal = 1
+mean = [0.117, 0.07, 0.024]
+
+[ground_look.T_MossyGround_00_BC]   # MI_HafrenSouthTerrainFirstChild
+tile_m = 4
+saturation = 0.9
+tint = [1.32, 1.05, 0.45]
+specular = 0.05
+normal = 2
+mean = [0.076, 0.114, 0.038]
+
+[ground_look.T_TrampledSoil_BC]   # MI_ElatiaTerrainParent
+tile_m = 4
+saturation = 0.4
+tint = [1.13, 1.01, 0.91]
+specular = 0.1
+normal = 1
+mean = [0.115, 0.07, 0.039]
+
+[ground_look.T_Stones_On_Soil_B]   # in no terrain of the game: as bright as the soil it is mixed with
+tile_m = 3
+saturation = 0.5
+tint = [0.85, 0.85, 0.85]
+specular = 0.05
+normal = 2
+mean = [0.125, 0.098, 0.066]
+
+[ground_look.T_SoilAndGravel_00_BC]   # MI_ElatiaTerrainParent
+tile_m = 3
+saturation = 0.8
+tint = [0.47, 0.43, 0.38]
+specular = 0.05
+normal = 2
+mean = [0.284, 0.197, 0.105]
+
+[ground_look.T_Dirt_Ground_B]   # MI_MonteCarloS1BolleneTerrainFirstChild
+tile_m = 3
+saturation = 0.5
+tint = [0.53, 0.52, 0.5]
+specular = 0.05
+normal = 2
+mean = [0.244, 0.173, 0.106]
+
+[ground_look.T_DryMudGroundVbigfc2lw_C]   # MI_MunsterTerrainFirstChild
+tile_m = 3
+saturation = 1
+tint = [1.96, 2.2, 1.59]
+specular = 0.15
+normal = 2
+mean = [0.114, 0.063, 0.033]

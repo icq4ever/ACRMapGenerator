@@ -56,11 +56,13 @@
     <button id="build-stage" class="primary" title="Build the selected stage from the project as saved (edits are saved first): LiDAR terrain, centre line, Stage IR" disabled>Build stage</button>
     <button id="build-all" title="Build every stage of the file, one after the other" disabled>Build all</button>
     <button id="build-cancel" title="Stop after the step that is running" data-i18n-title="build.cancel.title" data-i18n="build.cancel" hidden>Cancel</button>
+    <span id="build-wait" class="muted small" data-i18n="build.wait" hidden>An install is running: build once it is done.</span>
     <label class="row tight" title="Run every step again, even those that are up to date" data-i18n-title="build.force.title"><input type="checkbox" id="build-force"> <span data-i18n="build.force">Rebuild all steps</span></label>
   </div>
   <div class="toolbar step-tools" data-step="7" hidden>
     <button id="install-all" class="primary" title="Build and install every stage of the project that has a Stage IR and is not installed, or is out of date" data-i18n-title="install.all.title" disabled data-i18n="install.all">Install all</button>
     <button id="install-cancel" title="Stop after the step that is running (the copy into the game's mods folder, once started, finishes)" data-i18n-title="install.cancel.title" hidden data-i18n="install.cancel">Cancel</button>
+    <span id="install-wait" class="muted small" data-i18n="install.wait" hidden>A build or a fetch is running: install once it is done.</span>
     <span class="sep"></span>
     <button id="uninstall-all" title="Take every stage of this project out of the game (other projects' stay)" data-i18n-title="install.uninstallAll.title" disabled data-i18n="install.uninstallAll">Uninstall all</button>
     <button id="install-check" title="Whether the install is still current: the other stage mods it is stacked on unchanged since (after installing, updating or removing another stage mod, or a game update: install again)" data-i18n-title="install.check.title" data-i18n="install.check">Check</button>
@@ -146,6 +148,10 @@
           <button id="terrain-surf-add" data-i18n="terrain.surf.add" data-i18n-title="terrain.surf.add.title" title="Add a surface change: then click on the road where the new surface starts">Add a change</button>
         </div>
         <p class="muted small hint" data-i18n="terrain.surf.hint" data-i18n-title="terrain.surf.hint.title" title="Drag a change along the road to move it, right-click it to remove it. Pick each stretch's surface (how it drives: grip, sound) and its look (which of the game's stages its road is drawn like) in the list. They are the route's surface placemarks (also in 1 · Route): Save keeps them, Build (6) writes them into the stage file.">Drag a change to move it, right-click to remove it.</p>
+        <div id="terrain-stones" class="row tight" hidden data-i18n-title="terrain.stones.title" title="How many loose stones lie on the gravel and along the asphalt, of what the game's own stages have (Off: none). To drive over, nothing to hit. Build (6) lays them">
+          <span class="adv-label" data-i18n="terrain.stones">Loose stones</span><input type="range" data-table="roadside" data-key="loose_stones_pct" data-unit=" %" data-zero="Off"><output></output>
+        </div>
+        <p id="terrain-stones-none" class="muted small" hidden data-i18n="terrain.stones.none">No loose stones on this road: gravel has them, and asphalt with an Alsace look.</p>
         <h4 class="terrain-sub" data-i18n="terrain.markings">Road markings</h4>
         <div id="terrain-paint" class="row tight" data-i18n-title="terrain.paint.title" title="White lines painted on the tarmac (TarmacSmooth) stretches: along both edges, and a centre line where the road is 5 m wide or more, dashed, solid through tight bends ([road_lines] in the stage file for the rest)">
           <label><input type="checkbox" data-kind="road_lines"> <span data-i18n="terrain.paint.lines">Painted lines</span></label>
@@ -370,6 +376,7 @@
       <button data-lidar="" class="on" title="The background map only" data-i18n-title="map.rv.map.title" data-i18n="map.view.map">Map</button>
       <button data-lidar="terrain" title="The LiDAR terrain along the route, shaded" data-i18n="map.view.terrain">Terrain</button>
       <button data-lidar="canopy" title="Vegetation along the route: canopy height" data-i18n="map.view.canopy">Canopy</button>
+      <button data-lidar="cover" title="What the ground beside the road is: fields, meadows, forest, yards, wetland" data-i18n="map.view.cover">Land cover</button>
       <button data-lidar="ir" title="The Stage IR the last build made, on the map: road edges, gates, timing">Stage IR</button>
       <button data-lidar="surface" title="The road surface found from the point cloud" data-i18n="map.view.surface">Surface</button>
       <button data-lidar="pointcloud" title="The point cloud's ground intensity: asphalt dark, gravel and grass light" data-i18n="map.view.pointcloud">Point cloud</button>
@@ -389,6 +396,7 @@
       <button data-tview="" data-i18n="terrain.view.map" data-i18n-title="terrain.view.map.title" class="on" title="The map (the background picked in the layers box) with the guardrails, ditches and walls beside the road">Map</button>
       <button data-tview="terrain" data-i18n="terrain.view.terrain" data-i18n-title="terrain.view.terrain.title" title="The LiDAR terrain along the route, shaded: cuts, banks and drops show, also under trees: where guardrails, ditches and walls belong">Terrain</button>
       <button data-tview="canopy" data-i18n="terrain.view.canopy" data-i18n-title="terrain.view.canopy.title" title="Vegetation along the route: the LiDAR canopy height (trees and shrubs above the ground), green by height: where the scenery's trees come from">Canopy</button>
+      <button data-tview="cover" data-i18n="terrain.view.cover" data-i18n-title="terrain.view.cover.title" title="What the ground beside the road is, from the country's topographic map: fields (green or straw, by the aerial photo), meadows, forest, scrub, yards, wetland">Land cover</button>
       <button data-tview="ir" data-i18n="terrain.view.ir" data-i18n-title="terrain.view.ir.title" title="The Stage IR the last build made, on the map: road edges, gates, timing. Build (6) again to see a change">Stage IR</button>
       <button data-tview="surface" data-i18n="terrain.view.surface" data-i18n-title="terrain.view.surface.title" title="The road surface found from the point cloud: to check the surface stretches against">Surface</button>
       <button data-tview="pointcloud" data-i18n="terrain.view.pointcloud" data-i18n-title="terrain.view.pointcloud.title" title="The point cloud's ground intensity: asphalt dark, gravel and grass light: to check the surface stretches against">Point cloud</button>

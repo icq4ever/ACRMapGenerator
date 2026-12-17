@@ -26,7 +26,7 @@ internal static partial class NativeGround
     }
 
     /// Classify with the borders cut smooth.
-    static SortedDictionary<(string cls, int variant), ProcMesh.Section> ClassifySmooth(Config cfg, ProcMesh.Section s, Borders how)
+    static SortedDictionary<(string cls, int variant), ProcMesh.Section> ClassifySmooth(Config cfg, ProcMesh.Section s, Borders how, Cover? cover = null)
     {
         // one place, one vertex: the collision mesh has a vertex per surface code
         var at = new Dictionary<Vector3, int>(); var id = new int[s.Pos.Count]; var first = new List<int>();
@@ -104,6 +104,7 @@ internal static partial class NativeGround
                 }
             }
         }
+        if (cover is not null) ApplyCover(cfg, cover, w, cls);   // NativeGround.Cover.cs
         int tri = 0;
         return Split(w, (a, b, c) => { var x = cls[tri++]; return (x.Name, VariantAt(cfg, x, w, a, b, c)); });
     }

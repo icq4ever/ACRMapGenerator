@@ -392,11 +392,42 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 | `sources.credit` | appended to the info-box text ("... <credit>."), e.g. the producer tool's credit line | nothing appended |
 | the file `render/vista.glb` (listed in `render[]` as `kind: "vista"`) | distant terrain ring (`--visuals-vista 1`) | no vista |
 | the file `render/ground_bake/manifest.json` (schema `ground_bake/1`, as in "ground_bake" above; **fork extension** for IRs) | ground colour: one BC1 texture and M_Simple MIC per tile on the collision ground, tile UVs; ground over no tile keeps the `[textured]` terrain material. Any top-down colour source works (ACRMapGenerator: aerial imagery) | `[textured]` terrain material everywhere |
+| the file `render/land_cover/manifest.json` (schema `land_cover/1`, "land_cover" below; **fork extension**) | native ground with `land_cover` on: what grows on the ground, a class per cell, each drawn in its own texture. Not read otherwise | the native ground's default class everywhere (with `land_cover` on: and a warning) |
 | `pacenotes.tokens[]` | co-driver calls, see below | the host pace note table is emptied (no calls) |
 | `objects` | object collision (`config/object-collision.toml`); drawn from `render/objects.glb`, or from a game mesh named in a template's `acr_render` (**fork extension**, below) | none |
 
 Ignored by the build (kept for the producer's own use): `structures`, `surface_segments` beyond the menu surface and `style` (its `look`, `code`, ...),
-`validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
+`land_cover` (a summary; the file is what counts), `validation`, `sources` beyond `attribution` and `credit`, `location.id` / `archive` / `route_index`, `triggers`.
+
+### land_cover (fork extension)
+
+`render/land_cover/` says what the ground is covered with, as a grid of classes. `stage-build --visuals-native-ground`
+draws each class in its own texture when its config has `land_cover` on (`NativeGround.Cover.cs`,
+docs/ir-stages.md); it finds the map from the IR folder. Only the look changes, never a surface code.
+
+```json
+{ "schema": "land_cover/1", "grid": "cover.u8.gz", "width": 2981, "height": 4347, "cell_m": 1.0,
+  "min_x": -1487.14, "min_z": -2169.02, "classes": ["", "soil", "straw", "crop"],
+  "source": { "provider": "...", "title": "...", "attribution": "..." } }
+```
+
+| field | meaning |
+|---|---|
+| `grid` | the file beside the manifest: gzip of `width` x `height` bytes, one per cell, row by row. Row 0 is the north edge (`min_z`), column 0 the west edge (`min_x`). Any other size stops the build |
+| `cell_m` | a cell's side. 1 m is enough: the borders are cut smooth between the cells, and what is lost is lost to the ground's triangles, not the cells (below) |
+| `min_x`, `min_z` | the grid's north-west corner in IR coordinates, as the bounds of `ground_bake`. Ground outside the grid takes the class of the nearest cell at its rim |
+| `classes[]` | the names; a cell's byte is the place in this list. `""`: no class, the native ground's default |
+| `source` | not read by the build |
+
+A name is a class of `config/native-ground.toml` (`class_<name>` or `material_<name>`): `soil`, `straw`, `crop`, `meadow`, `forest`,
+`forest_conifer`, `scrub`, `yard`, `wetland`. One that is not there is drawn as the default, with a warning. The producer should
+leave the cells along the road, side roads too, at `""`, so a field does not start at the road's edge: nothing else keeps
+it off there, as beside a road with a worn edge the verge is ground like the rest (docs/ir-stages.md). It should also drop
+areas smaller than a few triangles (a triangle's side is 1.4 m near the road and 6 m or more far from it).
+
+A narrow strip (a hedge) needs a width too, not only an area: the map is read at the triangles' corners, so a strip
+narrower than about one and a half of their sides breaks up or is gone, without a warning. Make it at least 3 m wide near the road and
+8 m far from it, or leave it out. On a real stage, strips 4 m wide kept 31 % of their area, 6 m 64 % and 8 m 80 %.
 
 ### objects.templates.*.acr_render (fork extension)
 

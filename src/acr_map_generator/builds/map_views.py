@@ -1,6 +1,6 @@
 """What a built stage looks like on the map: the LiDAR centre line with its width and grade, the timing points and
-where the start goes (built_view), the Stage IR (ir_view), the point cloud, terrain, surface and canopy images, the
-fetch preview and the road's edges."""
+where the start goes (built_view), the Stage IR (ir_view), the point cloud, terrain, surface, canopy and land cover
+images, the fetch preview and the road's edges."""
 
 from __future__ import annotations
 
@@ -637,6 +637,66 @@ def canopy_view(stage_id: str) -> dict:
     }
 
 
+# the land cover classes' colours on the map (core/land_cover.CLASSES), told apart over an aerial photo too
+COVER_COLOURS = {
+    "soil": "#8a5a3b",
+    "straw": "#ffd23c",
+    "crop": "#4fd04f",
+    "meadow": "#b9f27c",
+    "forest": "#0f6b3a",
+    "forest_conifer": "#0a3f46",
+    "scrub": "#a58a2a",
+    "yard": "#ff7fc4",
+    "wetland": "#38b6d8",
+}
+COVER_ALPHA = 130  # the background shows through: to check the classes against the photo
+
+
+def land_cover_view(stage_id: str) -> dict:
+    """What the ground beside the road is (process/ground_classes.py) for the map: one PNG per tile, each class in its
+    colour (made once into <stage>/build/viewer/), with its corners in lon/lat; the classes there are, most first, with
+    their hectares; the source's title. `failed`: its server did not answer for some of it at the last Fetch."""
+    import rasterio
+
+    from ..process.landuse import failed
+
+    st = load_stage(stage_id)
+    index = manifest.layer_path(st.area, "ground_classes")
+    if index is None:
+        return {"stage_id": stage_id, "exists": False}
+    meta = json.loads(index.read_text(encoding="utf-8"))
+    lut = np.zeros((256, 4), np.uint8)
+    for k, name in enumerate(meta["classes"]):
+        if c := COVER_COLOURS.get(name):
+            lut[k] = (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16), COVER_ALPHA)
+    viewer = view_cache.Viewer(st, "ground_classes")
+    tiles = []
+    for t in meta["tiles"]:
+        src = index.parent / t["file"]
+        png = viewer.dir / f"lc_{t['ix']}_{t['iy']}.png"
+
+        def make(src=src):
+            with rasterio.open(src) as r:
+                return lut[r.read(1)]
+
+        fresh = viewer.current(png)
+        origin = (t["ix"] * meta["tile_m"], (t["iy"] + 1) * meta["tile_m"])
+        tiles.append(view_cache.overlay(png, None if fresh else make, origin, meta["cell_m"], st.area.crs))
+        if not fresh:
+            viewer.made(png)
+    viewer.save()
+    by = sorted(((n, a) for n, a in meta["area_m2"].items() if n in COVER_COLOURS), key=lambda x: -x[1])
+    return {
+        "stage_id": stage_id,
+        "exists": True,
+        "tiles": tiles,
+        "classes": [{"class": n, "color": COVER_COLOURS[n], "ha": round(a / 10000, 1)} for n, a in by],
+        "band_m": meta["band_m"],
+        "title": meta["title"],
+        "failed": failed(st.area) is not None,
+    }
+
+
 def _thin(pts: np.ndarray, tol: float) -> np.ndarray:
     """Douglas-Peucker: the points that keep the polyline within tol m."""
     if len(pts) < 3:
@@ -665,7 +725,9 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
 
     `imagery_fallback`: where the imagery came from Sentinel-2 because its national server failed ({"failed",
     "made", "title", "res"}). Fetching it again is something to do only once that server answers again: `answers`
-    (provider id -> True / False, what the app found); not known or False: the imagery is not counted to fetch."""
+    (provider id -> True / False, what the app found); not known or False: the imagery is not counted to fetch.
+    `landuse_failed`: the same for the land use, where its server failed ({"failed", "title"}): the stage goes without it
+    meanwhile. With "again" (process/landuse.failed) it is not counted to fetch, whatever the server answers."""
     from scipy.spatial import cKDTree
 
     from ..core import stage as stage_mod
@@ -673,6 +735,7 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
     never = [
         {"step": n, "state": "missing", "reason": "never fetched", "doc": pipeline.BY_NAME[n].doc}
         for n in pipeline.FETCH_STEPS
+        if n not in ("landuse", "ground_classes") or _landuse_served(line)
     ]
     whole = {
         "state": "none",
@@ -721,9 +784,40 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
         fb["answers"] = (answers or {}).get(fb["failed"])
         if not fb["answers"]:
             todo.remove("imagery")
+    down = _landuse_failed_view(st) if any(r.get("waiting") for r in steps) else None
+    if down:
+        down["answers"] = (answers or {}).get(down["failed"])
+        if not down["answers"] or down.get("again"):
+            todo.remove("landuse")
     state = "update" if missing or todo else "current"
     out = {"state": state, "missing": missing, "todo": todo, "steps": steps, "have": have, "none": none}
-    return {**out, "imagery_fallback": fb} if fb else out
+    if fb:
+        out["imagery_fallback"] = fb
+    if down:
+        out["landuse_failed"] = down
+    return out
+
+
+def _landuse_served(line: list[tuple[float, float]]) -> bool:
+    """Whether a land use provider serves where the line starts: few countries have one, so a stage never fetched does
+    not list its steps elsewhere."""
+    from ..core import registry
+
+    return bool(line) and any(p.info.contains(*line[0][:2]) for p in registry.providers("landuse"))
+
+
+def _landuse_failed_view(st) -> dict | None:
+    from ..core import registry
+    from ..process.landuse import failed
+
+    down = failed(st.area)
+    if down is None:
+        return None
+    try:
+        info = registry.get("landuse", down["failed"]).info
+    except KeyError:
+        return None
+    return {"failed": info.id, "title": info.title, **({"again": True} if down.get("again") else {})}
 
 
 def _imagery_fallback_view(st) -> dict | None:

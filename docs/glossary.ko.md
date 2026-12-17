@@ -146,7 +146,7 @@ EPSG가 여러 개인 나라는 ETRS89 / UTM을 공식으로 쓰는 나라로, �
 ## ACRMG 용어
 
 **데이터 종류 (data kind)**
-: 데이터의 한 종류: terrain, roads, imagery, canopy, pointcloud(`registry.KINDS`).
+: 데이터의 한 종류: terrain, roads, imagery, canopy, pointcloud, landcover, landuse(`registry.KINDS`).
 
 **Provider**
 : 한 데이터 종류의 출처 하나. 보통 한 나라의 공공 데이터 서비스이다. 예: `ign_lidarhd`(지형, 프랑스),

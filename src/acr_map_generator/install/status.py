@@ -1,5 +1,5 @@
 """What is installed: per stage its ACR id, its Stage IR, and whether it is installed as it is now or out of date (by
-its Stage IR's content, not its dates: ir_record, ir_changed)."""
+its Stage IR's content, not its dates: ir_record, ir_changed; and the builder's, builder_content)."""
 
 from __future__ import annotations
 
@@ -62,19 +62,56 @@ def ir_content(ir: Path, files: dict[str, list[int]] | None = None) -> str:
     return h.hexdigest()
 
 
-def _write_record(path: Path, ir: Path, files: dict[str, list[int]], content: str) -> None:
+# What of the builder makes a stage's container (below folders.BUILDER): the same Stage IR and spec built with another of
+# these may come out different. Not its docs, launcher or the DR2 tools.
+BUILDER_SOURCES = (
+    "config/*.toml",
+    "mods/additive/build.ps1",
+    "mods/common/vanilla.ps1",
+    "mods/stage/build.ps1",
+    "scripts/gen-ir-spec.ps1",
+    "scripts/native-ground-lib.ps1",
+    "tools/Directory.Build.props",
+    "tools/acr-additive/*.cs*",
+    "tools/acr-ref/*.cs*",
+)
+BUILDER_OTHER = ("config/launcher.toml", "config/stages.toml", "config/track-names.toml")  # DR2's stages
+
+
+def builder_content() -> str:
+    """SHA-256 of the builder's BUILDER_SOURCES (their paths and text, whatever their line ends: a clone's may be
+    CRLF), about 100 small files: kept with each installed stage, so that one built with another builder is known."""
+    h = hashlib.sha256()
+    files = {f.relative_to(folders.BUILDER).as_posix(): f for g in BUILDER_SOURCES for f in folders.BUILDER.glob(g)}
+    for rel in sorted(files.keys() - set(BUILDER_OTHER)):
+        h.update(f"{rel}\0".encode() + files[rel].read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
+
+
+def builder_changed(acr: str, work: Path, now: str) -> bool:
+    """Whether the installed container was built with another builder than now's (builder_content): one installed before
+    the builder was recorded was, or may have been."""
+    try:
+        rec = json.loads((folders.content_dir(work) / f"{acr.lower()}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return rec.get("builder") != now
+
+
+def _write_record(path: Path, ir: Path, files: dict[str, list[int]], content: str, builder: str | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"ir": str(ir.resolve()), "content": content, "files": files}), encoding="utf-8")
+    rec = {"ir": str(ir.resolve()), "content": content, "builder": builder, "files": files}
+    tmp.write_text(json.dumps(rec), encoding="utf-8")
     os.replace(tmp, path)
 
 
 def ir_record(ir: Path, acr: str, work: Path) -> Path:
-    """The Stage IR's content as a container is built from it, in content_dir as <acr id>.pending.json (jobs.keep_spec
+    """The Stage IR's content, and the builder's, as a container is built from them, in content_dir as <acr id>.pending.json (jobs.keep_spec
     makes it the installed one with the spec)."""
     files = ir_files(ir)
     out = folders.content_dir(work) / f"{acr.lower()}.pending.json"
-    _write_record(out, ir, files, ir_content(ir, files))
+    _write_record(out, ir, files, ir_content(ir, files), builder_content())
     return out
 
 
@@ -96,7 +133,7 @@ def ir_changed(ir: Path, acr: str, work: Path, installed_at: float) -> bool:
     if content != rec.get("content"):
         return True
     try:  # the same content written again: its new dates, so the next look reads nothing
-        _write_record(rec_path, ir, files, content)
+        _write_record(rec_path, ir, files, content, rec.get("builder"))
     except OSError:
         pass
     return False
@@ -153,12 +190,13 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
     - "none": not installed;
     - "installed": installed from the Stage IR as it is, with these options;
     - "outdated": installed, but the Stage IR was built again since, the project's name changed, its spec has no sky
-      of its own place (installed before the sky followed the stage), or a new container was built and not installed
-      (an install whose last step failed)."""
+      of its own place (installed before the sky followed the stage), a new container was built and not installed
+      (an install whose last step failed), or the builder has changed since (an update of the app)."""
     work, game = folders.work_dir(), folders.game_dir()
     state = read_state(work) if work else {}
     ids = set(state.get("ids") or [])
     mods = folders.mods_dir(game) if game else None
+    builder = builder_content()
     out = {}
     for label, sid in stages:
         acr = stage_spec.acr_id(location_id, sid)
@@ -246,6 +284,8 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
                     why.append("the sky now follows the stage's place")
                 if "ServicePark" not in s:  # built before the service park stood at the start of the road
                     why.append("a service park now stands at the start")
+                if ir is not None and builder_changed(acr, work, builder):
+                    why.append("the builder was updated")
             except (OSError, ValueError):
                 why.append("its spec is gone")
             if why:

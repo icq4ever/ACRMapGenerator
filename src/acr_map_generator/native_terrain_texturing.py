@@ -8,8 +8,12 @@ patches, box-projected UVs every few metres (no stretching on banks and cuttings
 for the rest (the build's ground bake: the menu's top-down view, the app's 3D view); the game's ground no longer
 shows it.
 
+With `land_cover` the default class is parted by the land cover map the build puts in the Stage IR (export/land_cover.py,
+where a country's map is read): fields, meadows, forest floor, yards, each in its own textures (LAND_COVER).
+
 Only the look changes: heights, triangles and each triangle's surface code (what the car drives on) stay as the
-Stage IR has them, so nothing here needs the stage built again (only installed again).
+Stage IR has them, so nothing here needs the stage built again (only installed again; a stage built before its land
+cover map was there needs a Build for that).
 
 Every texture below is a Texture2D of the game that is not a virtual texture (acr-ref tex-scan: DXT1 sRGB, "VT
 False"), so the builder's materials can use it; textures of one choice have about the same mean colour (acr-ref
@@ -74,6 +78,30 @@ COUNTRY_STYLE = {
     **dict.fromkeys(("GR", "CY", "ES", "AD", "PT", "HR"), "greece"),
 }
 
+# The land cover map's classes (core/land_cover.CLASSES): the game's textures and the metres of one repeat, as the
+# builder's config/native-ground.toml has them. Forest is leaves and earth, the needles under conifers their own class.
+LAND_COVER: dict[str, tuple[tuple[str, ...], float]] = {
+    "soil": ((_GR + "T_TrampledSoil_BC",), 4),
+    "straw": ((_AL + "T_AlsaceDriedGrass2_C",), 3),
+    "crop": ((_AL + "T_AlsaceGreenGrass1_C",), 3),
+    "meadow": ((_W + "T_TallGrass_00_BC", _MC + "T_Uncut_Grass_B"), 3),
+    "forest": ((_AL + "T_AlsaceForest1_C",), 3),
+    "forest_conifer": ((_MC + "T_Pine_Needles_B",), 3),
+    "scrub": ((_AL + "T_AlsaceDriedGrass1_C",), 3),
+    "yard": ((_AL + "T_AlsaceGreenGrass2_C",), 3),
+    "wetland": ((_W + "T_MossyGround_00_BC",), 4),
+}
+# where a regional style has others, from the region's own stages
+LAND_COVER_STYLES: dict[str, dict[str, tuple[tuple[str, ...], float]]] = {
+    "monte_carlo": {"forest": ((_MC + "T_Pine_Needles_B",), 3)},
+    "greece": {
+        "soil": (("/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_00_BC",), 3),  # pale, stony
+        "meadow": ((_GR + "T_GrassDried_01_BC",), 4),
+        "forest": ((_GR + "T_PineNeedles_BC",), 2),
+        "forest_conifer": ((_GR + "T_PineNeedles_BC",), 2),
+    },
+}
+
 TILE_SCALES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)  # the app's Texture size choices (x the builder's metres per repeat)
 
 
@@ -87,11 +115,13 @@ class NativeGroundConfig(BaseModel):
     dirt: str = "soil"  # banks at least dirt_slope_deg steep
     rock: str = "warm"  # faces at least rock_slope_deg steep
     verge: str = "gravel"  # the strip beside the road the generator makes (code DB0+)
+    land_cover: bool = False  # open ground by the stage's land cover map, where it has one (LAND_COVER)
     tile_scale: float = Field(1.0, ge=0.25, le=4.0)  # every texture's repeat times this (bigger: larger texture)
     dirt_slope_deg: float = Field(35.0, ge=10.0, le=89.0)
     rock_slope_deg: float = Field(55.0, ge=10.0, le=89.0)
     patch_m: float = Field(20.0, ge=5.0, le=200.0)  # a class's textures mixed in patches about this wide
     seed: int = Field(1, ge=0, le=999_999)  # which texture goes where
+    mixed: bool = True  # the textures run into each other (the builder's ground_blend); off: hard lines, cheaper
 
     @field_validator(*CLASSES)
     @classmethod
@@ -165,6 +195,17 @@ def style_of(cfg: dict) -> str:
     return next((s for s, by in STYLES.items() if all(cfg[c] == by[c] for c in CLASSES)), "custom")
 
 
+def nearest_style(cfg: dict) -> str:
+    """The regional style most of a [native_ground]'s textures are of (the first of those level): a mix of one's own
+    keeps its region's land cover."""
+    return max(STYLES, key=lambda s: sum(cfg[c] == STYLES[s][c] for c in CLASSES))
+
+
+def land_cover_textures(style: str) -> dict[str, tuple[tuple[str, ...], float]]:
+    """A regional style's textures and metres per repeat, per class of the land cover map."""
+    return LAND_COVER | LAND_COVER_STYLES.get(style, {})
+
+
 def style_for(country: str | None) -> str:
     """The regional style a stage in a country starts with."""
     return COUNTRY_STYLE.get(country or "", "wales")
@@ -177,6 +218,22 @@ def _country(stage_id: str) -> str | None:
         return load_stage(stage_id).config.location.country
     except (FileNotFoundError, StageError):
         return None
+
+
+def land_cover_map(stage_id: str) -> str:
+    """Where a stage's land cover map stands: "none" (no source serves the stage), "build" (one does, but its Stage IR
+    holds no map yet: Fetch and Build) or "ready"."""
+    from .builds.view_cache import ir_paths
+    from .core import registry
+    from .core.stage import StageError, load_stage
+
+    try:
+        st = load_stage(stage_id)
+        registry.select("landuse", st.area)
+    except (FileNotFoundError, StageError, LookupError):
+        return "none"
+    ir = next((p.parent for p in ir_paths(st) if p.is_file()), None)  # the one Install takes
+    return "ready" if ir and (ir / "render" / "land_cover" / "manifest.json").is_file() else "build"
 
 
 SLIDERS = ("dirt_slope_deg", "rock_slope_deg", "patch_m")  # the app's sliders: their range is the model's
@@ -192,7 +249,8 @@ def settings(stage_id: str) -> dict:
     """The Terrain step's Ground look: the stage's [native_ground] (`config`, every key), the choices per class
     (`choices`: {class: {choice: text}}), the texture sizes (`tile_scales`), the sliders' ranges (`ranges`: {key:
     [least, most]}, the stage file's own), the regional styles (`styles`: names; `style`: the one the stage's textures
-    make, or "custom"; `style_here`: its country's); `file`: it has a stage file (without one nothing can be set yet)."""
+    make, or "custom"; `style_here`: its country's); `land_cover_map`: whether `land_cover` has a map to go by
+    (land_cover_map); `file`: it has a stage file (without one nothing can be set yet)."""
     from .core.stage import stage_exists, terrain_text
 
     has = stage_exists(stage_id)
@@ -206,6 +264,7 @@ def settings(stage_id: str) -> dict:
         "styles": list(STYLES),
         "style": style_of(config),
         "style_here": style_for(_country(stage_id) if has else None),
+        "land_cover_map": land_cover_map(stage_id) if has else "none",
         "file": has,
     }
 
@@ -213,7 +272,8 @@ def settings(stage_id: str) -> dict:
 def set_settings(stage_id: str, change: dict) -> dict:
     """Set some of a stage's [native_ground] keys into its Terrain draft (the stage file on Save, like the step's
     other choices); its settings() after. `style` sets the four classes' textures to a regional style's. Turned on for
-    the first time (no [native_ground] yet), a stage gets its country's. A stage without a stage file is refused: Fetch
+    the first time (no [native_ground] yet), a stage gets its country's, and its land cover map; one set up before
+    stays without the map until it is ticked. A stage without a stage file is refused: Fetch
     writes it first."""
     from .core.stage import StageError, edit_terrain, stage_exists, terrain_text
 
@@ -221,12 +281,15 @@ def set_settings(stage_id: str, change: dict) -> dict:
         raise StageError("no stage file yet: fetch the stage first (1 · Route), then choose its ground")
     change = dict(change)
     style = change.pop("style", None)
-    if style is None and change == {"enabled": True} and "native_ground" not in tomllib.loads(terrain_text(stage_id)):
+    first = change.get("enabled") is True and "native_ground" not in tomllib.loads(terrain_text(stage_id))
+    if first and style is None and change == {"enabled": True}:
         style = style_for(_country(stage_id))
     if style is not None:
         if style not in STYLES:
             raise StageError(f"regional style {style!r}: one of {', '.join(STYLES)}")
         change = STYLES[style] | change
+    if first:
+        change.setdefault("land_cover", True)
     edit_terrain(stage_id, lambda text: set_text(text, change))
     return settings(stage_id)
 
@@ -236,7 +299,8 @@ def set_settings(stage_id: str, change: dict) -> dict:
 
 def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
     """gen-ir-spec.ps1's -NativeGround for a stage's [native_ground] ("key=value;...", the keys of the builder's
-    config/native-ground.toml), or None when it is off (the builder's ground bake, as before)."""
+    config/native-ground.toml), or None when it is off (the builder's ground bake, as before). The land
+    cover's keys are in it only while that is on."""
     if cfg is None:
         return None
     c = cfg if isinstance(cfg, NativeGroundConfig) else NativeGroundConfig(**cfg)
@@ -250,6 +314,14 @@ def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
         f"slope_rock_deg={c.rock_slope_deg:g}",
     ]
     parts += [f"class_{k}=" + "|".join(CHOICES[k][getattr(c, k)][0]) for k in CLASSES]
+    if not c.mixed:
+        parts.append("ground_blend=0")
+    if c.land_cover:
+        parts.append("land_cover=1")
+        for k, (textures, tile) in land_cover_textures(nearest_style(c.model_dump())).items():
+            parts.append(f"class_{k}=" + "|".join(textures))
+            if tile != LAND_COVER[k][1]:
+                parts.append(f"tile_{k}_m={tile:g}")
     return ";".join(parts)
 
 

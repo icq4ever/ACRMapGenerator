@@ -46,6 +46,9 @@ h2 { font-size: 18px; margin: 12px 0 2px; }
 h3 { font-size: 15px; margin: 16px 0 6px; }
 h4 { font-size: 13px; margin: 14px 0 4px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .muted { color: var(--muted); }
+/* an option that cannot be used here: the reason is its tooltip */
+.unavailable { cursor: help; }
+.unavailable span { text-decoration: line-through; }
 button {
   font: inherit; padding: 5px 12px; border-radius: 6px; cursor: pointer;
   border: 1px solid var(--line); background: var(--bg); color: var(--text);
@@ -713,6 +716,7 @@ body.notes-drive #v3-mode-orbit, body.notes-drive #v3-mode-drive { display: none
   border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 #view-switch[hidden], #route-views[hidden], #terrain-views[hidden] { display: none; }
 #view-switch button, #route-views button, #terrain-views button { border: none; border-radius: 0; background: var(--panel); padding: 6px 14px; white-space: nowrap; }
+@media (max-width: 1000px) { :is(#view-switch, #route-views, #terrain-views) button { padding: 6px 8px; } } /* the smallest window: all of them still fit */
 #view-switch button + button, #route-views button + button, #terrain-views button + button { border-left: 1px solid var(--line); }
 #view-switch button.on, #route-views button.on, #terrain-views button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 /* Build: which line the build uses, and pins */
@@ -849,8 +853,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 #terrain-advanced { margin-top: 10px; font-size: 13px; }
 #terrain-advanced summary { cursor: pointer; font-weight: 600; }
 #terrain-advanced .adv-head { margin: 8px 0 0; font-size: 12px; opacity: .75; }
-#terrain-advanced .row.tight { flex-wrap: nowrap; margin: 4px 0; }
-#terrain-advanced .adv-label { flex: none; width: 9.5em; }
+#terrain-advanced .row.tight, #terrain-stones.row.tight { flex-wrap: nowrap; margin: 4px 0; }
+#terrain-advanced .adv-label, #terrain-stones .adv-label { flex: none; width: 9.5em; }
 #terrain-advanced input[type="range"] { flex: 1; min-width: 6em; }
 #terrain-advanced output { flex: none; width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
 #terrain-advanced select { flex: 1; font: inherit; font-size: 12px; }

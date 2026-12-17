@@ -127,10 +127,41 @@ Fork extension: a spec with `NativeGround` (`gen-ir-spec.ps1 -NativeGround on`, 
 or the default (grass), each class's textures mixed in seeded patches, box-projected UVs every `tile_<class>_m` metres
 (none stretched on banks; `stage-check` checks it); no aerial imagery is used. Only the look changes: heights,
 triangles and surface codes stay the IR's.
+With `land_cover` on (`-NativeGround "land_cover=1"`, off by default) and a map in the IR (`render/land_cover`,
+docs/stage-ir.md), what would be the default class takes the map's: fields, meadows, forest floor and so on, each in its
+own textures, parted along smooth lines cut through the triangles (`NativeGround.Cover.cs`) and mixed over them (Mixed ground, below). Slopes win over the map, and so do
+the codes with a class or look of their own. The verge and earth ditches are not among them beside a road with a worn edge (`road_edge_open_codes` in
+`config/visuals.toml`): there they are ground like the rest and take the map's class, so the producer leaves the map's cells along the road empty.
+The worn edge follows the class beside it. The build's report lists the map and its classes under `native_ground.land_cover`; without a
+map in the IR the build warns and draws the default. The textures, and turning it on or off, need only a new install; a new map, a new IR.
 Fork extension: an IR stage has no edge posts (the white posts every `[textured] posts_spacing_m` m on both gate
 edges, a check of the road's width from the first tests) unless its spec has `EdgePosts` true (`gen-ir-spec.ps1
 -EdgePosts`; `--visuals-edge-posts 0` otherwise). They stand at the gate edges, not where the real road has posts.
 DR2 stages keep them.
+
+**Mixed ground** (fork extension, `ground_blend = true` in `config/native-ground.toml`, on by default;
+`tools/acr-ref/NativeGround.Blend.cs`). The default class, the land cover's and the banks' dirt are not drawn a section each,
+parted by lines, but mixed into each other in copies of the game's service park ground (`MI_WalesTerrainServicePark`,
+`[dr2_textures] ground_mic_template` in `config/visuals.toml`; `DropIn.GroundMic.cs`). That material lays up to four textures
+over each other by the vertex colour, breaks their borders up by the textures' heights and by noise, and hides the
+repeat of three of them.
+
+- R is the default's first texture, at 255 everywhere; G, B and A are three more. Each texture keeps its channel on the whole
+  stage, and its share is 0 where a section has another one in that channel, so no border between sections shows. Where
+  two textures of one channel would meet, the default ground is left between them as a margin.
+- The shares fall over `blend_border_m` at the map's borders and over `blend_slope_deg` at the banks. A class's second texture
+  comes in patches of about `patch_m`, the default ground in patches of about `blend_patch_m` through the other classes, the less the
+  further their colours are apart (none in straw, twice as bright as the grass: they were dark blots).
+- `ground_mic_mix` in `config/visuals.toml` turns the shares into vertex values. The shader mixes between 0.42 and 0.75 only, so the numbers
+  belong to the noise and height contrast beside them (`ground_mic_set_values`). Of 9 m at a border about 6 are seen mixed.
+- `[ground_look.<texture>]` has the repeat, tint, saturation, specular and normal strength the game's own stages draw each
+  texture with. The worn edge of the road is given the same (`GradeEdge`).
+- Not mixed, and drawn as before: the steepest class and banks over `blend_steepest_deg` (the material lays its textures from above and would stretch them),
+  classes with codes or a game material, linings.
+- No triangle is moved, added or left out, and no surface code changes. `ground_blend = false` gives the ground as it was before.
+- It costs: the material has about 2.4 times the instructions of the plain one (1388 and 583) and three times the texture reads.
+
+The template is extracted as the relief's is (below), at install.
 
 **Relief** (fork extension, `relief = true` in `config/native-ground.toml`, on by default;
 `tools/acr-ref/NativeGround.Relief.cs`). Each of those game textures has two siblings: `_L` (occlusion, roughness,

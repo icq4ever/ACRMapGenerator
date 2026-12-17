@@ -113,7 +113,7 @@ internal static partial class ProcMesh   // fork extension: partial (ProcMesh.By
                                         }
                                     }
                                     break;
-                                case 3: s.Color = BitConverter.ToUInt32(d, p); p += 4; break;
+                                case 3: s.Color = BitConverter.ToUInt32(d, p); s.Colors.Add(s.Color); p += 4; break;   // fork extension: Colors
                                 case 4: s.Uv.Add(new Vector2((float)BitConverter.ToDouble(d, p), (float)BitConverter.ToDouble(d, p + 8))); p += 16; break;
                                 case 5 or 6 or 7:
                                     extra[f.Index - 5].Add(new Vector2((float)BitConverter.ToDouble(d, p), (float)BitConverter.ToDouble(d, p + 8))); p += 16; break;
@@ -122,6 +122,7 @@ internal static partial class ProcMesh   // fork extension: partial (ProcMesh.By
                         }
                         foreach (var list in extra) if (list.Count > 0 && list.Count < v + 1) list.Add(Vector2.Zero);
                         if (s.TanFlip.Count > 0 && s.TanFlip.Count < v + 1) s.TanFlip.Add(false);   // fork extension
+                        if (s.Colors.Count < v + 1) s.Colors.Add(s.Color);   // fork extension
                     }
                     break;
                 case 1:

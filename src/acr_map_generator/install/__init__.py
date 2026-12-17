@@ -88,6 +88,8 @@ from .stage_spec import (
     start_min_width,
 )
 from .status import (
+    BUILDER_SOURCES,
+    builder_content,
     installed_with,
     ir_changed,
     ir_content,
@@ -101,6 +103,7 @@ from .status import (
 __all__ = [
     "AUTO_STYLE",
     "BUILDER",
+    "BUILDER_SOURCES",
     "CONTENT_ROOT",
     "GAME_EXES",
     "LEGACY_MARK",
@@ -110,6 +113,7 @@ __all__ = [
     "InstallJob",
     "_decode",
     "acr_id",
+    "builder_content",
     "check_job",
     "clash",
     "container",

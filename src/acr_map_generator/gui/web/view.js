@@ -688,6 +688,7 @@ function roadLookSelect(surface, value, prefix = "") {
   sel.value = looks.includes(value) ? value : "";
   sel.disabled = !looks.length;
   if (looks.length) sel.title = `${sel.value ? text(sel.value) : t("map.look.autoTitle", { kind: kind.toLowerCase(), own: ownText })}
+
 ${sel.title}`;
   return sel;
 }

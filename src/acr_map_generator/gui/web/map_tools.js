@@ -106,6 +106,7 @@ map.createPane("lidar").style.zIndex = 350; // above the background (200), under
 const LIDAR = {
   terrain: { title: "map.lidar.terrain", api: "terrain_view", opacity: 1 },
   canopy: { title: "map.lidar.canopy", api: "canopy_view", opacity: 1 },
+  cover: { title: "map.lidar.cover", api: "land_cover_view", opacity: 1 },
   pointcloud: { title: "map.lidar.pointcloud", api: "pointcloud_view", opacity: 0.9 },
   surface: { title: "map.lidar.surface", api: "surface_view", opacity: 1 },
   ir: { title: "map.lidar.ir", api: "ir_view", opacity: 1 },
@@ -131,10 +132,34 @@ const viewCache = {
     this.got = {};
   },
 };
+// the land cover view's rows in the legend (Route, Terrain, Props) while it shows: its classes with their hectares
+const landCover = {
+  view: null, // land_cover_view() of the stage shown
+  rows() {
+    const v = this.view;
+    if (!v || !map.hasLayer(lidarLayers.cover)) return [];
+    return [
+      el("div", { className: "legend-head", textContent: t("map.cover.head"), title: t("map.cover.head.title", { source: v.title, band: v.band_m }) }),
+      ...v.classes.map((c) => legendRow(c.color, t("map.cover.ha", { what: t(`map.cover.${c.class}`), ha: c.ha }))),
+      el("div", { className: "muted", textContent: t(v.classes.length ? "map.cover.rest" : "map.cover.nothing") }),
+      ...(v.failed ? [el("div", { className: "muted", textContent: t("map.cover.failed") })] : []),
+    ];
+  },
+  show(v) {
+    this.view = v;
+    this.legend();
+  },
+  // the step's legend again: the view turned on or off
+  legend() {
+    if (onTerrainStep()) terrain.legend();
+    else if (state.stepNo === STEP.route && state.stage && state.preview) drawLegend(state.preview, true);
+  },
+};
 async function fillLidar(kind) {
   const g = lidarLayers[kind];
   g.clearLayers();
   const o = state.stage;
+  if (kind === "cover") landCover.view = null; // another stage's until this one's is here
   if (!o || !map.hasLayer(g)) return;
   let v;
   try {
@@ -147,6 +172,7 @@ async function fillLidar(kind) {
   if (!v.exists)
     return setStatus(t(VIEW_BUILT.includes(kind) ? "map.lidar.noneBuild" : "map.lidar.noneFetch", { stage: shown(o), what: t(LIDAR[kind].title) }));
   if (kind === "ir") return drawIr(v, g);
+  if (kind === "cover") landCover.show(v);
   for (const t of v.tiles) L.imageOverlay(t.url, [t.south_west, t.north_east], { opacity: LIDAR[kind].opacity, interactive: false, pane: "lidar" }).addTo(g);
 }
 function fillAllLidar() {
@@ -194,6 +220,7 @@ function syncRouteViews() {
 for (const b of document.querySelectorAll("#route-views button")) b.onclick = () => setRouteView(b.dataset.lidar);
 onLanguage(() => updateRouteViews()); // their titles say why one is off (fetch.js)
 map.on("overlayremove", syncRouteViews);
+map.on("overlayremove", (e) => e.layer === lidarLayers.cover && landCover.legend());
 map.on("overlayadd", syncRouteViews);
 map.on("overlayadd", (e) => {
   for (const k of Object.keys(LIDAR)) if (e.layer === lidarLayers[k]) {

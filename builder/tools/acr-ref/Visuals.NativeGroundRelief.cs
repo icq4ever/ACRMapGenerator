@@ -21,7 +21,7 @@ internal static partial class Visuals
         public static NativeRelief Find(NativeGround.Config ng, IEnumerable<string> classes, IEnumerable<GroundLooks.Lining> looks,
             Dr2Materials dr2, Func<DefaultFileProvider>? openGame, JsonObject rep)
         {
-            var list = classes.Distinct().Select(c => ng.Classes[c]).Where(c => c.Material is null).SelectMany(c => c.Textures)
+            var list = classes.Distinct().Select(c => ng.Classes[c]).Where(c => c.Material is null).SelectMany(c => c.Mixed ?? c.Textures)
                               .Concat(looks.Select(l => l.Texture)).Distinct().ToList();
             var r = new JsonObject();
             rep["relief"] = r;
@@ -40,6 +40,9 @@ internal static partial class Visuals
 
         /// Whether the texture is drawn with its relief maps.
         public bool On(string texture) => _maps.GetValueOrDefault(texture) is not null;
+
+        /// The texture's relief maps, null: flat.
+        public NativeGround.ReliefMaps? Maps(string texture) => _maps.GetValueOrDefault(texture);
 
         /// The section's MIC: with the texture's ORM and normal map (and the section's tangents along its box UVs, which
         /// BoxUv has written), else flat as before.

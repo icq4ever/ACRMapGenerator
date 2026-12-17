@@ -128,10 +128,18 @@ def _ir(root: Path, stage_id: str, when: float) -> Path:
 
 
 def _installed(
-    root: Path, acr: str, ir: Path, when: float, sky: str | None = None, park: bool = True, posts: bool | None = False
+    root: Path,
+    acr: str,
+    ir: Path,
+    when: float,
+    sky: str | None = None,
+    park: bool = True,
+    posts: bool | None = False,
+    record: bool = True,
 ) -> None:
     """sky: a sky.toml section, as installed before the sky followed the stage; None: the stage's own (spec Sky).
-    park: False as installed before the service park. posts: the spec's EdgePosts (None: none, as before it)."""
+    park: False as installed before the service park. posts: the spec's EdgePosts (None: none, as before it).
+    record: what it was built from, without the Stage IR's content (as of another folder: its dates count)."""
     work, mods = root / "work", install.mods_dir(root / "game")
     spec = {"Id": acr, "IrDir": str(ir), "Location": {"Row": "Perafort", "Template": "Alsace"}}
     if posts is not None:
@@ -149,6 +157,10 @@ def _installed(
         f = install.container(acr, folder)
         f.write_bytes(b"")
         os.utime(f, (when, when))
+    if record:
+        rec = install.content_dir(work) / f"{acr.lower()}.json"
+        rec.parent.mkdir(parents=True, exist_ok=True)
+        rec.write_text(json.dumps({"ir": "", "builder": install.builder_content()}), encoding="utf-8")
     state = install.state_path(work)
     ids = json.loads(state.read_text(encoding="utf-8"))["ids"] if state.is_file() else []
     state.parent.mkdir(parents=True, exist_ok=True)
@@ -208,12 +220,47 @@ def test_a_stage_ir_written_again_the_same_is_not_out_of_date(builder, monkeypat
     (ir / "render" / "vista.glb").write_bytes(b"glb2")  # another IR
     row = state()
     assert row["state"] == "outdated" and row["why"] == ["the Stage IR was built again"]
-    (install.content_dir(work) / "perafortss1.json").unlink()  # installed before the content was kept: by the dates
+    rec = {"ir": "", "builder": install.builder_content()}  # no content kept: by the dates
+    (install.content_dir(work) / "perafortss1.json").write_text(json.dumps(rec), encoding="utf-8")
     (ir / "render" / "vista.glb").write_bytes(b"glb")
     os.utime(ir / "stage.json", (now - 100, now - 100))
     assert state()["state"] == "installed"
     os.utime(ir / "stage.json", (now, now))
     assert state()["state"] == "outdated"
+
+
+def test_a_stage_built_with_another_builder_is_out_of_date(builder, monkeypatch, tmp_path):
+    now, work = time.time(), builder / "work"
+    ir = _ir(builder, "perafort_ss1", now - 100)
+    _installed(builder, "PerafortSS1", ir, now - 50)
+    tool = tmp_path / "builder"  # a builder of our own to change
+    (tool / "tools" / "acr-ref").mkdir(parents=True)
+    (tool / "docs").mkdir()
+    code = tool / "tools" / "acr-ref" / "Visuals.cs"
+    code.write_bytes(b"a\nb\n")
+    monkeypatch.setattr(install.folders, "BUILDER", tool)
+    os.replace(install.ir_record(ir, "PerafortSS1", work), install.content_dir(work) / "perafortss1.json")
+    state = lambda: install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]  # noqa: E731
+    assert state()["state"] == "installed"
+    code.write_bytes(b"a\r\nb\r\n")  # the same, of a clone with CRLF
+    (tool / "docs" / "x.md").write_text("x")  # nothing a container is made of
+    (tool / "tools" / "acr-ref" / "obj").mkdir()
+    (tool / "tools" / "acr-ref" / "obj" / "Gen.cs").write_text("x")  # its own build output
+    assert state()["state"] == "installed"
+    os.utime(ir / "stage.json", (now, now))  # the Stage IR written again the same: the builder's record stays
+    assert state()["state"] == "installed" and state()["state"] == "installed"
+    code.write_bytes(b"a\nc\n")
+    row = state()
+    assert row["state"] == "outdated" and row["why"] == ["the builder was updated"]
+    os.replace(install.ir_record(ir, "PerafortSS1", work), install.content_dir(work) / "perafortss1.json")  # installed
+    assert state()["state"] == "installed"
+    (install.content_dir(work) / "perafortss1.json").unlink()  # installed before anything was recorded
+    os.utime(ir / "stage.json", (now - 100, now - 100))
+    assert state()["why"] == ["the builder was updated"]
+
+
+def test_every_part_of_the_builder_that_is_watched_is_there():
+    assert all(any(install.BUILDER.glob(g)) for g in install.BUILDER_SOURCES)
 
 
 def test_the_build_records_the_stage_ir_it_is_built_from(builder, monkeypatch):
@@ -227,6 +274,7 @@ def test_the_build_records_the_stage_ir_it_is_built_from(builder, monkeypatch):
     rec = json.loads(pending.read_text(encoding="utf-8"))
     ir = builder / "ir" / "perafort_ss1"
     assert rec["ir"] == str(ir.resolve()) and rec["content"] == install.ir_content(ir)
+    assert rec["builder"] == install.builder_content()
     (install.pending_dir(work) / "perafortss1.json").parent.mkdir(parents=True, exist_ok=True)
     (install.pending_dir(work) / "perafortss1.json").write_text("{}")  # what gen-ir-spec wrote
     keep_step()

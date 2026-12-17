@@ -75,6 +75,7 @@
   "install.stage.gameName.title": "Its name in the game's menu",
   "install.stage.narrowStart": " ⚠ start",
   "install.stage.fileError": "! stage file",
+  "install.wait": "A build or a fetch is running: install once it is done.",
   "install.row.buildFirst": "Build first (6)",
   "install.row.install": "Install",
   "install.row.update": "Update",

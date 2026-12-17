@@ -235,6 +235,8 @@ def test_advanced_settings():
     assert "guardrail_bend_radius_m = 120.0" in text  # as the build reads it
     adv = read_advanced(text)
     assert adv["roadside"] == ADVANCED_DEFAULTS["roadside"] | {"guardrail_bend_radius_m": 120.0, "edge_strip_m": 0.0}
+    stones = set_look(VALID, {"advanced": {"roadside": {"loose_stones_pct": 150}}})
+    assert parse_stage(stones).roadside.loose_stones_pct == 150 and not parse_stage(stones).roadside.built
     # None: back to the default, taken out of the file
     text = set_look(text, {"advanced": {"roadside": {"guardrail_bend_radius_m": None}}})
     assert "guardrail_bend_radius_m" not in text and "edge_strip_m = 0.0" in text
@@ -245,6 +247,7 @@ def test_advanced_settings():
     # checked as the build checks them
     for bad in (
         {"roadside": {"edge_strip_m": 2}},
+        {"roadside": {"loose_stones_pct": 250}},
         {"road_lines": {"centre": "zigzag"}},
         {"roadside": {"walls": False}},
         {"sea": {"x": 1}},
@@ -298,6 +301,31 @@ def test_every_look_has_a_builder_style():
     for look, by in ROAD_LOOKS.items():
         for surface, (style, _text) in by.items():
             assert style in textured and style.startswith(surface.lower()), (look, surface)
+
+
+def test_no_look_draws_a_straight_line_beside_gravel():
+    import tomllib
+    from pathlib import Path
+
+    def sat(x):
+        return min(max(x, 0.0), 1.0)
+
+    def ground(mix, u, height):  # the share of ground the strip's shader draws (builder: RoadEdges.cs)
+        r, g, b, a = mix
+        return sat(2 * sat(sat((height - 0.5) * b + 0.5) * a - 1 + 2 * sat((u - 0.5) * g + 0.5) * r) - 0.5)
+
+    text = (Path(__file__).parents[1] / "builder" / "config" / "visuals.toml").read_text(encoding="utf-8")
+    textured = tomllib.loads(text[: text.index("[checks]")])["textured"]
+    styles = {name: {**textured, **own} for name, own in textured.items() if isinstance(own, dict)}
+    blends = {name: style for name, style in styles.items() if style.get("road_edge_blend")}
+    assert {"gravel", "gravel_hard", "gravel_fine", "gravel_elatia"} <= set(blends)
+    for name, style in blends.items():
+        mix = style["road_edge_blend_mix"]
+        for height in (0, 0.25, 0.5, 0.75, 1):
+            assert ground(mix, 0, height) == 0 and ground(mix, 0.9, height) == 1, (name, height)
+        assert style["road_edge_ragged_m"] > 0, name
+    assert styles["ditch_gravel"]["road_edge_ragged_m"] > 0
+    assert ground([1, 1, 2, 3], 0, 0.75) > 0  # the game's own roadsides: grass at full on the inner line
 
 
 def test_roadside_runs_in_the_stage_file():

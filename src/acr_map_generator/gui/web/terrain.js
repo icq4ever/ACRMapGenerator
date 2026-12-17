@@ -160,7 +160,7 @@ terrain.lineEdit = function (on) {
 };
 
 // --- the view under the roadside (the switch over the map): the map, one of Route's LiDAR pictures (the terrain
-// shaded, the canopy, the Stage IR, the road surface, the point cloud: LIDAR), or the last build in 3D; each once the
+// shaded, the canopy, the land cover, the Stage IR, the road surface, the point cloud: LIDAR), or the last build in 3D; each once the
 // stage has what it is made from (VIEW_NEEDS: Fetch; the surface, the Stage IR and 3D: Build) ---
 terrain.canShow = function (k) {
   const f = state.stage && state.fetch[state.stage.label];
@@ -176,7 +176,8 @@ terrain.markViews = function () {
     const k = b.dataset.tview;
     const ok = terrain.canShow(k);
     b.disabled = !ok;
-    b.title = t(b.dataset.i18nTitle) + (ok ? "" : ` ${t(VIEW_BUILT.includes(k) ? "terrain.view.buildFirst" : "terrain.view.fetchFirst")}`);
+    const none = !ok && state.stage && ((state.fetch[state.stage.label] || {}).none || []).includes(VIEW_NEEDS[k]); // no source here
+    b.title = t(b.dataset.i18nTitle) + (ok ? "" : ` ${none ? `(${t(VIEW_WHY[0])})` : t(VIEW_BUILT.includes(k) ? "terrain.view.buildFirst" : "terrain.view.fetchFirst")}`);
   }
 };
 // the chosen view for the selected stage (the map when it has no such view yet)
@@ -264,6 +265,7 @@ terrain.select = async function (o, keepView = false) {
   // the surfaces: Route's preview when it is this stage's, else read now (the first time matches it to OSM roads)
   terrain.preview = state.preview && state.preview.label === o.label ? state.preview : null;
   terrain.loadScenery(o); // its own calls: the rest does not wait for them
+  if (nativeGround.label === o.label) nativeGround.load(o); // built since: its land cover map may be there now
   boxes.load(o); // the rally items Terrain shows (the legend's counts)
   if (v && terrain.part() === "props") rally.load(o);
   terrain.render(!keepView);
@@ -360,9 +362,12 @@ terrain.surfacePick = function (value) {
   const all = (state.info && state.info.surfaces) || [];
   const road = all.filter((s) => s.looks && s.looks.length);
   const other = all.filter((s) => !(s.looks && s.looks.length));
-  const group = (label, list) => el("optgroup", { label }, ...list.map((s) => el("option", { value: s.name, textContent: s.name, title: s.category })));
+  const about = (s) => t(`terrain.surf.about.${s.name}`, { defaultValue: (s.looks && s.looks.length) || s.category === "Snow" ? s.category : t("terrain.surf.about.other") });
+  const group = (label, list) => el("optgroup", { label }, ...list.map((s) => el("option", { value: s.name, textContent: s.name, title: about(s) })));
   sel.append(group(t("terrain.surf.group.road"), road), group(t("terrain.surf.group.other"), other));
   sel.value = value;
+  const now = all.find((s) => s.name === value);
+  if (now) sel.title = `${now.name}: ${about(now)}\n\n${sel.title}`;
   return sel;
 };
 terrain.lookPick = roadLookSelect; // view.js
@@ -371,6 +376,10 @@ terrain.renderSurfaces = function () {
   const p = terrain.preview;
   const list = $("terrain-surf-list");
   const can = !!p && !p.errors.length;
+  // the loose stones' amount, where the road has any (export/pebbles.py: every gravel, Alsace's asphalt)
+  const stones = terrain.stretches().some((s) => (terrain.categoryOf(s.surface) === "Gravel" ? ["GravelFine", "GravelHard"].includes(s.surface) : /^alsace/.test(s.look || "")));
+  $("terrain-stones").hidden = !can || !stones;
+  $("terrain-stones-none").hidden = !can || stones;
   $("terrain-surf-detect").disabled = !can;
   $("terrain-surf-add").disabled = !can;
   if (!p) {
@@ -951,10 +960,10 @@ terrain.drawSideRoads = function () {
     }
 };
 // the map's legend in Terrain and Props: the map's boxes (boxes.js), when there are any; under the Stage IR's rows
-// while that view shows (drawIr)
+// (drawIr) or the land cover's (landCover) while that view shows
 terrain.legend = function () {
   if (!onTerrainStep(state.stepNo)) return;
-  if (!map.hasLayer(lidarLayers.ir)) legendRows = [];
+  if (!map.hasLayer(lidarLayers.ir)) legendRows = landCover.rows();
   fillLegend();
   $("legend").hidden = !$("legend").children.length || terrain.on3d;
 };
@@ -1235,7 +1244,8 @@ for (const b of document.querySelectorAll("#terrain-paint input")) b.onchange = 
 
 // --- advanced settings: [roadside] and [road_lines] keys beyond the kinds (core.stage.ADVANCED), each into the stage
 // file at once (set_look advanced: {table: {key: value}}; Defaults: every one null, taken out of the file) ---
-const ADVANCED_INPUTS = () => document.querySelectorAll("#terrain-advanced [data-key]");
+// The loose stones' slider is one of them, up at the road's surfaces: Defaults leaves it.
+const ADVANCED_INPUTS = () => document.querySelectorAll("#terrain-advanced [data-key], #terrain-stones [data-key]");
 terrain.advancedShown = function (i) {
   const out = i.parentElement.querySelector("output");
   if (!out) return;
@@ -1261,7 +1271,7 @@ for (const i of ADVANCED_INPUTS()) {
 }
 $("terrain-advanced-defaults").onclick = () => {
   const change = {};
-  for (const i of ADVANCED_INPUTS()) if (!i.closest(".adv-group").hidden) (change[i.dataset.table] ||= {})[i.dataset.key] = null; // this step's
+  for (const i of document.querySelectorAll("#terrain-advanced .adv-group:not([hidden]) [data-key]")) (change[i.dataset.table] ||= {})[i.dataset.key] = null; // this step's
   // one after the other, both write the draft; the stage of the click, another may be chosen by then
   const o = state.stage,
     ground = terrain.part() === "terrain" ? nativeGround.defaults() : null;

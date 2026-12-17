@@ -27,6 +27,7 @@
   "build.button.all.update.title": "바뀐 스테이지를 차례로 업데이트합니다",
   "build.button.all.rebuild.title": "모든 스테이지의 모든 단계를 다시 실행합니다",
   "build.button.all.current.title": "모든 스테이지가 빌드되어 있고 최신입니다",
+  "build.wait": "설치 중입니다. 끝나면 빌드하세요.",
   "build.confirmSave": "저장하지 않은 편집이 있습니다. 빌드는 저장된 프로젝트를 씁니다.\n\n지금 저장하고 빌드할까요?",
   "build.status.building": "{{stage}} 빌드 중: {{step}}",
   "build.status.fetching": "{{stage}} Fetch 중: {{step}}",

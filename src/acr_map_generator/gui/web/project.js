@@ -26,7 +26,7 @@ async function openFile(result, keepView = false) {
   matchAll();
   state.fetch = {};
   refreshFetch();
-  checkImagery(state.outlines.map((o) => o.label));
+  checkServers(state.outlines.map((o) => o.label));
   api("warm_satellite").catch(() => {}); // the satellite tiles around the stages, made ahead in the background
   if (state.stepNo === STEP.install) inst.refresh();
 }

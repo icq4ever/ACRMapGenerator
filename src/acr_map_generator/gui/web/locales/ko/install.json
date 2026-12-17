@@ -72,6 +72,7 @@
   "install.stage.gameName.title": "게임 메뉴에서의 이름",
   "install.stage.narrowStart": " ⚠ 출발",
   "install.stage.fileError": "! 스테이지 파일",
+  "install.wait": "빌드나 Fetch가 실행 중입니다. 끝나면 설치하세요.",
   "install.row.buildFirst": "먼저 빌드(6)",
   "install.row.install": "설치",
   "install.row.update": "업데이트",

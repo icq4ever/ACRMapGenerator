@@ -27,6 +27,7 @@
   "build.button.all.update.title": "Update every stage that changed, one after the other",
   "build.button.all.rebuild.title": "Run every step of every stage again",
   "build.button.all.current.title": "Every stage is built and up to date",
+  "build.wait": "An install is running: build once it is done.",
   "build.confirmSave": "There are edits not saved. The build uses the project as saved.\n\nSave now, then build?",
   "build.status.building": "Building {{stage}}: {{step}}",
   "build.status.fetching": "Fetching {{stage}}: {{step}}",

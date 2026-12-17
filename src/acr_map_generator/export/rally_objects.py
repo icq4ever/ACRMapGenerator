@@ -24,7 +24,7 @@ import numpy as np
 from ..core.rally import GROUPS, LINES, MODELS, RallyConfig, livery_of
 from .ir_objects import box, collider, game_mesh, quad_mesh, quat, template, unique_ids, yaw_quat
 from .rally import SideRoads, Track, Where, in_buildings, place
-from .roadside import LINE_PROPS, line_prop_mesh, piece_transform, tape_lines
+from .roadside import LINE_PROPS, feet_height, line_prop_mesh, piece_transform, tape_lines
 
 PROPS = "/Game/Props/RallyProps/"
 SIGNS = PROPS + "Signs/"
@@ -479,7 +479,12 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
         if o["kind"] != "crowd_barrier":
             continue
         at = _joints(np.asarray(o["line"], float)[:, :2])
-        feet = np.column_stack([at[:, 0] - ox, stand(at), oy - at[:, 1]])
+        if len(at) < 2:  # too short for one piece
+            continue
+        t = np.gradient(at, axis=0)
+        t /= np.linalg.norm(t, axis=1, keepdims=True)
+        z = feet_height(stand, at, np.column_stack([-t[:, 1], t[:, 0]]), BARRIER.feet)
+        feet = np.column_stack([at[:, 0] - ox, z, oy - at[:, 1]])
         for k, (a, b) in enumerate(zip(feet, feet[1:])):
             used.add("crowd_barrier")
             across = np.cross(b - a, [0.0, 1.0, 0.0])  # the same both ways: either side may face the road

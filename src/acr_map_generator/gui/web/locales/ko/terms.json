@@ -39,6 +39,8 @@
   "terms.terrain.note": "지면의 높이 (LiDAR 지형). 2단계의 이름이기도 합니다.",
   "terms.canopy": "수관",
   "terms.canopy.note": "수관 높이; 식생과 구분",
+  "terms.landCover": "토지 피복",
+  "terms.landCover.note": "도로 옆 땅의 종류: 밭, 초지, 숲, 마당, 습지",
   "terms.pointCloud": "포인트 클라우드",
   "terms.pointCloud.note": "분류된 LiDAR 점들",
   "terms.aerialImagery": "항공사진",

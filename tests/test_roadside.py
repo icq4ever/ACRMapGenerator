@@ -567,6 +567,30 @@ def test_fences_and_a_crowd_barrier_are_built_as_placed():
     assert not any(r["kind"] in rs.LINE_PROPS for r in rs.plan_roadside(Terrain(), cl, hw, cf, cfg).runs)
 
 
+def test_barriers_stand_on_the_ground_as_built_with_both_feet():
+    """Not on the land as it was: the start's ground is made level, the verge shaped. Where it falls away across the
+    line, the lower foot is on the ground, the piece at most FEET_DROP m below its middle."""
+
+    class Built:
+        def __init__(self, fall):
+            self.fall = fall
+
+        def height(self, xy, near):  # falling away from the road, south; none past 300 m
+            x, y = np.asarray(xy)[:, 0] - OX, np.asarray(xy)[:, 1] - OY
+            return np.where(x > 300, np.nan, 20.0 + self.fall * y)
+
+    cl, hw, cf = road()
+    run = {"kind": "crowd_barrier_line", "side": "right", "from_m": 100.0, "to_m": 380.0}
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), runs=[run], rule_kinds=set())
+    lp = rs.LINE_PROPS["crowd_barrier_line"]
+    for fall, drop in ((0.0, 0.0), (0.2, 0.2 * lp.feet), (1.5, rs.FEET_DROP)):
+        obj, _, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0, built=Built(fall))
+        at = np.array([i["transform"]["position"] for i in obj["instances"]])
+        on = at[at[:, 0] < 298]
+        assert len(on) > 90 and np.allclose(on[:, 1], 20.0 - fall * on[:, 2] - drop, atol=0.01)
+        assert (at[at[:, 0] > 303][:, 1] > Z0 - 3).all()  # no mesh there: the terrain
+
+
 def test_each_side_from_its_own_edge():
     """The road's edges are measured on each side on its own: a line 0.5 m north of the road's middle has the left
     edge 2.5 m away and the right one 3.5 m; the guardrail goes beyond the right edge where it is, not the mean."""

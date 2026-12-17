@@ -35,9 +35,9 @@ internal static partial class Visuals
                 foreach (var (t, m) in NativeGround.FindReliefMaps(missing, game, why)) maps[t] = m;
                 foreach (var (t, w) in why) Console.WriteLine($"visuals: road edges: {name}: {t} not usable: {w}");
             }
-            if (stones.Road is not null) return maps[ground.Texture] is { } g ? dr2.EdgeRoadMic(name, stones.Road, stones.Blend!, stones.Gain, new(ground.Texture, g, ground.TileM)) : null;
+            if (stones.Road is not null) return maps[ground.Texture] is { } g ? Graded(opt, dr2, dr2.EdgeRoadMic(name, stones.Road, stones.Blend!, stones.Gain, new(ground.Texture, g, ground.TileM)), stones, ground) : null;   // Graded: Visuals.NativeGroundBlend.cs
             return maps[stones.Texture] is { } a && maps[ground.Texture] is { } b
-                ? dr2.EdgeMic(name, new(stones.Texture, a, stones.TileM, stones.Tint), new(ground.Texture, b, ground.TileM)) : null;
+                ? Graded(opt, dr2, dr2.EdgeMic(name, new(stones.Texture, a, stones.TileM, stones.Tint), new(ground.Texture, b, ground.TileM)), stones, ground) : null;
         };
     }
 }

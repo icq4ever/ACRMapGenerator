@@ -265,7 +265,9 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
         string ground = "materials";
         var dr2Rep = new JsonObject();
         // fork extension, IR stages: the road's stretches of another surface kind in that kind's look (--visuals-road-styles)
-        var edges = RoadEdges.Find(ir, cfg, opt, road, terrain, linings);   // fork extension: the road's edge worn into the ground (RoadEdges)
+        var ends = RoadEdges.RunOut(ir, cfg, opt, road, terrain, linings, r);   // fork extension: a gravel ditch's gravel runs out at its ends, the rest of it is terrain
+        var edges = RoadEdges.Find(ir, cfg, opt, road, terrain, linings, ends);   // fork extension: the road's edge worn into the ground (RoadEdges)
+        var ditches = RoadEdges.FindDitches(ir, cfg, opt, terrain, linings, ends);   // fork extension: a gravel ditch's outer edge too
         var styledRoads = RoadLooks.Split(ir, pl, cfg, opt, ref road, roadTriCodes);
         if (opt.Textured)
         {
@@ -279,13 +281,16 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
         }
         // fork extension: the native ground's parts, and the road's edge cut out of them (RoadEdges), worn into each in its own texture
         if (edges is not null && opt.NativeGround is not null) NativeGround.Weld([terrain, .. GroundLooks.Used(linings).Select(l => l.Section)]);
-        var nativeParts = opt.NativeGround is not null ? NativeParts(opt, terrain, linings) : null;
+        JsonObject? landCover = null; NativeGround.Cover? cover = null;   // its report and the map
+        var nativeParts = opt.NativeGround is not null ? NativeParts(opt, terrain, linings, ir, pl, out landCover, out cover) : null;
         var edgeStrips = edges?.Cut(ir, pl, [(opt.Style ?? "road", cfg, road), .. styledRoads.Select(x => (x.Style, x.Cfg, x.Section))],
                                     EdgeGrounds(opt, terrain, linings, nativeParts), EdgeMics(opt, dr2, openGame), r) ?? [];
+        foreach (var (lining, own, at) in ditches)   // after the road's, which ends in the ditch: what is left of it
+            edgeStrips.AddRange(at.Cut(ir, pl, [("ditch_" + lining.Name, own, lining.Section)], EdgeGrounds(opt, terrain, linings, nativeParts), EdgeMics(opt, dr2, openGame), r, "ditch edges"));
         int terrainMat = Mat(ground, "terrain"), roadMat = Mat(ground, "road");
         var bakeSections = new List<(string name, ProcMesh.Section s, int mat)>();
         if (opt.NativeGround is not null)   // fork extension: the game's own tiling textures, no aerial imagery (Visuals.NativeGround.cs)
-            (terrain, terrainMat) = NativeGroundSections(opt, cfg, nativeParts!, linings, dr2, MatPath, bakeSections, r, openGame);
+            (terrain, terrainMat) = NativeGroundSections(opt, cfg, nativeParts!, linings, dr2, MatPath, bakeSections, r, openGame, landCover, cover, edgeStrips);
         else if (opt.GroundBake is { } manifest)
         {
             // section 1 = the first tile, further tiles after the gates; triangles over no tile keep the grass slice below
@@ -524,7 +529,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                             string? packageRootOverride = null)
     {
         int f0 = CheckBody(cell, ir, pl, cfg, opt, w, visualsReport, probe);
-        f0 += CheckNativeGround(cell, w, visualsReport);   // fork extension: only with a native ground in the report
+        f0 += CheckNativeGround(cell, w, visualsReport, legacyRoot);   // fork extension: only with a native ground in the report
         if (opt.Dr2 && legacyRoot is not null) f0 += CheckDr2(cell, cfg, opt, w, legacyRoot, visualsReport, packageRootOverride);
         return f0;
     }
@@ -1212,8 +1217,8 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
 
     static string BoxUv(ProcMesh.Section s, float repeatCm)
     {
-        var pos = s.Pos.ToList(); var nrm = s.Nrm.ToList(); var idx = s.Idx.ToList();
-        s.Pos.Clear(); s.Nrm.Clear(); s.Uv.Clear(); s.Idx.Clear(); s.Tan.Clear();
+        var pos = s.Pos.ToList(); var nrm = s.Nrm.ToList(); var idx = s.Idx.ToList(); var col = s.Colors.Count == pos.Count ? s.Colors.ToList() : null;   // fork extension: col, the mixed native ground's
+        s.Pos.Clear(); s.Nrm.Clear(); s.Uv.Clear(); s.Idx.Clear(); s.Tan.Clear(); s.Colors.Clear();
         NativeGround.RememberBox(s, repeatCm);   // fork extension: projected again where the service park's pad moves the ground (NativeGround.Reproject.cs)
         var map = new Dictionary<(uint v, int axis), uint>();
         var perAxis = new int[3];
@@ -1230,7 +1235,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                 {
                     var p = pos[(int)v];
                     map[(v, axis)] = nv = (uint)s.Pos.Count;
-                    s.Pos.Add(p); s.Nrm.Add(nrm[(int)v]);
+                    s.Pos.Add(p); s.Nrm.Add(nrm[(int)v]); if (col is not null) s.Colors.Add(col[(int)v]);
                     s.Uv.Add(axis switch { 2 => new Vector2(p.X, p.Y), 0 => new Vector2(p.Y, p.Z), _ => new Vector2(p.X, p.Z) } / repeatCm);
                 }
                 s.Idx.Add(nv);

@@ -461,7 +461,9 @@ def test_crowd_barriers_stand_end_to_end_along_their_line():
         along = np.array([1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)])
         ends.append((np.array(at), np.array(at) + along * ro.BARRIER.seg * (scale or [1.0])[0]))
     assert len(ends) == 4  # 5 m: two of 2.5 m; 4 m: two
-    assert np.allclose(ends[0][0], [100, 60, 0]) and np.allclose(ends[-1][1], [105, 60.5, -4], atol=0.01)
+    assert np.allclose(ends[0][0], [100, 60, 0]) and np.allclose(
+        ends[-1][1], [105, 60.47, -4], atol=0.01
+    )  # the lower foot's
     assert all(np.allclose(a[1], b[0], atol=0.01) for a, b in zip(ends, ends[1:]))  # each where the last one ends
     short = [{"kind": "crowd_barrier", "line": np.array([[1.0, 0.0], [1.1, 0.0]])}]
     assert ro.build(short, road(400.0), (0.0, 0.0)) == (None, {})

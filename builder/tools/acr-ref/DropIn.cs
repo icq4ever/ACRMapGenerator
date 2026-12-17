@@ -13,7 +13,7 @@ namespace AcrRef;
 ///   MaterialInstanceConstant: template = an M_Simple child (opaque, lit, static switches for base colour, ORM and
 ///     normal textures); its three texture imports are renamed to the new packages (the cooked shader permutation is
 ///     M_Simple's and unchanged).
-internal sealed class Dr2Materials
+internal sealed partial class Dr2Materials   // fork extension: partial (DropIn.GroundMic.cs)
 {
     readonly Toml _cfg;
     readonly string _legacy, _outRoot, _texDir, _root, _irDir;
@@ -267,7 +267,7 @@ internal sealed class Dr2Materials
     /// Greek and Hafren roads break up the tiling and follow the wheel tracks, the copy does not, so the less of it is all
     /// road the better. The ground as M_Simple draws the same texture beside it: its repeat, `gain`
     /// (Material1AlbedoControls: gain, saturation, power) the same near and far, edge_road_mic_ground's values.
-    /// `blend`: ExternalBlendingParams, as the road's own roadsides in the game have them.
+    /// `blend`: ExternalBlendingParams (RoadEdges: what they do, and why not as the game's own roadsides have them).
     public string EdgeRoadMic(string name, string road, float[] blend, double gain, EdgeLayer ground)
     {
         if (_mics.TryGetValue(name, out var known)) return known;

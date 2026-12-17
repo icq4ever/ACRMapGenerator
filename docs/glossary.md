@@ -162,7 +162,7 @@ Countries with several EPSG codes use ETRS89 / UTM officially; a stage uses the 
 ## ACRMG
 
 **Data kind**
-: One sort of data: terrain, roads, imagery, canopy, pointcloud (`registry.KINDS`).
+: One sort of data: terrain, roads, imagery, canopy, pointcloud, landcover, landuse (`registry.KINDS`).
 
 **Provider**
 : One source of one data kind, usually a national open-data service, e.g. `ign_lidarhd` (terrain, France) or

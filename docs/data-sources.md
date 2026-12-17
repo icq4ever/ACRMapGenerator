@@ -19,6 +19,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain elsewhere (30 m, a surface model) | Copernicus DEM GLO-30 (AWS) | Copernicus WorldDEM-30 licence (see [licensing](licensing.md)) |
 | Road surface area, side roads (~34 points/m²) | IGN LiDAR HD classified point clouds | Etalab Licence Ouverte 2.0 |
 | Vegetation height (50 cm) | IGN LiDAR HD canopy height model (MNH) | Etalab Licence Ouverte 2.0 |
+| Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
 | Ground colour (20 cm) | IGN BD ORTHO aerial imagery | Etalab Licence Ouverte 2.0 |
 | Ground colour, map background (10–50 cm, Switzerland, Austria, Spain, Czechia, Estonia, USA, Japan, Québec) | The countries' own aerial imagery ([below](#aerial-imagery)) | each its own (commercial use allowed, with attribution) |
@@ -115,6 +116,38 @@ the imagery is not counted as something to fetch, and once it does, Route's chec
 y counted from the bottom, `nrw` for zooms counted from 5, `wms` with its `layer`; the last zoom the server has;
 the attribution), run `uv run --with shapely python scripts/make_borders.py` for its border (a state: `region`,
 ISO 3166-2), and add it to the table here.
+
+## Land cover
+
+What the ground beside the road is comes from a country's own topographic map, as outlines (kind `landuse`). Today
+**Estonia**: ETAK, the Estonian Topographic Database, from the board's WFS
+(`https://gsavalik.envir.ee/geoserver/etak/ows`, no key; checked 2026-12-16). Its areas leave no gaps and do not overlap.
+
+| ETAK | Class |
+|---|---|
+| Põld (arable) | field: green or straw, by the aerial photo |
+| Rohumaa (grassland), Haljasala (green area), Aianduslik maa (orchards, gardens), sports grounds, airfields | meadow |
+| Mets | forest |
+| Põõsastik | scrub |
+| Eraõu, Tootmisõu (yards), cemeteries, harbours, landfills | yard |
+| Madalsoo, Soovik, Raba, Õõtsik, Roostik, abandoned peat fields | wetland |
+| Turbaväli (peat being cut) | soil |
+| Muu lage (other open land), sand, stones, quarries, waste land; water, roads, buildings; Puittaimede rida (rows of trees, hedges: lines) | none |
+
+- **The service is slow at times**: 1 to 3 s a layer as a rule, up to 26 s now and then, so a request waits 90 s. An
+  answer holds 5000 objects at most; the next come with `STARTINDEX`.
+- **The map does not say what grows in a field.** The app takes the field's median colour on the aerial photo, 5 m in
+  from its outline: red/green under 0.985 is green, up to 1.03 green but not sure, over it ripe or harvested. Ploughed
+  soil is not told by colour: where that was tried, every field it named was a mown hayfield or standing cereal. Where
+  less than half of a field, or fewer than 400 pixels, are on the photo, it is green.
+- **A server that is down** stops neither Fetch nor Build: the stage goes without, the log says so, and no credit is
+  written for data that did not come. The app asks the server in the background, as for the imagery above, and offers
+  Fetch again only once every layer answers. Where they do and the Fetch fails all the same, it is offered again after a
+  day. A Build does not wait for the server; `build <stage> --to landuse` asks it.
+
+**Adding a country:** its licence must allow commercial use; a module in `sources/landuse/`
+([architecture.md](architecture.md#data-kinds-and-providers)). Not taken: Estonia's field parcels with the declared crop
+(PRIA, CC BY-SA 3.0) and OpenStreetMap's land use (ODbL), whose terms for a stage made from them are not settled.
 
 ## Place search
 

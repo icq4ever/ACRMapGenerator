@@ -270,9 +270,12 @@ draws each road triangle in its stretch's style.
 A gravel stretch drawn as Loutraki's or Elatia's gets that road's loose stones (`export/pebbles.py`): the game's patches of a dozen
 small stones, lying on the road up to its edge, where the grass begins, as many as on the game's stages by the distance from the edge
 (dense along the sides, few in the middle). They have no collider, keep off side roads and their mouths, lined ditches and walls, and are at most 200,000,
-thinned evenly past that; a twentieth to a tenth of the road is swept clean; the builder fades them out 80-100 m from the camera (`[objects] pebble_cull_m`). Hafren's gravel has none yet.
+thinned evenly past that; a twentieth to a tenth of the road is swept clean; the builder fades them out 80-100 m from the camera (`[objects] pebble_cull_m`).
+A gravel stretch drawn as Hafren's gets that road's single stones under the same rules: about 2.3 per m² in loose clumps, most along both
+sides, a ridge of them in the middle and few in the wheel tracks.
 An asphalt stretch in either of Alsace's looks gets that region's single stones along the line where the asphalt ends (about 17,000 a
 km, as Munster; on both sides for stretches of about 300 m, on half of the road), under the same rules; Monte Carlo's and Greece's asphalt none.
+`[roadside] loose_stones_pct` lays fewer or more of all of them.
 
 ### `[timing]`
 
@@ -386,7 +389,8 @@ The app's Terrain step (2) sets it per stage: one tick box each for guardrails, 
 rockfaces (`enabled` is on while any is on or runs are placed; the other keys stay; a kind the file does not name
 is on); its
 Advanced settings set `ditch_finish`, `ditch_concrete_hard`, `guardrail_bend_radius_m`, `guardrail_bend_drop_m`, `guardrail_sea`,
-`rockface_min_slope_deg` and `edge_strip_m` (Defaults takes them out of the file). A choice made before the stage has
+`rockface_min_slope_deg` and `edge_strip_m` (Defaults takes them out of the file), and Loose stones, under Road surfaces, sets
+`loose_stones_pct`. A choice made before the stage has
 a stage file is written with it. The Terrain step's changes wait for Save in `<stage>.terrain.~draft.toml` beside the
 stage file (the build does not read it); Save puts its `[roadside]`, `[road_lines]`, `[scenery]`, `[native_ground]`,
 `[planting]` and `[rally]` into the stage file.
@@ -413,6 +417,8 @@ enabled = true
 # guardrail_sea = true        # ... and above the sea (a parapet there while parapets are on)
 # wall_min_slope_deg = 50     # a cut at least this steep (and 1.2 m high) gets a wall
 # rockface_min_slope_deg = 60 # ... boulders instead where it is bare rock or at least this steep
+# loose_stones_pct = 100      # loose stones on gravel and along Alsace's asphalt, % of the game's own (0-200; 0: none);
+                              # laid whether or not the roadside is enabled
 # edge_strip_m = 0.4          # gravel and dirt along the road's edge on the verge, wandering +-20 % (0-0.5; 0: none)
 runs = [  # where they go (Terrain: Auto-place, then edited): side of the line's direction, ends (lon, lat) on the road
   { kind = "guardrail", side = "right", start = [1.2609341, 41.1861322], end = [1.2608171, 41.1858451] },
@@ -672,9 +678,10 @@ The ground in the game drawn with the game's own tiling textures instead of the 
 2 · Terrain, Ground look; `native_terrain_texturing.py`). Only the look: heights, triangles and what the car drives on
 stay the same, so a change needs no new build, only installing the stage again (7 · Install says it is out of date).
 
-The app shows one choice, **Regional style**: Wales (the defaults), Alsace, Monte Carlo or Greece. It sets `grass`, `dirt`,
-`rock` and `verge` together, and is not in the file itself: textures that make none of the four show as "Your own". Turned
-on for the first time, a stage gets the style nearest to its country (France and central Europe Alsace, Italy and Monaco
+The app shows one choice: the aerial photo (`enabled = false`), or the game's textures in a regional style, Wales (the
+defaults), Alsace, Monte Carlo or Greece. A style sets `grass`, `dirt`,
+`rock` and `verge` together, and is not in the file itself: textures that make none of the four show as "Your own". The
+list marks the style nearest to the stage's country (France and central Europe Alsace, Italy and Monaco
 Monte Carlo; Greece, Cyprus, Spain, Andorra, Portugal and Croatia Greece; any other Wales). Turned off, the table stays with
 `enabled = false`, so it comes back as it was. The rest is in Advanced settings.
 
@@ -685,12 +692,27 @@ enabled = true
 # dirt = "soil"            # banks: soil (Greece, Monte Carlo), light (Monte Carlo), mud (Alsace)
 # rock = "warm"            # the steepest faces: warm (grey), lichen (grey-brown)
 # verge = "gravel"         # the strip beside the road: gravel (Wales), pebbles (Greece)
+# land_cover = true        # open ground by the land cover map: fields, meadows, forest, ... (below; default: false)
 # tile_scale = 1.0         # every texture drawn this much larger (0.25-4; the app: 0.5-2)
 # dirt_slope_deg = 35      # ground at least this steep is dirt,
 # rock_slope_deg = 55      # ... at least this steep rock (steeper than dirt)
 # patch_m = 20             # a class's textures (e.g. two grasses) mixed in patches about this wide (5-200)
 # seed = 1                 # which texture goes where
+# mixed = true             # the textures run into each other; false: hard lines, cheaper to draw
 ```
+
+**Land cover** (`land_cover`; the tick box "Fields, meadows and forest as on the map"): the open ground, all of it `grass`
+otherwise, takes the class of the land cover map ([data-sources.md](data-sources.md#land-cover)) there, each drawn in its own texture:
+green and ripe fields, bare soil, meadow, forest floor, scrub, yards and wetland (`LAND_COVER` in
+`native_terrain_texturing.py`). Banks, steep faces and the verge stay as they are. The textures go with the regional
+style, with Greece's own soil, meadow and needles and Monte Carlo's needles; for a mix of your own, with the style most of it is from.
+
+- The map is in the Stage IR (`render/land_cover/`, [stage-ir.md](stage-ir.md)) wherever a source serves the stage, whatever
+  this says, so turning it on or off needs only an install. A stage built before needs Fetch and Build once.
+- The app writes `land_cover = true` when it turns the game's textures on in a stage for the first time. A stage whose
+  table was there before stays without, until it is ticked.
+- Where no source serves the stage (all but Estonia today) the box is struck through, its tooltip says why, and the key changes nothing: the builder
+  warns that there is no map and draws the ground as without it.
 
 Install passes it to the builder (`gen-ir-spec.ps1 -NativeGround`, the builder's `config/native-ground.toml`,
 [ir-stages.md](../builder/docs/ir-stages.md)): each terrain triangle of the collision ground is drawn by its surface
@@ -698,7 +720,13 @@ code (the verge), its slope or as grass, with box-projected UVs (no stretching o
 imagery is still fetched and baked (the menu's top-down view, the app's 3D view); the game's ground no longer shows it.
 The lined ditches, rock found by the scenery, the gravel edge strip and the painted lines keep their own textures; beside
 a road whose edge the builder wears into the ground (`road_edge_ground` or `road_edge_blend` in its `config/visuals.toml`), an earth ditch
-and the edge strip are drawn as the ground around them.
+and the edge strip are drawn as the ground around them, and a gravel ditch's gravel narrows to a tip on the road's edge where it begins and ends
+(`ditch_end_m` there).
+The textures run into each other over some metres and in patches, as bright as on the game's own stages; rock and the verge
+keep a line. Banks steeper than 60 degrees, where `rock_slope_deg` is later than that, are drawn as rock is, also with a line. That is the
+builder's (`ground_blend` in its `config/native-ground.toml`), with or without a land cover map. `mixed = false` ("Textures run into
+each other" in Advanced settings) switches it off: the mixed ground costs the graphics card more. The preview in Advanced
+settings draws the patches with hard edges either way.
 
 ### `[terrain]`, `[[links]]`, `[export]`, `[install]`
 

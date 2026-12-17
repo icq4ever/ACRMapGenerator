@@ -39,6 +39,8 @@
   "terms.terrain.note": "The ground's heights (LiDAR terrain); also step 2's name",
   "terms.canopy": "canopy",
   "terms.canopy.note": "Tree height above the ground (canopy height model)",
+  "terms.landCover": "land cover",
+  "terms.landCover.note": "What the ground beside the road is: field, meadow, forest, yard, wetland",
   "terms.pointCloud": "point cloud",
   "terms.pointCloud.note": "Classified LiDAR points",
   "terms.aerialImagery": "aerial imagery",

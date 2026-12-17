@@ -54,7 +54,7 @@ def _build(surfaces=("TarmacSmooth", "GravelFine"), styles=(None, None), menu="T
         return MeshGround(pos, {"a": tri}, ORIGIN)
 
     obj, meshes = pb.build_objects(
-        runs, menu, cl, hw, ORIGIN, ground(road[: len(runs)] + land), ground(gravel) if gravel else None,
+        runs, menu, cl, hw, ORIGIN, ground(road[: len(runs)] + land), ground(gravel + ([side_road] if side_road else [])) if gravel else None,
         ground(road), **kw,
     )  # fmt: skip
     if obj is None:
@@ -133,10 +133,37 @@ def test_the_same_every_time_and_only_decor_that_may_lie_on_the_road():
         assert t["acr_render"]["materials"] == [pb.LOOKS["gravel_fine"].material]
 
 
-def test_none_without_gravel_or_on_hafrens():
+def test_none_without_gravel():
     assert _build(("TarmacSmooth",) * 2)[0] is None
-    assert _build(("TarmacSmooth", "GravelHard"))[0] is None
-    assert _build(("TarmacSmooth", "GravelHard"), (None, "gravel_hard"))[0] is None
+
+
+def test_single_stones_on_wales_gravel():
+    obj, q, d, _ = _build(("GravelHard",) * 2, ("gravel_hard",) * 2, "Gravel")
+    look, c = pb.STREWN["gravel_hard"], np.abs(q[:, 1])
+    assert (d <= 0).sum() / (2 * HALF * LENGTH) == pytest.approx(2.3, abs=0.3)  # as Hafren South and North
+
+    def per_m2(lo, hi):
+        return ((c >= lo) & (c < hi)).sum() / (2 * (hi - lo) * LENGTH)
+
+    assert per_m2(0, 0.2) == pytest.approx(look.ridge[0], rel=0.15)
+    assert per_m2(0.9, 1.3) < 1 < 4 < per_m2(HALF - 0.25, HALF)  # few in the tracks, many along the sides
+    assert d.max() <= pb.STREWN_END[1]
+    mesh = np.array([i["template"] for i in obj["instances"]])
+    for name, (share, *_) in look.meshes.items():
+        assert (mesh == pb.template_name("gravel_hard", name)).mean() == pytest.approx(share, abs=0.03)
+    for t in obj["templates"].values():
+        assert t["decor"] and t["on_surface"] and t["acr_render"]["materials"] == [look.material]
+
+
+def test_the_builders_own_gravel_is_wales():
+    own, wales = (_build(("TarmacSmooth", "GravelHard"), (None, st))[0] for st in (None, "gravel_hard"))
+    assert own["instances"] == wales["instances"]
+
+
+def test_wales_stones_lie_in_clumps():
+    x = np.random.default_rng(1).random((200_000, 2)) * 1000
+    n = pb._clumps(x)
+    assert n.mean() == pytest.approx(1, abs=0.03) and (n**2).mean() == pytest.approx(2, abs=0.25)
 
 
 def test_off_ditches_and_walls():
@@ -217,6 +244,24 @@ def test_gravels_stones_off_a_side_roads_mouth():
     assert north(q, x - 2.9, x + 2.9) == 0 and north(q, x - 12, x - 3) + north(q, x + 3, x + 12) > 0
 
 
+def test_more_and_fewer_by_the_amount():
+    for kw in (ASPHALT, {"surfaces": ("GravelHard",) * 2}, {"surfaces": ("GravelFine",) * 2}):
+        n = {a: _build(**kw, amount=a)[0]["instances_total"] for a in (0.5, 1.0, 1.5, 2.0)}
+        for a in (0.5, 1.5, 2.0):
+            assert n[a] / n[1.0] == pytest.approx(a, rel=0.06)
+        assert _build(**kw, amount=0.0)[0] is None
+    obj = _build(amount=2.0, most=1000)[0]
+    assert obj["instances_total"] <= 1000 and obj["pebbles"]["share"] < 0.5  # of the amount asked for
+
+
+def test_gravel_wider_than_the_road_is_no_side_road():
+    for style in ("gravel_hard", "gravel_fine"):
+        kw = {"surfaces": ("GravelFine",) * 2, "styles": (style,) * 2}
+        rim = lambda q: ((q[:, 1] > HALF - pb.MOUTH) & (q[:, 0] > 5) & (q[:, 0] < LENGTH - 5)).sum()  # noqa: E731
+        full, wide = (rim(_build(**kw, side_road=r)[1]) for r in (None, (0, LENGTH, HALF, 8.0)))
+        assert wide > 0.95 * full > 0
+
+
 def test_thinned_evenly_past_the_most():
     obj, q, _, _ = _build(most=1000)
     assert 900 < obj["instances_total"] <= 1000 and obj["pebbles"]["share"] < 1
@@ -242,7 +287,7 @@ def test_the_style_the_install_gives_the_stretch(tmp_path, menu, gravel, styles)
     auto = main if menu == "Gravel" else kinds["Gravel"]
     got = pb.drawn_styles(runs, menu)
     assert got[0] is None  # Monte Carlo's
-    assert [st or "gravel_hard" for st in got[1:]] == [r["style"] or auto for r in runs[1:]]
+    assert got[1:] == [r["style"] or auto for r in runs[1:]]
 
 
 @pytest.mark.parametrize("styles", [(None, None), ("tarmac_alsace", None), (None, "tarmac_alsace_dark"),

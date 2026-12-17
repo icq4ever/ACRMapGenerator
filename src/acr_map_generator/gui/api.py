@@ -15,8 +15,8 @@ from ..session import Session
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
 ROUTE_FILES = ("Route files (*.kml;*.kmz;*.gpx;*.geojson)",)  # imported as a new project
-# national imagery servers that failed a stage's Fetch: provider id -> (when asked, whether it answered); asked again
-# after ANSWERS_S (Api.imagery_check)
+# national servers (imagery, land use) that failed a stage's Fetch: provider id -> (when asked, whether it answered);
+# asked again after ANSWERS_S, and after a Fetch (Api._kept_answers)
 _answers: dict[str, tuple[float, bool]] = {}
 ANSWERS_S = 600.0
 OPENS = {".acrmg", ".kml", ".kmz", ".gpx", ".geojson"}  # a project, or a route file (the app started with one)
@@ -949,7 +949,7 @@ class Api:
         from ..builds import fetch_view
 
         out = {}
-        answers = {k: v for k, (_, v) in _answers.items()}
+        answers = self._kept_answers()
         for st in self._session.stages:
             line = [tuple(c) for c in self._session.outline(st.label)["trace"]]
             try:
@@ -1008,20 +1008,44 @@ class Api:
         {"failed": provider id, "title", "answers": bool}; then fetch_states counts the imagery to fetch again."""
         from ..process.imagery import answers, fallback
 
+        return self._servers_answer(keys, fallback, answers)
+
+    @_safe
+    def landuse_check(self, keys: list) -> dict:
+        """The same for the stages whose land use server failed at the last Fetch (process/landuse.py)."""
+        from ..process.landuse import answers, failed
+
+        def asked(area):  # not one that answers and fails all the same: its answer would say nothing
+            down = failed(area)
+            return None if down and down.get("again") else down
+
+        return self._servers_answer(keys, asked, answers)
+
+    def _kept_answers(self) -> dict[str, bool]:
+        """What the servers answered (_answers), as far as it still tells: at most ANSWERS_S ago, and since the last
+        Fetch ended (one that failed a moment after it answered is asked anew)."""
+        j = self._job
+        fetched = j.finished if j and j.snapshot().get("fetch") else None
+        since = max(time.time() - ANSWERS_S, fetched or 0.0)
+        return {k: ok for k, (at, ok) in list(_answers.items()) if at >= since}
+
+    def _servers_answer(self, keys: list, failed, answers) -> dict:
+        """Per stage label whose area `failed` names a provider for: {"failed": its id, "answers": bool}."""
         out = {}
         for k in keys:
             st = self._session.stage(k)
             if not stage_exists(st.stage_id):
                 continue
             area = load_stage(st.stage_id).area
-            fb = fallback(area)
+            fb = failed(area)
             if fb is None:
                 continue
             pid = fb["failed"]
-            at, ok = _answers.get(pid, (0.0, None))
-            if ok is None or time.monotonic() - at > ANSWERS_S:
+            ok = self._kept_answers().get(pid)
+            if ok is None:
+                at = time.time()
                 ok = answers(pid, area)
-                _answers[pid] = (time.monotonic(), ok)
+                _answers[pid] = (at, ok)
             out[k] = {"failed": pid, "answers": ok}
         return out
 
@@ -1196,6 +1220,12 @@ class Api:
 
     def _log(self):
         return self._session.log.append if self._session else print
+
+    def game_running(self) -> bool:
+        """Whether the game is open: the page asks again and again while 7 · Install is shown."""
+        from .. import install
+
+        return install.game_running()
 
     def install_status(self) -> dict | None:
         return self._install.snapshot() if self._install else None
@@ -1374,6 +1404,13 @@ class Api:
         from .. import builds
 
         return self._tiles(key, builds.canopy_view)
+
+    @_safe
+    def land_cover_view(self, key: str) -> dict:
+        """What the ground beside the road is (field, meadow, forest, ...), as map overlays (served locally)."""
+        from .. import builds
+
+        return self._tiles(key, builds.land_cover_view)
 
     @_safe
     def pointcloud_view(self, key: str) -> dict:
