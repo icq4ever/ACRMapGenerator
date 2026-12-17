@@ -121,6 +121,6 @@
   "pacenotes.ir.building": "Building the Stage IR of {{stage}} for 3D…",
   "pacenotes.recce.none": "No call here",
   "pacenotes.recce.close": "Close (Esc)",
-  "pacenotes.exportKml.done_one": "{{count}} stage written to {{path}}",
-  "pacenotes.exportKml.done_other": "{{count}} stages written to {{path}}"
+  "pacenotes.exportKml.done_one": "{{count}} stage written to {{path}} (New project from a route file makes a project of it again)",
+  "pacenotes.exportKml.done_other": "{{count}} stages written to {{path}} (New project from a route file makes a project of it again)"
 }

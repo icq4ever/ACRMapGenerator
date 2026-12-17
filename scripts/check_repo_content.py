@@ -27,7 +27,6 @@ IMAGE_DIRS = (  # images allowed only here
     "examples/",
     "builder/docs/media/",
     "src/acr_map_generator/gui/web/vendor/",
-    "src/acr_map_generator/core/markers/",
 )
 # (no game art; builder/docs/media holds the upstream builder's three menu screenshots; gui/web/vendor holds the
 # icons of the bundled Leaflet)

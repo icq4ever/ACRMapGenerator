@@ -131,7 +131,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   color: #fff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
 .badge.round { width: 24px; height: 24px; border-radius: 50%; }
 /* the timing points as on a rally's stage maps: a flag on green, a chequered flag and STOP on red, the
-   splits' numbers on white. An exported KMZ has the same ones: the drawings are those of scripts/make_markers.py */
+   splits' numbers on white. */
 .badge.timing, .tbadge.timing { border: 2px solid #111; border-radius: 50%; color: #111; background: #fff center / contain no-repeat; }
 .badge.timing { width: 24px; height: 24px; box-shadow: 0 0 0 1px #fff, 0 1px 3px 1px rgba(0,0,0,.45); }
 .timing.start { background-color: #2e7d32; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='8 8 48 48'%3E%3Cg transform='rotate(14 32 32)'%3E%3Cpath d='M19 17V48' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'/%3E%3Crect x='19' y='17' width='27' height='19' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E"); }
