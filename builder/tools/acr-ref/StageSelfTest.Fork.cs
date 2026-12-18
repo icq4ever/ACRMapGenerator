@@ -20,6 +20,13 @@ internal static partial class StageSelfTest
         check(problem is null, "ground under what the car knocks over: on the road its prop stands on, over or under a bridge" + (problem is null ? "" : $": {problem}"));
     }
 
+    /// The instances' custom data (the spectators' clothes): written and read back as the IR has it (GameMeshInstances.CustomData.cs).
+    static void CustomDataTest(Action<bool, string> check)
+    {
+        var problem = GameMeshInstances.SelfTestCustomData();
+        check(problem is null, "instances' custom data: the IR's bits, in the instances' order" + (problem is null ? "" : $": {problem}"));
+    }
+
     /// The ground levelled for the service park (ServicePark.FlattenGround): where two of its sections meet, on the slope
     /// round the pad too, both have the same normal, so the light does not break between their textures.
     static void PadLightTest(Action<bool, string> check)

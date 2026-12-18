@@ -269,6 +269,23 @@ _WINTER = ("Carla_Winter", "Corey_Winter", "Isabelle_Winter", "Otto_Winter", "Ph
 _POCKETS_2 = ("Carla_Summer", "Carla_Winter", "Corey_Autumn")
 PERSON = (-0.25, 0.25, 0.0, 1.75, -0.15, 0.15)
 POSES = ("standing", "standing", "pockets", "talking")  # standing twice: half of them
+# what a spectator wears, (shirt, trousers) as 0xRRGGBB: the 12 pairs of the game's DA_CrowdClothesCustomizations, in its
+# order. 255 times its linear colours, not sRGB: the material multiplies the cloth's texture by them as they are
+CLOTHES = (
+    (0x0F3313, 0x11131F),  # green
+    (0x0A0A0A, 0x1B2538),  # black
+    (0x0D101A, 0x36260F),  # navy, brown trousers
+    (0x36414C, 0x131620),  # grey
+    (0x868683, 0x2A3B45),  # white, blue trousers
+    (0x6E0905, 0x0F1A26),  # red
+    (0x7E2A00, 0x201F0F),  # orange
+    (0x3F4026, 0x794524),  # olive
+    (0x88827C, 0x0B1F1B),  # white, green trousers
+    (0x691B1C, 0x1E1A26),  # brick red
+    (0x6B3215, 0x332C30),  # copper
+    (0x1E261F, 0x25202E),  # dark green
+)
+SKINS = 4  # the skins in a person's texture, one per quarter of it
 
 
 def _crowd(name: str, pose: str) -> dict:
@@ -279,6 +296,13 @@ def _crowd(name: str, pose: str) -> dict:
     g = game_mesh(f"{CROWD}{name}/SM_{name}_Generated")
     g["materials"] = [f"{CROWD}{name}/{act}/LOD{k}/MI_{name}_Generated_AnimLOD{k}" for k in range(3)] + [None]
     return g
+
+
+def _dress(clothes: int, skin: int) -> list[int]:
+    """A spectator's custom_data (32 bits each), as the game's crowd material reads it: the frame of the baked animation
+    (in the upper 16 bits), the shirt's colour over the skin, the trousers' colour. Without it they are 0: all in black."""
+    shirt, trousers = CLOTHES[clothes]
+    return [0, shirt << 8 | skin, trousers << 8]
 
 
 def _template(key: str, p: Piece, game: dict) -> dict:
@@ -405,6 +429,7 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
     stand = stand or track.height
     ox, oy = origin
     rng = np.random.default_rng([seed, 0xC0A7])
+    dress = np.random.default_rng([seed, 0xC107])  # its own: who they are and their pose stay as without it
     who = _WINTER if winter else _SUMMER + _AUTUMN
     points = [(i, o) for i, o in enumerate(objects) if o["kind"] not in LINES]
     instances: list[dict] = []
@@ -413,11 +438,12 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
     strips: dict[str, dict] = {}
     meshes: dict[str, tuple] = {}
 
-    def add(i: str, tpl: str, e: float, n: float, z: float, rot) -> None:
+    def add(i: str, tpl: str, e: float, n: float, z: float, rot, **extra) -> None:
         instances.append({
             "id": f"rally_{i}", "template": PREFIX + tpl, "kind": "basic", "tag": None,
             "transform": {"position": [round(float(e - ox), 3), round(float(z), 3), round(float(oy - n), 3)],
                           "rotation": rot, "scale": None, "matrix": None},
+            **extra,
         })  # fmt: skip
 
     tapes = {i: _poles(np.asarray(o["line"], float)[:, :2]) for i, o in enumerate(objects) if o["kind"] == "tape"}
@@ -447,7 +473,9 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
         if kind == "spectator":
             person, pose = who[rng.integers(len(who))], POSES[rng.integers(len(POSES))]
             people.add((person, pose))
-            add(f"{kind}_{i}", f"person_{person}_{pose}", e, n, h, yaw_quat(_turn(o["heading"], "y")))
+            worn = _dress(int(dress.integers(len(CLOTHES))), int(dress.integers(SKINS)))
+            rot = yaw_quat(_turn(o["heading"], "y"))
+            add(f"{kind}_{i}", f"person_{person}_{pose}", e, n, h, rot, custom_data=worn)
             continue
         used.add(piece)
         yaw = _turn(o["heading"], piece_of[piece].front)

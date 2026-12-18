@@ -14,6 +14,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
   else the template's stays, with a message; so does a start that is not a place (not finite, or past ±90 / ±180). `verify`
   checks it. DR2-ported stages (`gen-stage-specs.ps1`) have no `Start` and keep the template's (#412).
+- IR stages (fork extension): an instance's `custom_data` (docs/stage-ir.md), the values the game's material reads per
+  instance, written for the meshes placed by reference (`NumCustomDataFloats`, `PerInstanceSMCustomData`;
+  `GameMeshInstances.CustomData.cs`). The game's spectators need it: without it their clothes are black (#353).
+  `stage-selftest`, `stage-check` and `game-mesh-verify` cover it. Without the field nothing changes.
 
 ### Fixed
 

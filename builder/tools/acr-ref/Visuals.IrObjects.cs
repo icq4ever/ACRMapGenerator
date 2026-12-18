@@ -33,6 +33,7 @@ internal static partial class Visuals
         var byRef = gameMesh is not null && ir.FromProducer && GameMeshInstances.Enabled(cfg) ? new GameMeshInstances(Game) : null;
         if (byRef is not null) byRef.Cull = GameMeshInstances.CoverCull(cfg);   // fork extension: GameMeshInstances.Cull.cs
         byRef?.KnockOver(ir.Objects);   // fork extension: GameMeshInstances.KnockOver.cs
+        byRef?.CustomData(ir.Objects);   // fork extension: GameMeshInstances.CustomData.cs
         try
         {
             long before = sections.Sum(ProcMesh.SectionBytes) + (vista is not null ? ProcMesh.SectionBytes(vista) : 0);

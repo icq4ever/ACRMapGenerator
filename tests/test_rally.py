@@ -503,6 +503,24 @@ def test_everything_stands_on_the_ground_as_built():
     assert tilt == pytest.approx({"radio_point": 11.31, "hay_bale": 11.31, "no_public": 0.0}, abs=0.01)
 
 
+def test_spectators_wear_the_games_clothes():
+    """#353: the colours go to the game's material packed in each one's custom data; without it they are all in black."""
+    objs = [{"kind": "spectator", "xy": (20.0 + i, -12.0), "heading": 0.0} for i in range(300)]
+    objs += [{"kind": "hay_bale", "xy": (10.0, -12.0), "heading": 0.0}]
+    build = lambda seed: ro.build(objs, road(400.0), (0.0, 0.0), seed=seed)[0]["instances"]  # noqa: E731
+    *people, bale = build(1)
+    assert "custom_data" not in bale
+    worn = [p["custom_data"] for p in people]
+    assert {(shirt >> 8, trousers >> 8) for _, shirt, trousers in worn} == set(ro.CLOTHES)
+    assert {shirt & 0xFF for _, shirt, _ in worn} == {0, 1, 2, 3}  # the skins
+    assert all(frame == 0 and trousers & 0xFF == 0 for frame, _, trousers in worn)
+    assert ro._dress(5, 2) == [0, 0x6E090502, 0x0F1A2600]  # red, green, blue from the highest byte down
+    assert build(1)[:-1] == people and [p["custom_data"] for p in build(2)[:-1]] != worn
+    # the game carries them as floats: none may be one that is changed on the way (not a number, or flushed to zero)
+    f = np.array([v for w in worn for v in w[1:]], np.uint32).view(np.float32)
+    assert np.isfinite(f).all() and (np.abs(f) >= np.finfo(np.float32).tiny).all()
+
+
 def test_an_ambulance_has_the_countrys_livery_or_the_one_chosen():
     assert (rally.livery_of("FR"), rally.livery_of("MC"), rally.livery_of("KR")) == ("france", "monte_carlo", "spain")
     assert set(rally.LIVERY.values()) == set(rally.MODELS["ambulance"])

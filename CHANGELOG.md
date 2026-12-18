@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The spectators were all in black** in the game (3 · Props, Rally items, #353): they wear the game's own 12 pairs of
+  shirt and trousers colours now, and its four skins. Each keeps theirs when the stage is built again. Build and Update
+  the stage to see it.
 - **The menu's sectors of a tarmac or snow stage** showed gravel: each sector has the stage's surface now (6 · Menu, #411).
   Install again to see it.
 

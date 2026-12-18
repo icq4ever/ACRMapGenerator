@@ -485,6 +485,24 @@ impostor card; LOD2 / LOD3 an impostor or billboard card only. In the visuals me
 procedural mesh component, so per-object material inputs (position, bounds, screen size) are that component's, not the
 tree's: use `lod` 0.
 
+#### custom_data (fork extension)
+
+An instance may have `"custom_data": [..]`: what its game mesh's material reads per instance, as integers from 0 to
+4294967295, the bits of each 32-bit float (not its value). Written for the meshes placed by reference in an instanced
+component (below), otherwise left out. An instance with fewer values than others in its component gets zeros for the rest.
+
+The game's crowd (`/Game/Data/Crowd/CrowdMeshes/<name>/`, in its `..._AnimLOD<k>` materials) reads three. The order is
+read from the game's compiled shaders:
+
+| index | bits |
+|---|---|
+| 0 | the frame of the baked animation `<< 16`; the lower 16 bits are most likely the frame before |
+| 1 | the shirt, `R << 24 \| G << 16 \| B << 8`, and in the lowest byte the skin, 0 to 3 |
+| 2 | the trousers, `R << 24 \| G << 16 \| B << 8` |
+
+A colour is 0 to 255 for 0 to 1, linear (no sRGB), and multiplies the cloth's texture: without `custom_data` it is 0 and
+the clothes are black. The game's pairs of colours are in its `DA_CrowdClothesCustomizations`.
+
 #### decor (fork extension)
 
 A template with `"decor": true`, an `acr_render` and **no shapes** is decor: drawn, never solid (grass clumps, small
@@ -554,7 +572,7 @@ Decor placed by reference takes none of `max_decor_bytes` and is never dropped f
 share the budget. The components are exports of the gameplay cell, so they count in its 2 GiB as the visuals mesh does.
 
 `stage-check` reads the components back from the cell: ownership and attachment, the cluster tree, every instance's
-matrix against the IR (1 cm), LOD0 under each read-back matrix against the copied geometry's handedness, origins in the
+`custom_data` and matrix against the IR (1 cm), LOD0 under each read-back matrix against the copied geometry's handedness, origins in the
 physics bounds and the road corridor as for every render mesh. `stage-verify` and `acr-ref game-mesh-verify --game
 <dir> --cell <package>` read them through CUE4Parse from built containers (meshes and materials resolve, attachment,
 instances and cluster tree). Not checked offline: how the game draws them (LOD transitions, impostors, wind, shadows,
