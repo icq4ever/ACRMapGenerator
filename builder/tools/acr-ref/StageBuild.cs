@@ -69,13 +69,23 @@ internal static class StageBuild
         public double[] CollisionMin = [], CollisionMax = [];
         public long CollisionTriangles;
         public string Dir = "";
+        public string DriveDir = "";       // fork extension: where the files of this way to drive it are (a variant: its own folder; else Dir)
         /// fork extension: stage.json as read once by Load; the objects, surfaces and pacenotes are read from it, not
         /// from the file again (it is not changed after Load)
         public JsonNode Json = null!;
-        public JsonNode Objects => Json["objects"]!;
+        public JsonNode Objects => (_main ?? this).Json["objects"]!;
+        /// fork extension (Variants.cs): the ways to drive the stage, the first this one; null without variants. A
+        /// variant's own Ir has its road, timing and pace notes, and the rest (objects, collision, materials) of the main.
+        public List<Variants.Drive>? Drives;
+        Ir? _main;
         /// fork extension: an IR from another producer (stage-build --ir-producer 1, which build.ps1 passes for a spec with
         /// IrDir; kept in the report's options for stage-check): the rules for such IRs only, so DR2 stages build as before
-        public bool FromProducer;
+        public bool FromProducer
+        {
+            get => (_main ?? this)._fromProducer;
+            set => _fromProducer = value;
+        }
+        bool _fromProducer;
         /// fork extension: the road's surface codes as an IR from another producer says them (each surface_segments
         /// entry's "code"), drawn as road however short their stretch (RoadSurfaces.For); none for DR2 stages
         public IReadOnlyCollection<string> RoadCodes => !FromProducer ? [] : (Json["surface_segments"] as JsonArray ?? [])
@@ -87,21 +97,42 @@ internal static class StageBuild
             double[] V(JsonNode? n) => n!.AsArray().Select(x => x!.GetValue<double>()).ToArray();
             var ir = new Ir
             {
-                Dir = dir, Json = j, Id = j["id"]!.GetValue<string>(), Name = j["name"]!.GetValue<string>(),
+                Dir = dir, DriveDir = dir, Json = j, Id = j["id"]!.GetValue<string>(), Name = j["name"]!.GetValue<string>(),
                 LengthM = j["length_m"]!.GetValue<double>(), TotalM = j["total_distance_m"]!.GetValue<double>(),
                 CollisionMin = V(j["collision"]!["bounds"]!["min"]), CollisionMax = V(j["collision"]!["bounds"]!["max"]),
                 CollisionTriangles = j["collision"]!["triangles"]!.GetValue<long>(),
             };
-            foreach (var c in j["centreline"]!.AsArray()) ir.Centre.Add(V(c));
-            foreach (var g in j["gates"]!.AsArray())
-                ir.Gates.Add((g!["distance"]!.GetValue<double>(), V(g["crossing"]), V(g["left"]), V(g["right"])));
-            foreach (var t in j["timing"]!.AsArray())
-                ir.Timing.Add((t!["type"]!.GetValue<string>(), t["gate"]!.GetValue<int>(), t["distance"]!.GetValue<double>()));
-            foreach (var t in j["triggers"]?.AsArray() ?? [])
-                ir.Triggers.Add((t!["type"]!.GetValue<string>(), t["name"]!.GetValue<string>(), V(t["position"])));
+            ir.ReadRoad();
             foreach (var m in j["collision"]!["meshes"]!.AsArray())
                 ir.Materials[m!["gltf_material"]!.GetValue<string>()] = m["acr_asset_path"]!.GetValue<string>();
-            if (ir.Gates.Count != ir.Centre.Count) throw new InvalidDataException("expected one gate per centreline point");
+            ir.Drives = Variants.Load(ir);   // fork extension
+            return ir;
+        }
+
+        void ReadRoad()
+        {
+            double[] V(JsonNode? n) => n!.AsArray().Select(x => x!.GetValue<double>()).ToArray();
+            foreach (var c in Json["centreline"]!.AsArray()) Centre.Add(V(c));
+            foreach (var g in Json["gates"]!.AsArray())
+                Gates.Add((g!["distance"]!.GetValue<double>(), V(g["crossing"]), V(g["left"]), V(g["right"])));
+            foreach (var t in Json["timing"]!.AsArray())
+                Timing.Add((t!["type"]!.GetValue<string>(), t["gate"]!.GetValue<int>(), t["distance"]!.GetValue<double>()));
+            foreach (var t in Json["triggers"]?.AsArray() ?? [])
+                Triggers.Add((t!["type"]!.GetValue<string>(), t["name"]!.GetValue<string>(), V(t["position"])));
+            if (Gates.Count != Centre.Count) throw new InvalidDataException("expected one gate per centreline point");
+        }
+
+        /// fork extension (Variants.cs): a variant's file (<ir>/variants/<name>/stage.json), in the main stage's frame.
+        public static Ir LoadVariant(Ir main, string file)
+        {
+            var j = JsonNode.Parse(File.ReadAllText(file))!;
+            var ir = new Ir
+            {
+                _main = main, Dir = main.Dir, DriveDir = Path.GetDirectoryName(Path.GetFullPath(file))!, Json = j, Id = j["id"]!.GetValue<string>(), Name = j["name"]!.GetValue<string>(),
+                LengthM = j["length_m"]!.GetValue<double>(), TotalM = j["total_distance_m"]!.GetValue<double>(),
+                CollisionMin = main.CollisionMin, CollisionMax = main.CollisionMax, CollisionTriangles = main.CollisionTriangles, Materials = main.Materials,
+            };
+            ir.ReadRoad();
             return ir;
         }
     }
@@ -158,6 +189,12 @@ internal static class StageBuild
             ["additive"] = additive, ["package_root"] = packageRoot, ["bounds"] = bounds, ["bounds_margin_m"] = bounds ? boundsMargin : null,
         };
         if (ir.FromProducer) report["options"]!["ir_producer"] = true;   // fork extension
+        if (ir.Drives is not null)   // fork extension: Variants.cs
+        {
+            if (!additive || !o.Named.ContainsKey("visuals") || !o.Named.ContainsKey("scenery")) throw new ArgumentException($"{ir.Id} has variants: they need --additive, --visuals and --scenery");
+            o.Named["visuals-owner"] = GameMeshInstances.StageActor;
+            report["variants"] = new JsonArray(ir.Drives.Select(d => (JsonNode)d.Name).ToArray());
+        }
         if (o.Named.ContainsKey("visuals")) Visuals.Options.From(o.Named).ToReport(report["options"]!);
         var road = Road(ir, pl);
 
@@ -178,12 +215,37 @@ internal static class StageBuild
         ServiceParkObjects.Pad = park?.Pad;   // fork extension: the IR's objects settled on the park's ground (ServiceParkObjects.cs)
         int hostColliders = BuildBaked(ir, pl, legacy, outRoot, report, objectsCfg is null ? null : Toml.Load(objectsCfg), road, registry, out var objectShapes, park?.Pad);
         report["host_collider_count"] = hostColliders;
-        var cellInfo = BuildCell(o, ir, pl, legacy, outRoot, report, respawnMode, road, objectShapes, packageRoot, park?.Pad);
-        BuildTables(o, ir, legacy, outRoot, keepPacenotes, additive, report, pacenoteMap is null ? null : Toml.Load(pacenoteMap), cellInfo);
+        var pacenoteToml = pacenoteMap is null ? null : Toml.Load(pacenoteMap);
+        JsonNode? shared = null;
+        if (ir.Drives is not null)   // fork extension (Variants.cs): what is drawn, in the level the variants share, and the variants' own cells
+        {
+            shared = BuildShared(o, ir, pl, legacy, outRoot, objectShapes, packageRoot, park?.Pad);
+            var own = new JsonObject();
+            foreach (var d in ir.Drives.Skip(1))
+            {
+                Console.WriteLine($"variant {d.Name}:");
+                var dr = new JsonObject();
+                d.Road = Road(d.Ir, pl);
+                var info = d.Info = BuildCell(o, d.Ir, pl, legacy, outRoot, dr, respawnMode, d.Road, null, drive: d);
+                BuildTables(o, d.Ir, legacy, outRoot, keepPacenotes, additive, dr, pacenoteToml, info, d);
+                own[d.Name] = dr;
+            }
+            report["variant_cells"] = own;
+            Console.WriteLine("full stage:");
+        }
+        var cellInfo = BuildCell(o, ir, pl, legacy, outRoot, report, respawnMode, road, objectShapes, packageRoot, park?.Pad, ir.Drives?[0]);
+        if (shared is not null) report["cell"]!["visuals"] = shared;
+        BuildTables(o, ir, legacy, outRoot, keepPacenotes, additive, report, pacenoteToml, cellInfo, ir.Drives?[0]);
+        // fork extension (spec Marshals, Variants.cs): each variant's marshals in cells of Hafren's grid, which the scenery gives its layer
+        if (ir.Drives is not null && o.Named.GetValueOrDefault("marshals-legacy") is { } driveCells)
+        {
+            (ir.Drives[0].Info, ir.Drives[0].Road) = (cellInfo, road);
+            report["marshals"] = Marshals.BuildDrives(o, driveCells, legacy, outRoot, ir.Drives);
+        }
         if (o.Named.GetValueOrDefault("scenery") is { } sceneryCfg)
         {
             report["options"]!["scenery"] = sceneryCfg;
-            report["scenery"] = Scenery.Build(legacy, outRoot, Toml.Load(sceneryCfg), o.Usmap, o.Named.GetValueOrDefault("scenery-actor-hidden") == "1");
+            report["scenery"] = Scenery.Build(legacy, outRoot, Toml.Load(sceneryCfg), o.Usmap, o.Named.GetValueOrDefault("scenery-actor-hidden") == "1", ir.Drives);
         }
         if (o.Named.GetValueOrDefault("names") is { } namesCfg)
         {
@@ -212,7 +274,8 @@ internal static class StageBuild
             report["service_park"] = ServicePark.Build(o, legacy, outRoot, park, Need(o, "service-park-legacy"));
         }
         // fork extension (spec Marshals): Hafren's marshals at the start and the stop zone, moved to this road (Marshals.cs)
-        if (o.Named.GetValueOrDefault("marshals-legacy") is { } hostCells) report["marshals"] = Marshals.Build(o, hostCells, outRoot, cellInfo, road);
+        if (ir.Drives is not null) Variants.Stream(outRoot, ir.Drives);   // fork extension
+        else if (o.Named.GetValueOrDefault("marshals-legacy") is { } hostCells) report["marshals"] = Marshals.Build(o, hostCells, outRoot, cellInfo, road);
 
         // fork extension: the report is written before the checks with "checks" not done, and again after them with their
         // verdict, so that a build that failed them, or stopped in them, does not leave a report that looks good
@@ -674,7 +737,7 @@ internal static class StageBuild
     }
 
     static CellInfo BuildCell(Options o, Ir ir, Placement pl, string legacy, string outRoot, JsonObject report, string respawnMode, RoadCorridor road,
-                              ObjectColliders.Result? objectShapes, string? packageRoot = null, ServicePark.Pad? pad = null)
+                              ObjectColliders.Result? objectShapes, string? packageRoot = null, ServicePark.Pad? pad = null, Variants.Drive? drive = null)   // fork extension: drive
     {
         var path = HostPaths.Resolve(legacy, HostPaths.Cell);
         var cell = new LegacyPackage(path);
@@ -829,22 +892,16 @@ internal static class StageBuild
             r["respawn"] = Respawn.Relay(cell, objs, contour, road, sinkAll: respawnMode == "sink");
             actors.Add($"respawn walls ({respawnMode}): {r["respawn"]!.ToJsonString()}");
         }
-        if (o.Named.GetValueOrDefault("visuals") is { } visualsCfg)
-        {
-            var vopt = Visuals.Options.From(o.Named);
-            var vcfg = vopt.LoadConfig(visualsCfg);
-            // texture / MIC writer: DR2 textures, or (IR stages) the ground-bake tiles alone
-            // fork extension: or the native ground's game textures (Visuals.MicWriter) or the buildings' façades (Visuals.HasFacades) or a dirt road (RoadSoil)
-            var dr2 = Visuals.MicWriter(vopt) || Visuals.HasFacades(ir, vopt) || RoadSoil.Used(ir, vopt, vcfg) ? new Dr2Materials(vcfg, ir.Dir, legacy, outRoot, packageRoot) : null;
-            r["visuals"] = Visuals.Build(cell, ir, pl, vcfg, vopt, objectShapes, InPhysicsBounds, dr2, () => Program.Open(o), pad);   // fork extension: the game files for acr_render meshes
-        }
+        if (drive is not null) drive.Finish(cell, o.Usmap, r);   // fork extension: a stage with variants draws in the level they share (BuildShared)
+        else if (o.Named.GetValueOrDefault("visuals") is { } visualsCfg)
+            r["visuals"] = BuildVisuals(o, cell, ir, pl, legacy, outRoot, objectShapes, packageRoot, pad, visualsCfg);
         r["actors"] = actors;
         r["dr2_centre_length_m"] = newLine.Length / 100;
         foreach (var a in actors) Console.WriteLine($"  {a}");
         // fork extension (spec ReplayCameras, #2): the replay's TV cameras along this road (ReplayCameras.cs)
         if (o.Named.GetValueOrDefault("replay-cameras") == "1")
             r["replay_cameras"] = ReplayCameras.Place(cell, ReplayCameras.Mappings(o.Usmap), ir, pl, newLine, road, outRoot, cm => PolyToSpline(cm) * 100);
-        cell.SaveTo(Path.Combine(outRoot, HostPaths.Cell + Path.GetExtension(path)));
+        cell.SaveTo(Path.Combine(outRoot, (drive?.Cell ?? HostPaths.Cell) + Path.GetExtension(path)));
 
         double sm(double cm) => Math.Clamp(cm, minS, maxS) / 100;
         double PolyToSpline(double polyCm)
@@ -856,6 +913,27 @@ internal static class StageBuild
             return gateS[i] + u * (gateS[i + 1] - gateS[i]);
         }
         return new CellInfo(gateS, centre, PolyToSpline(SGate(start.gate)), PolyToSpline(SGate(finish.gate)), PolyToSpline(sm(newEnd) * 100)) { Moved = movedS };   // fork extension: Moved
+    }
+
+    static JsonObject BuildVisuals(Options o, LegacyPackage cell, Ir ir, Placement pl, string legacy, string outRoot, ObjectColliders.Result? objectShapes,
+                                   string? packageRoot, ServicePark.Pad? pad, string visualsCfg)
+    {
+        var vopt = Visuals.Options.From(o.Named);
+        var vcfg = vopt.LoadConfig(visualsCfg);
+        // texture / MIC writer: DR2 textures, or (IR stages) the ground-bake tiles alone
+        // fork extension: or the native ground's game textures (Visuals.MicWriter) or the buildings' façades (Visuals.HasFacades) or a dirt road (RoadSoil)
+        var dr2 = Visuals.MicWriter(vopt) || Visuals.HasFacades(ir, vopt) || RoadSoil.Used(ir, vopt, vcfg) ? new Dr2Materials(vcfg, ir.Dir, legacy, outRoot, packageRoot) : null;
+        return Visuals.Build(cell, ir, pl, vcfg, vopt, objectShapes, InPhysicsBounds, dr2, () => Program.Open(o), pad);   // fork extension: the game files for acr_render meshes
+    }
+
+    /// fork extension (Variants.cs): what is drawn, in the level the stage's variants share.
+    static JsonObject BuildShared(Options o, Ir ir, Placement pl, string legacy, string outRoot, ObjectColliders.Result? objectShapes, string? packageRoot, ServicePark.Pad? pad)
+    {
+        var cell = new LegacyPackage(HostPaths.Resolve(legacy, HostPaths.Cell));
+        var gameplay = Variants.BeforeVisuals(cell, o);
+        var r = BuildVisuals(o, cell, ir, pl, legacy, outRoot, objectShapes, packageRoot, pad, Need(o, "visuals"));
+        Variants.SaveShared(cell, gameplay, outRoot, o.Usmap);
+        return r;
     }
 
     internal static double NormDeg(double d) { d %= 360; return d > 180 ? d - 360 : d <= -180 ? d + 360 : d; }
@@ -885,7 +963,8 @@ internal static class StageBuild
 
     // ---------------- DataTables ----------------
 
-    static void BuildTables(Options o, Ir ir, string legacy, string outRoot, bool keepPacenotes, bool additive, JsonObject report, Toml? pacenoteMap, CellInfo cell)
+    static void BuildTables(Options o, Ir ir, string legacy, string outRoot, bool keepPacenotes, bool additive, JsonObject report, Toml? pacenoteMap, CellInfo cell,
+                            Variants.Drive? drive = null)   // fork extension: drive
     {
         var r = new JsonObject();
         report["tables"] = r;
@@ -910,7 +989,9 @@ internal static class StageBuild
 
         var ppath = HostPaths.Resolve(legacy, HostPaths.Pacenote);
         var pace = new LegacyPackage(ppath);
-        if (keepPacenotes) { r["pacenotes"] = "kept host (Hafren South) table"; return; }
+        string pacenoteFile = Path.Combine(outRoot, (drive?.Pacenote ?? HostPaths.Pacenote) + Path.GetExtension(ppath));
+        drive?.NameTable(pace);   // fork extension
+        if (keepPacenotes) { if (drive is { Full: false }) pace.SaveTo(pacenoteFile); r["pacenotes"] = "kept host (Hafren South) table"; return; }
         if (pacenoteMap is not null)
         {
             var table = Pacenotes.Read(pace);
@@ -931,10 +1012,11 @@ internal static class StageBuild
             table.Rows = Pacenotes.Generate(tokens, ToSpline, curve, cell.StartS, cell.FinishS, cell.StopS, pacenoteMap, pr, placements,
                                             o.Named.GetValueOrDefault("pacenote-assignment"));
             pace.SetExportData(0, Pacenotes.Write(table, pace));
-            pace.SaveTo(Path.Combine(outRoot, HostPaths.Pacenote + Path.GetExtension(ppath)));
+            pace.SaveTo(pacenoteFile);
             pr["host_rows_replaced"] = hostRows;
             if (o.Named.GetValueOrDefault("pacenote-report") is { } reportPath)
             {
+                if (drive is { Full: false }) reportPath = Path.ChangeExtension(reportPath, drive.Name + ".md");   // fork extension
                 var greedy = new List<Pacenotes.Placement>();
                 var greedyRows = Pacenotes.Generate(tokens, ToSpline, curve, cell.StartS, cell.FinishS, cell.StopS, pacenoteMap, new JsonObject(), greedy, "greedy");
                 var (mis, hints, corners) = Pacenotes.Report(table.Rows, curve, cell.StartS, pacenoteMap, ir.Name, reportPath, placements, greedyRows, greedy);
@@ -965,7 +1047,7 @@ internal static class StageBuild
         var trimmed = new byte[countAt + 4];
         Array.Copy(pd, trimmed, countAt);
         pace.SetExportData(0, trimmed);
-        pace.SaveTo(Path.Combine(outRoot, HostPaths.Pacenote + Path.GetExtension(ppath)));
+        pace.SaveTo(pacenoteFile);
         r["pacenotes"] = $"DT_PacenoteHafrenSouthForward: {rows} rows -> 0";
     }
 
@@ -1020,17 +1102,18 @@ internal static class StageBuild
             var opt = Visuals.Options.FromReport(vo);
             RoadProbe? probe = vo["objects"]?.GetValue<string>() is { } objCfg
                 ? NewProbe(ir, pl, objCfg) : null;
-            failures += Visuals.Check(new LegacyPackage(HostPaths.Resolve(root, HostPaths.Cell)), ir, pl, opt.LoadConfig(visualsCfg), opt, w,
+            string drawn = ir.Drives is null ? HostPaths.Cell : Variants.SharedLevel;   // fork extension: Variants.cs
+            failures += Visuals.Check(new LegacyPackage(HostPaths.Resolve(root, drawn)), ir, pl, opt.LoadConfig(visualsCfg), opt, w,
                                       report["cell"]?["visuals"], probe, root, report["options"]?["package_root"]?.GetValue<string>());
             // fork extension: game meshes placed by reference ([objects] game_mesh_by_reference; reads the meshes' LOD0 from the game)
             if (report["cell"]?["visuals"]?["objects"]?["by_reference"] is JsonObject byRef && byRef["component_list"] is not null)
-                failures += GameMeshInstances.Check(new LegacyPackage(HostPaths.Resolve(root, HostPaths.Cell)), ir, pl, opt.LoadConfig(visualsCfg), probe, byRef,
+                failures += GameMeshInstances.Check(new LegacyPackage(HostPaths.Resolve(root, drawn)), ir, pl, opt.LoadConfig(visualsCfg), probe, byRef,
                                                     InPhysicsBounds, () => Program.Open(new Options()), w);
-            failures += GameMeshInstances.CheckKnockOver(new LegacyPackage(HostPaths.Resolve(root, HostPaths.Cell)), ir, pl, report["cell"]?["visuals"]?["objects"]?["knock_over"], () => Program.Open(new Options()), w);   // fork extension: GameMeshInstances.KnockOver.cs
+            failures += GameMeshInstances.CheckKnockOver(new LegacyPackage(HostPaths.Resolve(root, drawn)), ir, pl, report["cell"]?["visuals"]?["objects"]?["knock_over"], () => Program.Open(new Options()), w);   // fork extension: GameMeshInstances.KnockOver.cs
         }
 
         if (report["options"]?["scenery"]?.GetValue<string>() is { } sceneryCfg)
-            failures += Scenery.Check(root, Toml.Load(sceneryCfg), new Options().Usmap, w, report["scenery"]);
+            failures += Scenery.Check(root, Toml.Load(sceneryCfg), new Options().Usmap, w, report["scenery"], ir.Drives, Marshals.CellLayers(report["marshals"]));
         if (!additive && report["options"]?["names"]?.GetValue<string>() is { } namesCfg)
             failures += TrackNames.Check(root, Toml.Load(namesCfg), w);
         if (report["bounds"] is { } boundsReport && pl.World is not null)
@@ -1080,7 +1163,32 @@ internal static class StageBuild
         double agree = (hostIsUp ? up : down) / (double)Math.Max(1, up + down);
         C(agree > 0.9, $"DR2 winding matches the host convention ({(hostIsUp ? "+Y" : "-Y")} normals): {agree:P1} of flat-ish DR2 triangles");
 
-        var ground = groundCols;
+        var objCols = dr2.Skip(dr2.Count - objMesh).ToList();
+        failures += CheckDrive(root, ir, pl, HostPaths.Cell, HostPaths.Pacenote, report, groundCols, objCols, w);
+        if (ir.Drives is not null)   // fork extension: Variants.cs
+        {
+            failures += Variants.Check(root, ir.Drives, new Options().Usmap, w);
+            var vcfg = Visuals.Options.FromReport(report["options"]!).LoadConfig(report["options"]!["visuals"]!.GetValue<string>());
+            foreach (var d in ir.Drives)
+            {
+                var own = d.Full ? report : report["variant_cells"]![d.Name]!;
+                w.WriteLine($"variant {d.Name}:");
+                if (!d.Full) failures += CheckDrive(root, d.Ir, pl, d.Cell, d.Pacenote, own, groundCols, objCols, w);
+                if (own["cell"]?["gantries"] is JsonObject gantries)
+                    failures += GameMeshInstances.Check(new LegacyPackage(HostPaths.Resolve(root, d.Cell)), d.Ir, pl, vcfg, null, gantries, InPhysicsBounds, () => Program.Open(new Options()), w);
+            }
+        }
+        return failures;
+    }
+
+    /// What one way to drive the stage has of its own (fork extension: split out of Check, for a stage's variants): its
+    /// line on the ground, its gameplay cell and its pace notes.
+    static int CheckDrive(string root, Ir ir, Placement pl, string cellPath, string pacenotePath, JsonNode report, List<BakedEdit.Collider> ground, List<BakedEdit.Collider> objCols, TextWriter w)
+    {
+        int failures = 0;
+        void C(bool ok, string what) { w.WriteLine($"{Advisory.Verdict(ok, what, out var bad)} {what}"); if (bad) failures++; }
+        var road = Road(ir, pl);
+        int objMesh = objCols.Count;
         double maxGate = 0, sumGate = 0; int missGate = 0;
         foreach (var g in ir.Gates)
         {
@@ -1108,7 +1216,7 @@ internal static class StageBuild
         }
         C(missLine == 0, $"ground raycast every <=1 m along the centreline: {samples} samples, {missLine} without ground (max |dy| to the chord {maxLine * 100:0.#} cm)");
 
-        var cell = new LegacyPackage(HostPaths.Resolve(root, HostPaths.Cell));
+        var cell = new LegacyPackage(HostPaths.Resolve(root, cellPath));
         if (report["cell"]?["replay_cameras"] is { } cameras) failures += ReplayCameras.Check(cell, cameras, Road(ir, pl), new Options().Usmap, w);   // fork extension
         var cs = Splines.SplitComponent(cell.GetExportData(cell.FindExport("CenterSpline", "DMSplineComponent"))).Curves;
         double len = cs.Reparam.Points[^1].InVal / 100;
@@ -1122,7 +1230,6 @@ internal static class StageBuild
         // object mesh colliders (cones) must not sit on the road at car height: raycast them along the centreline
         if (objMesh > 0)
         {
-            var objCols = dr2.Skip(dr2.Count - objMesh).ToList();
             int hits = 0, samplesO = 0;
             foreach (var g in ir.Gates)
             {
@@ -1146,7 +1253,7 @@ internal static class StageBuild
         var prep = report["tables"]?["pacenotes"];
         if (prep is JsonObject)
         {
-            var pace = new LegacyPackage(HostPaths.Resolve(root, HostPaths.Pacenote));
+            var pace = new LegacyPackage(HostPaths.Resolve(root, pacenotePath));
             var t = Pacenotes.Read(pace);
             bool sorted = true, tiled = true;
             for (int i = 0; i + 1 < t.Rows.Count; i++)

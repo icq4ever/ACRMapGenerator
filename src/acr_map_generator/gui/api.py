@@ -648,6 +648,16 @@ class Api:
         return self._session.place_rally(key, kinds, change)
 
     @_safe
+    def variants(self, key: str) -> dict:
+        """The Route step's other ways to drive the stage: shorter, the other direction (Session.variants)."""
+        return self._session.variants(key)
+
+    @_safe
+    def set_variants(self, key: str, variants: list) -> dict:
+        """The stage's variants as edited in the app, into its draft (the stage file on Save)."""
+        return self._session.set_variants(key, variants)
+
+    @_safe
     def planting(self, key: str) -> dict:
         """The Props step's trees planted by hand (Session.planting)."""
         return self._session.planting(key)
@@ -1282,29 +1292,37 @@ class Api:
         return ir_view(st.stage_id, variant)
 
     @_safe
-    def pacenote_view(self, key: str) -> dict:
-        """The co-driver's calls of a built stage, with the stage file's edits (Pacenotes)."""
+    def pacenote_view(self, key: str, variant: str | None = None) -> dict:
+        """The co-driver's calls of a built stage, with the stage file's edits (Pacenotes); variant: one of its
+        [[variants]] instead of the full stage."""
         from ..builds import pacenote_view
 
         st = self._session.stage(key)
         if not stage_exists(st.stage_id):
             return {"stage_id": st.stage_id, "built": False}
-        return pacenote_view(st.stage_id)
+        return pacenote_view(st.stage_id, variant or None)
 
     @_safe
-    def pacenote_guess(self, key: str, lonlat: list) -> dict:
-        """A new call's direction and grade from the bend of the road at a point."""
+    def pacenote_guess(self, key: str, lonlat: list, variant: str | None = None) -> dict:
+        """A new call's direction and grade from the bend of the road at a point (variant: as that variant drives it)."""
         from ..builds import pacenote_guess
 
-        return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat))
+        return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat), variant or None)
 
     @_safe
-    def set_pacenote_edits(self, key: str, edits: list, versions: dict | None = None, crests: bool = True) -> dict:
+    def set_pacenote_edits(
+        self, key: str, edits: list, versions: dict | None = None, crests: bool = True, variant: str | None = None
+    ) -> dict:
         """The stage's pacenote edits, into its draft until Save (builds.change_pacenote_edits), with the
-        list of versions (builds.pacenotes.pacenote_versions) and whether the automatic ones have crests; returns the calls again."""
+        list of versions (builds.pacenotes.pacenote_versions) and whether the automatic ones have crests; returns the calls again.
+        variant: these are that [[variants]] one's edits (versions and crests are the full stage's, and stay)."""
         from ..builds import change_pacenote_edits, pacenote_view
+        from ..builds.pacenotes import change_variant_pacenote_edits
 
         st = self._session.stage(key)
+        if variant:
+            change_variant_pacenote_edits(st.stage_id, variant, edits)
+            return pacenote_view(st.stage_id, variant)
         change_pacenote_edits(st.stage_id, edits, versions, crests)
         return pacenote_view(st.stage_id)
 

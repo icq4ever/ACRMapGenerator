@@ -68,6 +68,25 @@ internal sealed class StageSpec
         public float? Length;              // km, menu only (the HUD uses the route spline)
         public List<string>? DataLayers;   // DT_DataLayers rows; default: the template's
         public GeoSpec? Start;             // fork extension: the stage's start in degrees, the menu's StartLocation (MenuInfo.cs); null = the template's
+        public string? Ir;                 // fork extension: a variant of the IR (its stage.json `variants` name); null = the full stage
+
+        /// fork extension: the kind of a menu image of its own ("MapSmall", "reverse_MapSmall"), in its package and row names.
+        public string Kind(string kind) => Ir is null ? kind : $"{Ir}_{kind}";
+    }
+
+    /// fork extension: the file a variant's length, route, sectors and surfaces are read from.
+    public string? VariantJson(VariantSpec v, string? irRoot) =>
+        v.Ir is null || StageJson(irRoot) is not { } json ? StageJson(irRoot) : Path.Combine(Path.GetDirectoryName(json)!, "variants", v.Ir, "stage.json");
+
+    /// fork extension: stage-build makes every variant the IR lists, each with a data layer of its own, so the spec must have them all.
+    public void CheckVariants(string? irRoot)
+    {
+        if (StageJson(irRoot) is not { } json || !File.Exists(json)) return;
+        var built = (IrJson.Load(json)["variants"] as Newtonsoft.Json.Linq.JArray ?? []).Select(x => (string)x["name"]!).ToList();
+        if (!Variants.Where(v => v.Ir is not null).Select(v => v.Ir!).SequenceEqual(built) || Variants.Count(v => v.Ir is null) != 1)
+            throw new InvalidDataException($"{Id}: the spec's variants are not those of {json} ({(built.Count == 0 ? "none" : string.Join(", ", built))}); write it again (scripts\\gen-ir-spec.ps1)");
+        if (built.Count > 0 && (Variants.Any(v => v.DataLayers is not { Count: > 0 }) || Variants.SelectMany(v => v.DataLayers!).GroupBy(x => x).Any(g => g.Count() > 1)))
+            throw new InvalidDataException($"{Id}: each variant needs a data layer of its own");
     }
 
     public sealed class GeoSpec
@@ -110,8 +129,9 @@ internal sealed class StageSpec
             Track.Name = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(name, @"\s+(Forward|Reverse)$", ""), @"\s+Sprint$", "");
         foreach (var v in Variants)
         {
-            if (v.Name.Length == 0) v.Name = name;
-            if (string.IsNullOrEmpty(v.StageName)) v.StageName = name;
+            var own = v.Ir is null ? name : ((string?)IrJson.Load(VariantJson(v, irRoot)!)["name"])?.Trim() is { Length: > 0 } vn ? vn : $"{name} ({v.Ir})";   // fork extension
+            if (v.Name.Length == 0) v.Name = own;
+            if (string.IsNullOrEmpty(v.StageName)) v.StageName = own;
         }
     }
 }
@@ -156,6 +176,7 @@ internal static class Registry
         foreach (var s in specs)
             if (s.Track.Name.Length == 0 || s.Variants.Any(v => v.Name.Length == 0))
                 throw new InvalidOperationException($"{s.Id}: no stage name in the spec and no --ir-root to read it from");
+        foreach (var s in specs.Where(s => s.IrDir is not null)) s.CheckVariants(irRoot);   // fork extension
         var schema = new Schema(o.Usmap);
         var tables = AllTables(specs);
         var t = tables.ToDictionary(x => x.table, x => new DbTable(TablePath(legacy, x.file), schema, x.rowStruct));
@@ -297,17 +318,28 @@ internal static class Registry
             }
             if (v.DataLayers is { } dl)
             {
-                // FTrackVariantDataLayers {Common: FDataLayersList {Value: TArray<FDBReference>}, RaceEventTypes: TMap}
-                using var ms = new MemoryStream();
-                using var w = new BinaryWriter(ms);
-                AcrRef.Unv.WriteHeader(w, [new(0, false)]);
-                AcrRef.Unv.WriteHeader(w, [new(0, false)]);
-                w.Write(vars.DbRefs(dl.Select(x => ("DataLayers", x)), false));
-                r.Set(I("DBTrackVariant", "DataLayers"), ms.ToArray());
+                int at = I("DBTrackVariant", "DataLayers");
+                // the template's own value is written back the same, or the layout is not what DataLayers() writes
+                var own = r.Get(at).Bytes;
+                if (own.Length < 12 || !DataLayers(vars, vars.ReadDbRefs(own[4..^8], true)).AsSpan().SequenceEqual(own))
+                    throw new InvalidDataException($"{v.Template}: DataLayers is not laid out as expected");
+                r.Set(at, DataLayers(vars, dl.Select(x => ("DataLayers", x))));
             }
             vars.Rows.Add(r);
         }
         Console.WriteLine($"stage {s.Id}: level {s.Level}, location {locRow}{(newLocation ? " (new)" : "")}, variants {string.Join(", ", s.Variants.Select(v => v.Row))}");
+    }
+
+    /// FTrackVariantDataLayers {Common: FDataLayersList {Value: TSet<FDBReference>}, RaceEventTypes: TMap, empty in every row of the game}.
+    static byte[] DataLayers(DbTable vars, IEnumerable<(string table, string row)> layers)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        AcrRef.Unv.WriteHeader(w, [new(0, false), new(1, false)]);
+        AcrRef.Unv.WriteHeader(w, [new(0, false)]);
+        w.Write(vars.DbRefs(layers, true));
+        w.Write(0L);   // the map: nothing removed, no entries
+        return ms.ToArray();
     }
 
     /// Menu block: texture rows for the stage container's generated images (Menu.Images), the race sector lengths of the
@@ -318,18 +350,17 @@ internal static class Registry
         int I(string type, string prop) => schema.IndexOf(type, prop);
         var m = s.Menu!;
         var stageJson = s.StageJson(irRoot) ?? throw new InvalidOperationException($"{s.Id}: Menu needs IrDir, or Stage and --ir-root");
-        var route = new StageRoute(stageJson);
         var vars = t["TracksVariants"];
         var tracks = t["Tracks"];
         if (m.Images)
         {
             var tex = t["TracksTextures"];
-            foreach (var img in Menu.For(s))
+            foreach (var (_, kind) in Menu.Textures(s))   // fork extension: a variant's own too
             {
-                var key = Menu.TextureRow(s.Id, img.Kind);
+                var key = Menu.TextureRow(s.Id, kind);
                 NewRow(s.Id, "TracksTextures", key, t, vanilla);
                 var row = tex.Rows[0].Clone(key);
-                row.Set(I("DBTexture", "Value"), tex.SoftPath(Menu.ObjectPath(s.Root, s.Id, img.Kind)));
+                row.Set(I("DBTexture", "Value"), tex.SoftPath(Menu.ObjectPath(s.Root, s.Id, kind)));
                 tex.Rows.Add(row);
             }
             tracks[s.Id].Set(I("DBTrack", "Map"), tracks.DbRef("TracksTextures", Menu.TextureRow(s.Id, "Map")));
@@ -343,10 +374,11 @@ internal static class Registry
         foreach (var v in s.Variants)
         {
             var r = vars[v.Row];
+            var route = new StageRoute(s.VariantJson(v, irRoot)!);   // fork extension: each variant's own
             if (m.Images)
             {
-                r.Set(I("DBTrackVariant", "MapSmall"), vars.DbRef("TracksTextures", Menu.TextureRow(s.Id, "MapSmall")));
-                r.Set(I("DBTrackVariant", "ElevationMap"), vars.DbRef("TracksTextures", Menu.TextureRow(s.Id, "Elevation")));
+                r.Set(I("DBTrackVariant", "MapSmall"), vars.DbRef("TracksTextures", Menu.TextureRow(s.Id, v.Kind("MapSmall"))));
+                r.Set(I("DBTrackVariant", "ElevationMap"), vars.DbRef("TracksTextures", Menu.TextureRow(s.Id, v.Kind("Elevation"))));
                 if (m.Art is not null)
                 {
                     r.Set(I("DBTrackVariant", "VariantImage"), vars.DbRef("TracksTextures", Menu.TextureRow(s.Id, "Banner")));

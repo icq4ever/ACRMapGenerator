@@ -126,7 +126,7 @@ internal static partial class Visuals
         var names = (visualsReport["sections"] as JsonArray)?.Select(x => x!.GetValue<string>()).ToList() ?? [];
         string first = ng["terrain"]!.GetValue<string>();
         var listed = (ng["sections"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-        int missing = 0, nTri = 0, stretched = 0; double minRatio = double.MaxValue;
+        int missing = 0, nTri = 0, stretched = 0, slivers = 0; double minRatio = double.MaxValue;
         var relief = new ReliefTally();   // Visuals.NativeGroundRelief.cs
         var seen = new List<(JsonObject, ProcMesh.Section, string)>();
         string Mic(int i) => BitConverter.ToInt32(c.Data, c.Slots[7].at + 4 + 4 * i) is var m and < 0 ? cell.ImportName(-cell.ImportOuter(-m - 1) - 1) : "";
@@ -145,7 +145,17 @@ internal static partial class Visuals
                 if (area < 1) continue;
                 var du = tr.Uv[b] - tr.Uv[a]; var dv = tr.Uv[d] - tr.Uv[a];
                 double ratio = Math.Abs(du.X * dv.Y - du.Y * dv.X) * rep * rep / area;
-                nTri++; minRatio = Math.Min(minRatio, ratio); if (ratio < 0.57) stretched++;
+                nTri++;
+                if (ratio < 0.57)
+                {
+                    // a sliver far from the origin: its corners are 32-bit floats (1/32 cm at 3.5 km), which alone can take this much off
+                    double edge = Math.Max((tr.Pos[b] - tr.Pos[a]).Length(), Math.Max((tr.Pos[d] - tr.Pos[a]).Length(), (tr.Pos[d] - tr.Pos[b]).Length()));
+                    var far = Vector3.Max(Vector3.Abs(tr.Pos[a]), Vector3.Max(Vector3.Abs(tr.Pos[b]), Vector3.Abs(tr.Pos[d])));
+                    double step = MathF.BitIncrement(Math.Max(far.X, Math.Max(far.Y, far.Z))) - Math.Max(far.X, Math.Max(far.Y, far.Z));
+                    if (ratio * area + edge * step >= 0.57 * area) { slivers++; continue; }
+                    stretched++;
+                }
+                minRatio = Math.Min(minRatio, ratio);
             }
         }
         C(missing == 0 && listed.Count > 0, $"visuals: native ground: {listed.Count} sections in the cell ({missing} missing), section 1 = {first}");
@@ -153,7 +163,7 @@ internal static partial class Visuals
                                                                && !x.StartsWith(GroundLooks.SectionPrefix)),
           "visuals: native ground: no aerial imagery tile sections");
         C(stretched == 0 && nTri > 0, $"visuals: native ground box UVs: UV / true area at least {(nTri > 0 ? minRatio : 0):0.000} on all {nTri} triangles " +
-                                      $"(1/sqrt 3 = 0.577; {stretched} stretched)");
+                                      $"(1/sqrt 3 = 0.577; {stretched} stretched{(slivers > 0 ? $"; {slivers} too thin to tell at this distance from the origin" : "")})");
         relief.Check(C);
         CheckMixed(ng["mixed"], seen, root, C);   // Visuals.NativeGroundBlend.cs
         return failures;

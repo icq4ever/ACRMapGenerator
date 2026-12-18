@@ -366,7 +366,7 @@ def _replay_cameras(st: Stage):
 def _replay_cameras_outputs(st: Stage) -> list[Path | None]:
     from .export.replay_cameras import FILE
 
-    return [stage.parent / FILE for stage in _stage_ir_outputs(st)]
+    return [stage.parent / FILE for stage in _stage_ir_outputs(st)]  # (the variants' are written with it)
 
 
 def _stage_params(st: Stage) -> dict:
@@ -384,6 +384,8 @@ def _stage_params(st: Stage) -> dict:
         "look": c.route.look,  # the road's look ([install] road_look folded in): each segment's look and style
         "timing": c.timing.model_dump(),
         "pacenotes": c.pacenotes.model_dump(),
+        # only with some: a stage without variants keeps its fingerprint, so it is not built again for them
+        **({"variants": [v.model_dump() for v in c.variants]} if c.variants else {}),
     }
 
 
@@ -595,6 +597,9 @@ STEPS: list[Step] = [
         code=_code(
             (
                 "export/stage_ir.py",
+                "export/variants.py",
+                "core/variants.py",
+                "core/section.py",
                 "export/pacenotes.py",
                 "core/pacenote_words.py",
                 "process/surface.py",

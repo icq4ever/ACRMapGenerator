@@ -85,7 +85,7 @@ def built_view(stage_id: str, start_lonlat: tuple[float, float] | None = None) -
         if plan.finish is not None:
             finish = plan.finish
         else:
-            finish = float(s[-1]) - ir.RUN_OUT if s[-1] - ir.RUN_OUT > requested + ir.RUN_OUT else float(s[-1])
+            finish = ir.default_finish(float(s[-1]), requested)
         timing = {
             "splits": [at(x) for x in plan.splits],
             "finish": at(finish),

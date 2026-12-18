@@ -307,6 +307,38 @@ With a `start`, the whole road from the line start is kept. Without one, 80 m of
 at most 150 m of road are kept (the line may run on past it: the rest is not built); without a `stop`, 150 m after
 the finish.
 
+### `[[variants]]` (optional, written by the app)
+
+Other ways to drive the stage, at most 3, listed beside it in the game's menu under the same stage: a shorter one, the
+other direction, or both (1 · Route, under the stage in the Stages list). They share the stage's level: its ground, road and scenery are built once.
+Each has its own timing, calls, length, menu map and elevation.
+
+```toml
+[[variants]]
+name = "reverse"
+reverse = true
+
+[[variants]]
+name = "short"
+label = "Maurines - Pont"
+start = { lat = 44.8712345, lon = 2.9812345 }
+finish = { lat = 44.8812345, lon = 2.9912345 }
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | its folder in the Stage IR and its row in the game: lower case letters, digits and `_`; not `full` |
+| `label` | its name in the menu; without it, the stage's with `name`: "Maurines (Reverse)" |
+| `reverse` | true: driven from the route's end to its beginning |
+| `start`, `splits`, `finish`, `stop` | as in `[timing]`, in the order this variant meets them. A `start` or `finish` left out is the full stage's; in reverse, its finish is the start and its start the finish, moved where the road leaves too little room. No splits: at 1/3 and 2/3 |
+| `pacenotes` | its calls changed by hand, as the edits of [Pacenote edits](#pacenote-edits-stagepacenotesjson-optional-written-by-the-app). The app writes them in `<stage>.pacenotes.json` (`"variants"`), which wins over these. One in the stage's direction has the full stage's changes too, under its own |
+
+A variant needs, on the road built for the full stage, 80 m before its start, 200 m from start to finish, and 140 m after its
+finish (15 m after its `stop`, when it has one). To leave room for the other direction, draw the line at least 80 m past the finish.
+
+What they share is placed for the full stage: the rally day's signs, tape and spectators, and the service park. The game's own
+marshals (`[rally] marshals`) stand at each drive's own start and finish: only the ones of the drive chosen in the menu are there.
+
 ### The road's edges: measured, or drawn in the route file (optional, written by the app)
 
 The road's width is measured on each side of the line on its own (Fetch, the centreline step): the edge in the aerial
@@ -371,6 +403,12 @@ app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not re
 leaves them out; to use one, copy its content into `<stage>.pacenotes.json`. A `"based_on"` key an earlier app wrote
 is ignored. Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
 load and move to the JSON file the first time the app saves.
+
+A stage with [`[[variants]]`](#variants-optional-written-by-the-app) has each variant's calls changed by hand in the same
+file, under `"variants"` (`{"reverse": [edits], ...}`, its name to its edits), chosen in the Pacenotes step's "Calls of".
+They are not part of the versions: each variant has one list. A variant in the stage's direction has the full stage's
+edits too, its own winning where both change a corner; a reversed one has only its own. In the app, a reversed variant
+is seen on the map and in 3D, not driven.
 
 ### `[junctions]` (optional, written by `import-route` and the app)
 

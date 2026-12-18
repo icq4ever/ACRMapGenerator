@@ -219,6 +219,8 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
             w = head.get("start_width_m")
             if w is not None and w < stage_spec.start_min_width():  # the game may not start it (#90)
                 row["start_narrow_m"] = w
+                if head.get("start_width_of"):  # a variant's start (export/variants.py)
+                    row["start_narrow_of"] = head["start_width_of"]
         look: dict[str, str] = {}
         if not error:
             try:

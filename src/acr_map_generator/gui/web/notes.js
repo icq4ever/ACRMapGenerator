@@ -9,6 +9,8 @@
 const notes = {
   layer: L.layerGroup(),
   view: null, // pacenote_view() of the selected stage
+  variant: "", // the stage's [[variants]] one whose calls are shown and changed ("": the full stage)
+  variantOf: null, // the stage (stage_id) that variant is of
   undo: [], // {edits, versions, crests} before each change (Ctrl+Z)
 };
 
@@ -203,6 +205,8 @@ notes.none = function (keepView = true) {
 };
 
 notes.select = async function (o, keepView = false) {
+  if (notes.variantOf !== o.stage_id) notes.variant = ""; // another stage: its full stage first (Save reloads the same one)
+  notes.variantOf = o.stage_id;
   state.stage = o;
   notes.lastError = null; // the stage before's, not this one's
   markSelected();
@@ -210,7 +214,7 @@ notes.select = async function (o, keepView = false) {
   $("notes-meta").replaceChildren(el("div", { className: "muted", textContent: t("pacenotes.computing") }));
   let v;
   try {
-    v = await api("pacenote_view", o.label);
+    v = await api("pacenote_view", o.label, notes.variant || null);
   } catch (e) {
     reportError(e.message);
     // said where the calls would be: the panel would otherwise stay at "computing the calls…"
@@ -227,8 +231,13 @@ notes.select = async function (o, keepView = false) {
     return;
   }
   if (state.stage !== o || state.stepNo !== STEP.notes) return;
+  if (notes.variant && !(v.variants || []).some((x) => x.name === notes.variant)) {
+    notes.variant = ""; // removed in Route since: the full stage
+    return notes.select(o, keepView);
+  }
   notes.lastError = null;
   notes.view = v;
+  notes.showVariants();
   notes.draw();
   boxes.load(o); // the props, rally items and side roads the legend shows: the calls do not wait for them
   notes.showSaved();
@@ -321,8 +330,33 @@ notes.renameVersion = function (i, row) {
   field.focus();
   field.select();
 };
+// the stage's variants (1 · Route, under the stage): each has calls of its own; the list picks whose are shown and changed. A
+// variant driven the other way is not driven in 3D (the drive goes the full stage's way)
+notes.showVariants = function () {
+  const v = notes.view || {};
+  const list = v.variants || [];
+  $("notes-variant").hidden = !list.length;
+  const sel = $("notes-variant-select");
+  const full = el("option", { value: "", textContent: t("pacenotes.variant.full") });
+  sel.replaceChildren(full, ...list.map((x) => el("option", { value: x.name, textContent: `${x.reverse ? "⇄ " : ""}${x.title}` })));
+  sel.value = notes.variant || "";
+  const back = !!(v.variant && v.variant.reverse);
+  const drive = document.querySelector('#notes-switch [data-nshow="drive"]');
+  if (drive) {
+    drive.disabled = back;
+    drive.title = t(back ? "pacenotes.variant.noDrive" : "pacenotes.mode.drive.title");
+  }
+};
+notes.pickVariant = async function (name) {
+  notes.variant = name || "";
+  const v = ((notes.view && notes.view.variants) || []).find((x) => x.name === notes.variant);
+  if (v && v.reverse && notes.mode === "drive") await notes.setMode("3d");
+  if (state.stage) await notes.select(state.stage, true);
+};
+
+// the full stage's versions (a variant's calls have none: the list hides while one shows)
 notes.showVersions = function () {
-  const v = notes.view && notes.view.built && !notes.view.error ? notes.view : null;
+  const v = notes.view && notes.view.built && !notes.view.error && !notes.view.variant ? notes.view : null;
   $("notes-versions").hidden = !v;
   if (!v) return $("notes-versions-list").replaceChildren();
   const { at, list } = notes.version();
@@ -498,9 +532,10 @@ notes.plain = (eds) => eds.map(({ index, ...e }) => e);
 notes.setEdits = async function (edits, versions = notes.view && notes.view.versions, crests = notes.view && notes.view.crests) {
   const o = state.stage;
   if (!o || !notes.view) return;
-  notes.undo.push({ edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests });
+  const variant = notes.variant || null; // a variant's own edits (its versions and crests are the full stage's)
+  notes.undo.push({ edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests, variant });
   try {
-    const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, !!crests);
+    const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, !!crests, variant);
     if (state.stage !== o) return;
     notes.view = v;
     notes.draw();
@@ -517,7 +552,9 @@ notes.undoLast = async function () {
   const prev = notes.undo.pop();
   if (!prev || !state.stage) return;
   try {
-    notes.view = await api("set_pacenote_edits", state.stage.label, prev.edits, prev.versions || null, prev.crests);
+    notes.view = await api("set_pacenote_edits", state.stage.label, prev.edits, prev.versions || null, prev.crests, prev.variant || null);
+    notes.variant = prev.variant || ""; // the change undone may be another variant's: its calls show
+    notes.showVariants();
     notes.draw();
     notes.showSaved();
     setStatus(t("pacenotes.status.undone", { stage: shown(state.stage) }));
@@ -919,7 +956,7 @@ function wordSides(pre, post, onChange) {
 notes.addBox = async function (lonlat, close) {
   let g = {};
   try {
-    g = await api("pacenote_guess", state.stage.label, lonlat);
+    g = await api("pacenote_guess", state.stage.label, lonlat, notes.variant || null);
   } catch (_) {}
   const sev = sevSelect(g.severity || "4", true),
     dir = dirSelect(g.direction || "left", g.severity || "4");
@@ -1517,6 +1554,7 @@ onLanguage(() => {
 });
 window.addEventListener("pywebviewready", () => {
   // the calls in words (the panel's switch), or in the pacenote notation
+  $("notes-variant-select").onchange = (e) => notes.pickVariant(e.target.value);
   $("notes-spell").onchange = () => {
     view.noteStyle = !$("notes-spell").checked; // spelled out when ticked
     saveView();

@@ -77,10 +77,10 @@ internal static class ReplayCameras
         return new JsonObject { ["host"] = host, ["count"] = count, ["left_over"] = cams.Count - count, ["from_ir"] = given is not null, ["no_level_ground"] = forced, ["cameras"] = list };
     }
 
-    /// The Stage IR's cameras (replay/cameras.json, docs/stage-ir.md); null when it has none.
+    /// The Stage IR's cameras (replay/cameras.json, a variant's own: variants/<name>/replay/cameras.json; docs/stage-ir.md); null when it has none.
     static List<Cam>? FromIr(StageBuild.Ir ir, StageBuild.Placement pl, StageBuild.Polyline line)
     {
-        var path = Path.Combine(ir.Dir, "replay", "cameras.json");
+        var path = Path.Combine(ir.DriveDir, "replay", "cameras.json");
         if (!File.Exists(path)) return null;
         var j = JsonNode.Parse(File.ReadAllText(path))!;
         if (j["schema"]?.GetValue<string>() != Schema) throw new InvalidDataException($"{path}: schema {j["schema"]}, expected {Schema}");

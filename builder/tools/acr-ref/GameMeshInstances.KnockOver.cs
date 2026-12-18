@@ -217,7 +217,10 @@ internal sealed partial class GameMeshInstances
 
         int Own(string prop, string type = "ObjectProperty") => Slot("StaticMeshActor", prop, type).slot + 1;
 
-        public byte[] GroundActor(int comp) => ActorData(KnockGround, KnockGround,
+        public byte[] GroundActor(int comp) => PlainActor(KnockGround, comp);
+
+        /// An engine Actor whose one component is its root.
+        public byte[] PlainActor(string name, int comp) => ActorData(name, name,
             new(Slot("Actor", "RootComponent", "ObjectProperty").slot, I32(comp)), new(Slot("Actor", "InstanceComponents", "ArrayProperty").slot, Ints([comp])));
 
         /// An actor's properties, then what Hafren's have after them: no object guid, the label, two guids (the first

@@ -8,7 +8,7 @@
 // helpers.js (api, el, the log, the side panel: early, as the files after it use them as they load), map_tools.js
 // (tape measure, place search), view.js (the map's toggles, tools, keys; stage colours and names), project.js (the
 // tree and overview), fetch.js, stage.js (one stage), sideroads.js, marks.js (placemarks), points.js (the route's points, to
-// drag), line.js (the drawn line, drawing a new stage), steps.js (the steps, projects), wiring.js; then edges.js, build.js and each step's own file.
+// drag), variants.js (the stage's other ways to drive it), line.js (the drawn line, drawing a new stage), steps.js (the steps, projects), wiring.js; then edges.js, build.js and each step's own file.
 // A function declared in a later file does not exist yet while an earlier one loads: call it from code that runs
 // later (a handler, a method), not at the top of a file.
 "use strict";
@@ -231,6 +231,7 @@ const layers = {
   route: L.layerGroup().addTo(map), // the selected stage's route by surface
   marks: L.layerGroup().addTo(map), // the selected stage's placemarks
   drawn: L.layerGroup(), // the selected stage's line as drawn (off by default)
+  variant: L.layerGroup().addTo(map), // the variant picked in Route's list, with its start and finish (variants.js)
   side: L.layerGroup().addTo(map), // the selected stage's side roads (its sideRoads folder, or filled in from OSM)
 };
 const highlight = L.layerGroup().addTo(map); // the stretch a clicked warning is about (not a toggle)

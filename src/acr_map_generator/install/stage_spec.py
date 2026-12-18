@@ -86,9 +86,28 @@ def _ir_head(path: str, mtime: float) -> dict:
         "country": loc.get("country") or "",
         "surface": loc.get("surface") or "",
         "start_geo": (d.get("coordinates") or {}).get("start_geo"),
-        # the road's narrowest width 30 m either side of the start line (export/stage_ir.py start_check)
-        "start_width_m": ((d.get("validation") or {}).get("start_line") or {}).get("width_m"),
+        # the road's narrowest width 30 m either side of the start line (export/stage_ir.py start_check): the narrowest
+        # start of the stage and its variants, and which variant's it is ("": the full stage's)
+        **_narrowest_start(Path(path).parent, d),
     }
+
+
+def _start_width(d: dict) -> float | None:
+    return ((d.get("validation") or {}).get("start_line") or {}).get("width_m")
+
+
+def _narrowest_start(ir: Path, d: dict) -> dict:
+    """The narrowest start of a Stage IR and its variants (export/variants.py: each its own start): {start_width_m,
+    start_width_of: the variant's label, "" for the full stage}."""
+    best = {"start_width_m": _start_width(d), "start_width_of": ""}
+    for v in d.get("variants") or []:
+        try:
+            w = _start_width(json.loads((ir / v["file"]).read_text(encoding="utf-8")))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if w is not None and (best["start_width_m"] is None or w < best["start_width_m"]):
+            best = {"start_width_m": w, "start_width_of": str(v.get("label") or v.get("name") or "")}
+    return best
 
 
 def start_min_width() -> float:

@@ -108,11 +108,35 @@ internal static class Marshals
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var mappings = Mappings(o.Usmap);
         var host = RoadOf.Hafren(fullLegacy);
-        var (ground, _, _) = BakedEdit.ParseColliders(File.ReadAllBytes(Path.ChangeExtension(HostPaths.Resolve(outRoot, HostPaths.Baked), ".uexp")));
-        var road = new RoadOf(stage.CentreUe, edges, ground);
+        var road = new RoadOf(stage.CentreUe, edges, Ground(outRoot));
         var levels = new JsonObject();
         var persistentPath = HostPaths.Resolve(outRoot, Scenery.Persistent);
         var persistent = new LegacyPackage(persistentPath);
+        foreach (var (name, cell, pkg, marshals, left) in MoveGroups(fullLegacy, stage, host, road, mappings))
+        {
+            AsLevel(pkg, name, cell, mappings);
+            var removed = RemoveActors(pkg, left);
+            pkg.SaveTo(Path.Combine(outRoot, LevelFile(name) + ".umap"));
+            ServicePark.AddStreamingLevel(persistent, $"/Game/Levels/{World}/{name}", World, name + "Streaming", 0, 0, 0, 0);
+            levels[name] = new JsonObject { ["host_cell"] = cell, ["marshals"] = marshals, ["left_out"] = LeftOut(removed) };
+            Console.WriteLine($"marshals: {name}, {marshals.Count} placed");
+            foreach (var m in marshals) Console.WriteLine($"  {m!["what"]}");
+        }
+        persistent.SaveTo(persistentPath);
+        Console.WriteLine($"marshals: {clock.Elapsed.TotalSeconds:0.0} s");
+        return levels;
+    }
+
+    static List<BakedEdit.Collider> Ground(string outRoot) =>
+        BakedEdit.ParseColliders(File.ReadAllBytes(Path.ChangeExtension(HostPaths.Resolve(outRoot, HostPaths.Baked), ".uexp"))).Item1;
+
+    static JsonObject LeftOut(List<string> removed) =>
+        new(removed.GroupBy(x => x).OrderBy(g => g.Key).Select(g => KeyValuePair.Create(g.Key, (JsonNode?)g.Count())));
+
+    /// Each group's cell copied from Hafren with its marshals moved to the road (their report), and the actors to take out of it.
+    static IEnumerable<(string name, string cell, LegacyPackage pkg, JsonArray marshals, List<int> left)> MoveGroups(
+        string fullLegacy, StageBuild.CellInfo stage, RoadOf host, RoadOf road, TypeMappings mappings)
+    {
         foreach (var (name, cell, markers, stop) in Groups)
         {
             var pkg = new LegacyPackage(HostPaths.Resolve(fullLegacy, Cells + cell));
@@ -131,22 +155,63 @@ internal static class Marshals
                 if (IsMarshal(cls) && Move(pkg, actor, comps, markers.ToDictionary(m => m, m => stage.Moved[m]), sides, taken, host, road, mappings) is { } moved) marshals.Add(moved);
                 else if (cls != "Model") left.Add(actor);   // a Model is in the level but not an actor; not in its list
             }
-            AsLevel(pkg, name, cell, mappings);
-            var removed = RemoveActors(pkg, left);
-            pkg.SaveTo(Path.Combine(outRoot, LevelFile(name) + ".umap"));
-            ServicePark.AddStreamingLevel(persistent, $"/Game/Levels/{World}/{name}", World, name + "Streaming", 0, 0, 0, 0);
-            levels[name] = new JsonObject
-            {
-                ["host_cell"] = cell, ["marshals"] = marshals,
-                ["left_out"] = new JsonObject(removed.GroupBy(x => x).OrderBy(g => g.Key).Select(g => KeyValuePair.Create(g.Key, (JsonNode?)g.Count()))),
-            };
-            Console.WriteLine($"marshals: {name}, {marshals.Count} placed");
-            foreach (var m in marshals) Console.WriteLine($"  {m!["what"]}");
+            yield return (name, cell, pkg, marshals, left);
         }
-        persistent.SaveTo(persistentPath);
-        Console.WriteLine($"marshals: {clock.Elapsed.TotalSeconds:0.0} s");
-        return levels;
     }
+
+    // ---------------- a stage with variants (Variants.cs) ----------------
+
+    /// m around the marshals: their cell's content bounds.
+    const double BoundsM = 10;
+
+    /// A stage with variants: each one's marshals, at its own start and stop, moved as Build moves them, in cells that load
+    /// with that variant's layer alone instead of always-loaded levels (those would stand in the road of the other
+    /// variants). A group takes one of Hafren's cells (none of which a stage with variants loads): the copy is saved as that
+    /// cell's package, Scenery gives the cell the variant's layer, and Variants.Stream takes it off Hafren's grid
+    /// (Variants.Drive.MarshalCells). legacy: the root with the persistent level. Runs before Scenery.Build.
+    public static JsonObject BuildDrives(Options o, string fullLegacy, string legacy, string outRoot, List<Variants.Drive> drives)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var mappings = Mappings(o.Usmap);
+        var host = RoadOf.Hafren(fullLegacy);
+        var ground = Ground(outRoot);
+        var spare = new Queue<string>(Variants.SpareCells(legacy));
+        var report = new JsonObject();
+        foreach (var d in drives)
+        {
+            var road = new RoadOf(d.Info!.CentreUe, d.Road!, ground);
+            var groups = new JsonObject();
+            foreach (var (name, cell, pkg, marshals, left) in MoveGroups(fullLegacy, d.Info, host, road, mappings))
+            {
+                var at = marshals.Select(m => m!["location"]!.AsArray().Select(v => v!.GetValue<double>()).ToArray()).Select(v => new V3(v[0], v[1], v[2])).ToList();
+                if (at.Count == 0) { groups[name] = new JsonObject { ["left_out"] = "no marshal on the road" }; Console.WriteLine($"marshals: {d.Name} {name}: none on the road"); continue; }
+                double b = BoundsM * 100;
+                V3 lo = new(at.Min(p => p.X) - b, at.Min(p => p.Y) - b, at.Min(p => p.Z) - b), hi = new(at.Max(p => p.X) + b, at.Max(p => p.Y) + b, at.Max(p => p.Z) + b);
+                string taken = spare.Dequeue();
+                Variants.RenameCell(pkg, cell, taken);
+                var removed = RemoveActors(pkg, left);
+                pkg.SaveTo(Path.Combine(outRoot, Cells + taken + ".umap"));
+                d.MarshalCells[taken] = (lo, hi);
+                groups[name] = new JsonObject
+                {
+                    ["host_cell"] = cell, ["cell"] = taken, ["layer"] = d.Layer,
+                    ["marshals"] = marshals, ["left_out"] = LeftOut(removed),
+                };
+                Console.WriteLine($"marshals: {d.Name} {name}, {marshals.Count} placed, in cell {taken}");
+                foreach (var m in marshals) Console.WriteLine($"  {m!["what"]}");
+            }
+            report[d.Name] = groups;
+        }
+        Console.WriteLine($"marshals: {clock.Elapsed.TotalSeconds:0.0} s");
+        return new JsonObject { ["drives"] = report };
+    }
+
+    /// The cells a stage with variants has its marshals in, and the layer each loads with (BuildDrives' report); null without variants.
+    public static Dictionary<string, string>? CellLayers(JsonNode? report) =>
+        report?["drives"] is JsonObject drives
+            ? drives.SelectMany(d => d.Value!.AsObject()).Where(g => g.Value?["cell"] is not null)
+                .ToDictionary(g => g.Value!["cell"]!.GetValue<string>(), g => g.Value!["layer"]!.GetValue<string>())
+            : null;
 
     /// The marshal's root component and its place (world, cm).
     static (int comp, V3 loc) Body(LegacyPackage pkg, int actor, List<int> comps, TypeMappings mappings)
@@ -253,7 +318,7 @@ internal static class Marshals
     }
 
     /// The copied cell under its own name and no longer a World Partition cell: an ordinary level.
-    static void AsLevel(LegacyPackage pkg, string name, string cell, TypeMappings mappings)
+    internal static void AsLevel(LegacyPackage pkg, string name, string cell, TypeMappings mappings)
     {
         string from = $"/Game/Levels/{World}/_Generated_/{cell}", to = $"/Game/Levels/{World}/{name}";
         if (pkg.PackageName != from) throw new InvalidDataException($"{pkg.PackageName}, expected {from}");
@@ -263,11 +328,11 @@ internal static class Marshals
         pkg.SetExportData(level, UnvEdit.Without(pkg.GetExportData(level), mappings, "Level", "Level", "WorldPartitionRuntimeCell"));
     }
 
-    static int Level(LegacyPackage pkg) => Enumerable.Range(0, pkg.ExportCount).Single(e => pkg.ExportClass(e) == "Level");
+    internal static int Level(LegacyPackage pkg) => Enumerable.Range(0, pkg.ExportCount).Single(e => pkg.ExportClass(e) == "Level");
 
     /// Empties the actors' entries in the level's actor list (null, as a deleted actor's), so the level never registers
     /// or starts them. Returns their classes.
-    static List<string> RemoveActors(LegacyPackage pkg, List<int> actors)
+    internal static List<string> RemoveActors(LegacyPackage pkg, List<int> actors)
     {
         int level = Level(pkg);
         var d = (byte[])pkg.GetExportData(level).Clone();
@@ -280,32 +345,56 @@ internal static class Marshals
     }
 
     /// stage-check: the written levels hold the report's marshals where it says, nothing else but their triggers, and
-    /// the persistent level streams both in.
+    /// the persistent level streams both in. With variants (BuildDrives): each group's cell holds them, under its own name,
+    /// and the persistent level has it load by its layer, with bounds around them.
     public static int Check(string root, JsonNode report, string usmap, TextWriter w)
     {
         int fail = 0;
         void C(bool ok, string msg) { w.WriteLine($"{(ok ? "PASS" : "FAIL")} {msg}"); if (!ok) fail++; }
         var mappings = Mappings(usmap);
         var persistent = new LegacyPackage(HostPaths.Resolve(root, Scenery.Persistent));
+        if (report["drives"] is JsonObject drives)
+        {
+            foreach (var (drive, groups) in drives)
+                foreach (var (name, g) in groups!.AsObject())
+                {
+                    if (g?["cell"]?.GetValue<string>() is not { } cell) { w.WriteLine($"NOTE marshals: {drive} {name} left out: {g?["left_out"]}"); continue; }
+                    var pkg = new LegacyPackage(HostPaths.Resolve(root, Cells + cell));
+                    var wanted = g["marshals"]!.AsArray();
+                    C(pkg.PackageName == $"/Game/Levels/{World}/_Generated_/{cell}" && pkg.GetExportData(Level(pkg)).AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(cell)) >= 0,
+                      $"marshals: {drive} {name} in cell {cell}, which names itself so");
+                    CheckPlaced(pkg, wanted, mappings, $"{drive} {name}", C);
+                    var box = Variants.ContentBounds(persistent, cell);
+                    bool inside = box is var (lo, hi) && wanted.All(m => m!["location"]!.AsArray().Select(v => v!.GetValue<double>()).ToArray() is var p
+                        && p[0] >= lo.X && p[0] <= hi.X && p[1] >= lo.Y && p[1] <= hi.Y && p[2] >= lo.Z && p[2] <= hi.Z);
+                    C(inside, $"marshals: {drive} {name}: the persistent level's bounds of {cell} hold them");
+                    C(Variants.IsUnspatial(persistent, cell), $"marshals: {drive} {name}: {cell} loads by its layer alone, wherever the car is");
+                }
+            return fail;
+        }
         foreach (var (name, _, _, _) in Groups)
         {
             var pkg = new LegacyPackage(HostPaths.Resolve(root, LevelFile(name)));
             var wanted = report[name]!["marshals"]!.AsArray();
-            int level = Level(pkg);
-            var actors = Scenery.LevelActors(pkg).ToDictionary(a => pkg.ExportName(a.actor), a => a);
-            var must = wanted.Select(m => actors[m!["actor"]!.GetValue<string>()].actor).ToArray();
-            var (at, count) = RaceSectors.ActorList(pkg, level, must, pkg.ExportCount);
-            var listed = Enumerable.Range(0, count).Select(k => BitConverter.ToInt32(pkg.GetExportData(level), at + 4 + 4 * k)).Where(v => v > 0).Select(v => v - 1).ToList();
-            var strange = listed.Except(must).Select(pkg.ExportClass).Where(c => c is not ("WorldSettings" or "SplineEventTrigger")).ToList();
-            int placed = wanted.Count(m =>
-            {
-                int body = actors[m!["actor"]!.GetValue<string>()].comps.Single(c => pkg.ExportName(c) == "BodySkeletalMesh");
-                return UnvEdit.Triple(pkg.GetExportData(body), mappings, pkg.ExportClass(body), "RelativeLocation").SequenceEqual(m["location"]!.AsArray().Select(v => v!.GetValue<double>()));
-            });
-            C(placed == wanted.Count && strange.Count == 0, $"marshals: {name} has {placed} of {wanted.Count} marshals in place{(strange.Count > 0 ? " and " + string.Join(", ", strange) : "")}");
+            CheckPlaced(pkg, wanted, mappings, name, C);
             int streams = Enumerable.Range(0, persistent.ExportCount).Count(e => persistent.ExportName(e) == name + "Streaming" && persistent.ExportClass(e) == "LevelStreamingAlwaysLoaded");
             C(streams == 1, $"marshals: {name} streamed in by the persistent level");
         }
         return fail;
+    }
+
+    /// The report's marshals are in the level where it says, and nothing else but their triggers.
+    static void CheckPlaced(LegacyPackage pkg, JsonArray wanted, TypeMappings mappings, string name, Action<bool, string> C)
+    {
+        int level = Level(pkg);
+        var actors = Scenery.LevelActors(pkg).ToDictionary(a => pkg.ExportName(a.actor), a => a);
+        var must = wanted.Select(m => actors[m!["actor"]!.GetValue<string>()].actor).ToArray();
+        var strange = RaceSectors.Actors(pkg, level, must).Except(must).Select(pkg.ExportClass).Where(c => c is not ("WorldSettings" or "SplineEventTrigger")).ToList();
+        int placed = wanted.Count(m =>
+        {
+            int body = actors[m!["actor"]!.GetValue<string>()].comps.Single(c => pkg.ExportName(c) == "BodySkeletalMesh");
+            return UnvEdit.Triple(pkg.GetExportData(body), mappings, pkg.ExportClass(body), "RelativeLocation").SequenceEqual(m["location"]!.AsArray().Select(v => v!.GetValue<double>()));
+        });
+        C(placed == wanted.Count && strange.Count == 0, $"marshals: {name} has {placed} of {wanted.Count} marshals in place{(strange.Count > 0 ? " and " + string.Join(", ", strange) : "")}");
     }
 }

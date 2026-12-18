@@ -41,7 +41,8 @@ internal static partial class Visuals
             // the ground under the gantries' legs: the sections so far but the dummy, posts and gates (Visuals.Build:
             // dummy, terrain, road, posts, gates, then the ground tiles and road looks)
             bool gameGates = byRef is not null && GameGatesOn(cfg) &&
-                             AddGameGates(byRef, ir, pl, cfg, objRep, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList());
+                             (ir.Drives is { } drives ? AddDriveGates(drives, () => new GameMeshInstances(Game) { Cull = byRef.Cull }, pl, cfg, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()) :   // fork extension: Variants.cs
+                             AddGameGates(byRef, ir, pl, cfg, objRep, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()));
             if (byRef is { Count: > 0 } && objRep["by_reference"] is JsonObject brep)
                 foreach (var (k, v) in byRef.Write(cell, Game().MappingsForGame!)) brep[k] = v?.DeepClone();
             if (byRef?.WriteKnockOver(cell, Game().MappingsForGame!, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()) is { } knocked) objRep["knock_over"] = knocked;   // fork extension: GameMeshInstances.KnockOver.cs

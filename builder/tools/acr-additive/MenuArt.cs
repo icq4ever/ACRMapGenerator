@@ -199,9 +199,10 @@ internal static class MenuArt
         return c;
     }
 
-    public static Canvas VariantMap(StageRoute r, int size = 800)
+    /// track (fork extension): the full stage, for a variant of it: the menu draws this over the full stage's track map.
+    public static Canvas VariantMap(StageRoute r, StageRoute? track = null, int size = 800)
     {
-        var f = Frame(r, size, 60);
+        var f = Frame(track ?? r, size, 60);
         var c = new Canvas(size, size);
         var pts = r.Points.Select(p => f(p.x, p.z)).ToList();
         c.Stroke(pts, 8.5, Red);

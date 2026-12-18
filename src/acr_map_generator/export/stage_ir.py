@@ -31,6 +31,7 @@ from ..core.curve import arc_length
 from ..core.files import read_feature
 from ..core.placement import TimingPlan, place_timing
 from ..core.raster import load_terrain
+from ..core.section import RUN_OUT, RUN_UP, default_finish, kept_road
 from ..core.stage import Stage, ir_dir
 from ..core.surfaces import SURFACES, code_materials, look_style, mesh_codes
 from ..process.scenery import rock_at as rock_at_of
@@ -48,9 +49,6 @@ SCHEMA, VERSION = "acrxs/stage-ir", 2
 CORRIDOR = 250.0  # m, as in the DR2 exporter
 GATE_STEP = 10.0  # m between gates (DR2 gates are ~10-15 m apart)
 MAX_GRADE = 0.20  # audit threshold for the longitudinal grade between gates
-# Without a [timing] start: m of road kept before the start; with one, the road from the line start. After the stop,
-# or the finish without one: RUN_OUT m at most (a line may run on for km past the stop, all of it meshed for nothing).
-RUN_UP, RUN_OUT = 80.0, 150.0
 # Collision triangles (the builder draws the collision ground as the visible mesh too) above which the terrain is
 # built again with ZONES_LONG: a long stage (Perafort SS7) only, the others keep ZONES_LIGHT.
 TERRAIN_BUDGET = 3_000_000
@@ -90,11 +88,11 @@ def _to_ir(v: np.ndarray) -> np.ndarray:
     return v[..., [0, 2, 1]]
 
 
-def _pacenote_edits(stage: Stage, frame) -> list[dict]:
-    """The stage file's pacenote edits with their point in the plan frame (stage X, -Y)."""
+def _pacenote_edits(stage: Stage, frame, edits: list | None = None) -> list[dict]:
+    """The stage file's pacenote edits (or the given ones) with their point in the plan frame (stage X, -Y)."""
     from pyproj import Transformer
 
-    edits = stage.config.pacenotes.edits
+    edits = stage.config.pacenotes.edits if edits is None else edits
     if not edits:
         return []
     t = Transformer.from_crs("EPSG:4326", stage.area.crs, always_xy=True)
@@ -198,7 +196,7 @@ def _section(stage: Stage, road: _Road, from_m: float | None, to_m: float | None
     if plan.finish is not None:
         finish = plan.finish
     elif full:
-        finish = float(s[-1]) - RUN_OUT if s[-1] - RUN_OUT > requested + RUN_OUT else float(s[-1])
+        finish = default_finish(float(s[-1]), requested)
     else:
         finish = float(s[-1]) if to_m is None else float(to_m)
     if not 0 <= requested < finish <= s[-1]:
@@ -649,6 +647,35 @@ def _pebbles(stage: Stage, road: _Road, rs_plan, origin, mesh, runs, menu_surfac
     )  # fmt: skip
 
 
+def surface_segments(runs: list[dict], s0: float, start: float, finish: float, codes: dict[str, str]) -> list[dict]:
+    """The road's surface per stretch, distances on the gates[].distance scale (s0: gate 0's), codes as in
+    collision.meshes; runs: Stage.surface_runs."""
+    return [
+        {
+            "from": round(r["from_m"] - s0, 1),
+            "to": round(r["to_m"] - s0, 1),
+            "surface": r["surface"],  # ACR physical material name (PM_Surface<surface>)
+            # how the stretch looks: its look (core/surfaces.py ROAD_LOOKS) and the builder's style for it
+            # ([textured.<style>] in its visuals.toml); None: its kind's own
+            "look": r.get("look"),
+            "style": look_style(r["surface"], r.get("look")),
+            "code": codes[SURFACES[r["surface"]].mesh_material],
+            "from_start_m": round(max(r["from_m"], start) - start, 1),
+            "to_start_m": round(min(r["to_m"], finish) - start, 1),
+        }
+        for r in runs
+    ]
+
+
+def cut_runs(runs: list[dict], start: float, finish: float) -> list[dict]:
+    """The runs from start to finish (m, as theirs), the first and last cut there."""
+    return [
+        {**r, "from_m": max(r["from_m"], start), "to_m": min(r["to_m"], finish)}
+        for r in runs
+        if r["to_m"] > start and r["from_m"] < finish
+    ]
+
+
 def export_stage_ir(
     stage: Stage, from_m: float | None = None, to_m: float | None = None, ir_id: str | None = None
 ) -> Path:
@@ -674,6 +701,14 @@ def export_stage_ir(
     st = np.column_stack([X, Y, cl[:, 2]])  # stage frame, all vertices
 
     g = _gates(road, sec, st)
+    # the stage's other ways to drive it ([[variants]]), on the road built for this one: placed before the long work, so
+    # a point that does not fit is said at once; a section (from_m / to_m) has none
+    drives = []
+    if full and stage.config.variants:
+        from .variants import place_variants
+
+        drives = place_variants(stage, road, sec)
+    route_runs = stage.surface_runs(0.0, float(s[-1]), cl[:, :2], s)  # along the whole line
     # Pacenotes from the full-resolution centreline (plan = east, north)
     pacenotes = make_pacenotes(
         np.column_stack([st[:, 0], -st[:, 1]]),
@@ -683,7 +718,7 @@ def export_stage_ir(
         s0,
         edits=_pacenote_edits(stage, frame),
         z=st[:, 2] if stage.config.pacenotes.crests else None,
-        grip=road_grip(stage.surface_runs(0.0, float(s[-1]), cl[:, :2], s), s),
+        grip=road_grip(route_runs, s),
         gentle=stage.config.pacenotes.crests,
     )
     print(f"  pacenotes: {pacenote_summary(pacenotes)}")
@@ -699,12 +734,7 @@ def export_stage_ir(
     surface = stage.surface_at(s, cl[:, :2], s)  # per centreline vertex (mixed stages)
     rs_plan, ground = _roadside_and_ground(stage, road, dtm, rock_at, surface, start)
     runs = stage.surface_runs(s0, s1, cl[:, :2], s)
-    timed = [
-        {**r, "from_m": max(r["from_m"], start), "to_m": min(r["to_m"], finish)}
-        for r in runs
-        if r["to_m"] > start and r["from_m"] < finish
-    ]
-    menu_surface = stage.menu_surface(timed)  # ACR menu category and mix over the timed length
+    menu_surface = stage.menu_surface(cut_runs(runs, start, finish))  # ACR menu category and mix over the timed length
     # the road's look per vertex: a gravel ditch beside dirt is drawn in its soil
     drawn = _drawn_at(s, runs, menu_surface["category"])
     tree = cKDTree(g.c3[:, :2])
@@ -823,21 +853,7 @@ def export_stage_ir(
         "structures": structures,  # extension: bridged spans on the road (stage metres), no deck/rail objects yet
         # extension: road surface per stretch, distances on the gates[].distance scale, codes as in collision.meshes
         "surface_mix": menu_surface["mix_pct"],  # extension: % of the timed length per ACR category
-        "surface_segments": [
-            {
-                "from": round(r["from_m"] - s0, 1),
-                "to": round(r["to_m"] - s0, 1),
-                "surface": r["surface"],  # ACR physical material name (PM_Surface<surface>)
-                # how the stretch looks: its look (core/surfaces.py ROAD_LOOKS) and the builder's style for it
-                # ([textured.<style>] in its visuals.toml); None: its kind's own
-                "look": r.get("look"),
-                "style": look_style(r["surface"], r.get("look")),
-                "code": surfaces[SURFACES[r["surface"]].mesh_material],
-                "from_start_m": round(max(r["from_m"], start) - start, 1),
-                "to_start_m": round(min(r["to_m"], finish) - start, 1),
-            }
-            for r in runs
-        ],
+        "surface_segments": surface_segments(runs, s0, start, finish, surfaces),
         "validation": {
             "ground_height_at_gates": {
                 "checked": len(g.d),
@@ -861,6 +877,10 @@ def export_stage_ir(
             "requested_start_m": sec.requested,
         },
     }
+    if drives:
+        from .variants import write_variants
+
+        ir["variants"] = write_variants(stage, out, ir, sec, route_runs, drives, frame, surfaces)
     (out / "stage.json").write_text(json.dumps(ir, ensure_ascii=False), encoding="utf-8")
     credits.write(stage, out / credits.FILE)  # who made it, the tool, the design's licence, the open data
 
@@ -923,13 +943,6 @@ def fit_terrain(make, budget: int = TERRAIN_BUDGET):
     m = sum(len(v) for v in prims.values())
     print(f"  terrain: {n:,} triangles is over {budget:,}: built again 8 m apart from 60 to 200 m off the road ({m:,})")
     return pos, prims
-
-
-def kept_road(line_m: float, start: float, finish: float, start_given: bool, stop: float | None) -> tuple[float, float]:
-    """The road built, (from, to) in m along the line: from the line start with a given start, else RUN_UP before it;
-    RUN_OUT past the stop, or past the finish without one (never past the line end)."""
-    s0 = 0.0 if start_given else max(0.0, start - RUN_UP)
-    return s0, min(line_m, (finish if stop is None else stop) + RUN_OUT)
 
 
 def place_start(s: np.ndarray, cl: np.ndarray, hw: np.ndarray, requested: float, given: bool) -> tuple[float, str]:

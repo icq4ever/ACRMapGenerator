@@ -242,6 +242,26 @@ function cumulativeKm(coords) {
   for (let i = 1; i < coords.length; i++) out.push(out[i - 1] + map.distance(ll(coords[i - 1]), ll(coords[i])) / 1000);
   return out;
 }
+// the same of a line kept as it is (a change replaces it): worked out once
+const kmOfLine = new WeakMap();
+function kmAlong(line) {
+  if (!kmOfLine.has(line)) kmOfLine.set(line, cumulativeKm(line));
+  return kmOfLine.get(line);
+}
+// [lon, lat] at k km along such a line
+function pointAtKm(line, k) {
+  const cum = kmAlong(line);
+  if (k <= 0) return line[0];
+  const i = cum.findIndex((c, n) => n && c >= k);
+  if (i < 0) return line[line.length - 1];
+  const t = (k - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+  return [line[i - 1][0] + t * (line[i][0] - line[i - 1][0]), line[i - 1][1] + t * (line[i][1] - line[i - 1][1])];
+}
+// the line from a to b km along it, as the map takes it
+function lineBetween(line, a, b) {
+  const cum = kmAlong(line);
+  return [pointAtKm(line, a), ...line.filter((_, i) => cum[i] > a && cum[i] < b), pointAtKm(line, b)].map(ll);
+}
 function roadAt(runs, k) {
   const r = runs.find((x) => k >= x.from_km && k <= x.to_km);
   return r ? r.road : "";

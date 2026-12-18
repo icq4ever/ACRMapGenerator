@@ -153,11 +153,13 @@ function nowLike(o, entry) {
     const sr = state.preview && state.preview.side_roads;
     return sr ? { side: JSON.parse(JSON.stringify({ roads: sr.roads, zones: sr.zones || [] })) } : null;
   }
+  if (entry.variants) return { variants: variants.list.map(variants.raw) };
   if (entry.line) return { line: o.trace.map((c) => [...c]) };
   return { marks: o.marks.map((m) => ({ name: m.name, lat: m.lat, lon: m.lon })) };
 }
 async function applyEntry(o, entry) {
   if (entry.side) await restoreSide(o, entry.side);
+  else if (entry.variants) await variants.commit(o, entry.variants);
   else if (entry.line) await commitLine(o, entry.line);
   else await commitMarks(o, entry.marks);
 }

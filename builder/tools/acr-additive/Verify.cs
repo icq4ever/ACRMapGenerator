@@ -2,6 +2,7 @@ using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Engine;
 using CUE4Parse.UE4.Assets.Exports.Texture;
+using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.IO;
 using CUE4Parse.UE4.IO.Objects;
 using CUE4Parse.UE4.Objects.UObject;
@@ -111,6 +112,13 @@ internal static class Verify
                 C(name == v.Name && (v.Length is null || Math.Abs((float)j["Length"]! - v.Length.Value) < 1e-4)
                   && (string)j["Track"]!["Row"]! == s.Id,
                   $"  {v.Row}: Name '{name}', Length {(float)j["Length"]!}, Track {(string)j["Track"]!["Row"]!}");
+                if (v.DataLayers is { } layers)   // fork extension: its own data layers, as the game's rows have them
+                {
+                    var rows = Rows(van, "/Game/Data/Database/Main/Common/DT_DataLayers");
+                    var got = (j["DataLayers"]?["Common"]?["Value"] as Newtonsoft.Json.Linq.JArray ?? []).Select(x => (table: (string?)x["Table"], row: (string?)x["Row"])).ToList();
+                    C(got.Select(x => x.row).SequenceEqual(layers) && got.All(x => x.table == "DataLayers" && rows.ContainsKey(x.row!)),
+                      $"  {v.Row}: data layers {string.Join(", ", got.Select(x => x.row))} (rows of the game's DT_DataLayers)");
+                }
             }
             var levelPath = (string)Newtonsoft.Json.Linq.JObject.Parse(lv[s.Id])["AssetPathName"]!;
             var subPath = (string)Newtonsoft.Json.Linq.JObject.Parse(lv[s.Id])["SubPathString"]!;
@@ -126,9 +134,9 @@ internal static class Verify
                 var src = Newtonsoft.Json.Linq.JObject.Parse(Rows(van, DbTables[2])[MenuLocations.Surfaces[surface].variant]);
                 // fork extension: a mixed IR stage's SurfaceTypes is its own split (MenuSurfaces.cs), or the template's when the
                 // registry left it (MenuSurfaces.SelfCheck: the encoding did not match the game's own rows)
-                var split = MenuSurfaces.ExpectedSurfaceTypes(s.StageJson(irRoot));
                 foreach (var v in s.Variants)
                 {
+                    var split = MenuSurfaces.ExpectedSurfaceTypes(s, v, irRoot);
                     var j = Newtonsoft.Json.Linq.JObject.Parse(vr[v.Row]);
                     bool asSplit = split is not null && Newtonsoft.Json.Linq.JToken.DeepEquals(j["SurfaceTypes"], split);
                     C(MenuLocations.VariantSurfaceFields.All(f => Newtonsoft.Json.Linq.JToken.DeepEquals(j[f], asSplit && f == "SurfaceTypes" ? split : src[f])),
@@ -165,14 +173,14 @@ internal static class Verify
         {
             var tex = Rows(mod, TexturesTable);
             var container = $"{Prefix}_s_{s.Id.ToLowerInvariant()}_P";
-            foreach (var img in Menu.For(s))
+            foreach (var (img, kind) in Menu.Textures(s))   // fork extension: a variant's own too
             {
-                var key = Menu.TextureRow(s.Id, img.Kind);
+                var key = Menu.TextureRow(s.Id, kind);
                 var asset = tex.TryGetValue(key, out var j) ? (string)Newtonsoft.Json.Linq.JObject.Parse(j)["AssetPathName"]! : null;
-                var pkg = Menu.Package(s.Root, s.Id, img.Kind);
+                var pkg = Menu.Package(s.Root, s.Id, kind);
                 var owners = mIndex.TryGetValue(FPackageId.FromName(pkg).id, out var l) ? l.Select(x => x.Container).ToList() : [];
                 string what = "missing";
-                bool ok = asset == Menu.ObjectPath(s.Root, s.Id, img.Kind) && owners.Count == 1 && owners[0].StartsWith(container, StringComparison.OrdinalIgnoreCase)
+                bool ok = asset == Menu.ObjectPath(s.Root, s.Id, kind) && owners.Count == 1 && owners[0].StartsWith(container, StringComparison.OrdinalIgnoreCase)
                           && !van.TryGetGameFile(pkg + ".uasset", out _);
                 if (ok && mod.TryLoadPackage(pkg + ".uasset", out var p) && p.GetExports().OfType<UTexture2D>().SingleOrDefault() is { } t2d)
                 {
@@ -182,7 +190,7 @@ internal static class Verify
                          && t2d.Name == pkg[(pkg.LastIndexOf('/') + 1)..];
                 }
                 else ok = false;
-                C(ok, $"  menu {img.Kind}: DT_TracksTextures[{key}] -> {asset} in {string.Join(",", owners)}: {what}");
+                C(ok, $"  menu {kind}: DT_TracksTextures[{key}] -> {asset} in {string.Join(",", owners)}: {what}");
             }
             bool art = s.Menu.Art is not null;
             string Want(string kind, string vanillaRef) => art ? Menu.TextureRow(s.Id, kind) : vanillaRef;
@@ -193,7 +201,7 @@ internal static class Verify
               $"  DT_Tracks[{s.Id}]: Map -> {Ref(tr[s.Id], "Map")}, TrackImage -> {Ref(tr[s.Id], "TrackImage")}, LobbyTrackImage -> {Ref(tr[s.Id], "LobbyTrackImage")}");
             var vRows = Rows(van, BaseTables[2]);
             foreach (var v in s.Variants)
-                C(Ref(vr[v.Row], "MapSmall") == Menu.TextureRow(s.Id, "MapSmall") && Ref(vr[v.Row], "ElevationMap") == Menu.TextureRow(s.Id, "Elevation")
+                C(Ref(vr[v.Row], "MapSmall") == Menu.TextureRow(s.Id, v.Kind("MapSmall")) && Ref(vr[v.Row], "ElevationMap") == Menu.TextureRow(s.Id, v.Kind("Elevation"))
                   && Ref(vr[v.Row], "VariantImage") == Want("Banner", Ref(vRows[v.Template], "VariantImage"))
                   && Ref(vr[v.Row], "LobbyVariantImage") == Want("Lobby", Ref(vRows[v.Template], "LobbyVariantImage")),
                   $"  {v.Row}: MapSmall -> {Ref(vr[v.Row], "MapSmall")}, ElevationMap -> {Ref(vr[v.Row], "ElevationMap")}, " +
@@ -280,6 +288,52 @@ internal static class Verify
             .Select(i => io.ExportsLazy[i].Value).Single();
     }
 
+    /// fork extension: a stage with variants (acr-ref Variants.cs): the level they share is streamed in always and holds what is
+    /// drawn; each variant's data layer has one gameplay cell, which imports the variant's own pace notes, and its marshals' cells
+    /// (none without -Marshals), which import none; no cell loads with two drives.
+    static void CheckVariants(IFileProvider mod, StageSpec s, List<CUE4Parse.UE4.Assets.Exports.UObject> level, Action<bool, string> C)
+    {
+        var shared = $"{s.Level}/StageVisuals";
+        bool streamed = level.Any(e => e.ExportType == "LevelStreamingAlwaysLoaded" && e.GetOrDefault<FSoftObjectPath>("WorldAsset").AssetPathName.Text == $"{shared}.{s.Level[(s.Level.LastIndexOf('/') + 1)..]}");
+        bool drawn = mod.TryLoadPackage(shared + ".umap", out var sp) && sp.GetExports().Any(e => e.ExportType == "ProceduralMeshComponent" && e.Outer?.Name.Text == "AcrMgStage");
+        C(streamed && drawn, $"  variants: {shared} streamed in always {streamed}, with the stage's visuals {drawn}");
+        // a DT_DataLayers row -> the layer asset -> the level's data layer -> the cells that load with it
+        var assets = Rows(mod, "/Game/Data/Database/Main/Common/DT_DataLayers").ToDictionary(r => r.Key, r => r.Value);
+        var instances = level.Where(e => e.ExportType == "DataLayerInstanceWithAsset").ToDictionary(e => e.GetOrDefault<FPackageIndex>("DataLayerAsset").Name, e => e.Name);
+        var cells = level.Where(e => e.ExportType == "WorldPartitionRuntimeLevelStreamingCell" && e.Properties.Any(p => p.Name.Text == "LevelStreaming"))
+            .Select(e => (e.Name, layers: JsonConvert.SerializeObject(e.Properties.FirstOrDefault(p => p.Name.Text == "DataLayers")?.Tag))).ToList();
+        // the grid's top level: the cells there that are not spatially loaded load by their layers alone, wherever the car is
+        var top = level.Single(e => e.ExportType == "WorldPartitionRuntimeSpatialHash").GetOrDefault<FStructFallback[]>("StreamingGrids")
+            .SelectMany(g => g.GetOrDefault<FStructFallback[]>("GridLevels")[^1].GetOrDefault<FStructFallback[]>("LayerCells"))
+            .SelectMany(l => l.GetOrDefault<FPackageIndex[]>("GridCells")).Select(c => c.Name).ToHashSet();
+        var spatial = level.Where(e => e.ExportType == "WorldPartitionRuntimeLevelStreamingCell" && e.GetOrDefault<bool>("bIsSpatiallyLoaded")).Select(e => e.Name).ToHashSet();
+        var seen = new Dictionary<string, int>();
+        foreach (var v in s.Variants)
+        {
+            var hits = new List<string>();
+            foreach (var layer in v.DataLayers ?? [])
+                foreach (var (asset, name) in instances)
+                    if (assets.TryGetValue(layer, out var a) && a.Contains($"{asset}.{asset}\"")) hits.AddRange(cells.Where(c => c.layers.Contains(name)).Select(c => c.Name));
+            // the gameplay cell imports the pace notes; the others are the drive's marshals (Marshals.BuildDrives), with none
+            var found = hits.Select(h => (h, tables: mod.TryLoadPackage($"{s.Level}/_Generated_/{h}.umap", out var pkg) ? PaceTables(pkg) : null)).ToList();
+            var play = found.Where(f => f.tables is { Count: > 0 }).ToList();
+            var others = found.Where(f => f.tables is { Count: 0 }).Select(f => f.h).ToList();
+            string want = v.Ir is null ? $"DT_Pacenote{s.Id}Forward" : $"DT_Pacenote_{v.Ir}";
+            bool ok = play.Count == 1 && play[0].tables!.SequenceEqual([want]) && found.All(f => f.tables is not null);
+            C(ok, $"  {v.Row}: loads the cell {string.Join(", ", play.Select(f => f.h))}, with the pace notes {string.Join(", ", play.SelectMany(f => f.tables!))}"
+                + (others.Count > 0 ? $"; and {others.Count} without (the marshals): {string.Join(", ", others)}" : "")
+                + (found.Any(f => f.tables is null) ? $"; not in the mod: {string.Join(", ", found.Where(f => f.tables is null).Select(f => f.h))}" : ""));
+            var far = hits.Where(h => !top.Contains(h) || spatial.Contains(h)).ToList();
+            C(far.Count == 0, $"  {v.Row}: its {hits.Count} cells load by their layer alone{(far.Count > 0 ? ", but not " + string.Join(", ", far) : "")}");
+            foreach (var h in hits) seen[h] = seen.GetValueOrDefault(h) + 1;
+        }
+        var shared2 = seen.Where(kv => kv.Value > 1).Select(kv => kv.Key).ToList();
+        C(shared2.Count == 0, $"  variants: no cell loads with two drives{(shared2.Count > 0 ? ": " + string.Join(", ", shared2) : "")}");
+    }
+
+    static List<string> PaceTables(CUE4Parse.UE4.Assets.IPackage pkg) => pkg is CUE4Parse.UE4.Assets.IoPackage ip
+        ? ip.ImportedPackages.Value.Select(x => x?.Name ?? "").Where(n => n.Contains("/DT_Pacenote")).Select(n => n[(n.LastIndexOf('/') + 1)..]).ToList() : [];
+
     static void CheckLevel(IFileProvider mod, IFileProvider van, StageSpec s, Action<bool, string> C, Action<string> I)
     {
         var levelPkg = mod.LoadPackage(s.Level + ".umap");
@@ -306,6 +360,8 @@ internal static class Verify
         }
         C(streaming.Count > 0 && okCells == streaming.Count, $"  {streaming.Count} streaming cells: {okCells} load from the stage folder with matching WorldAsset{(bad.Count > 0 ? "; bad: " + string.Join("; ", bad.Take(4)) : "")}");
         C(backOk == streaming.Count, $"  {backOk}/{streaming.Count} cells point back at this level's runtime cell objects");
+
+        if (s.Variants.Any(v => v.Ir is not null)) CheckVariants(mod, s, exports, C);   // fork extension
 
         var avatar = exports.First(e => e.ExportType.Contains("TrackAvatar") && e.Properties.Any(p => p.Name.Text == "BakedData"));
         var baked = avatar.GetOrDefault<FSoftObjectPath>("BakedData");

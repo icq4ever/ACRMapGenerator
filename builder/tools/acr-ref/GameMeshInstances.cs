@@ -168,7 +168,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
     public JsonObject Write(LegacyPackage cell, TypeMappings mappings)
     {
         var rep = new JsonObject();
-        int actor = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportClass(e) == "SplinesActor");
+        var (actor, actorCls) = Owner(cell);   // fork extension: GameMeshInstances.StageActor.cs
         int root = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportOuter(e) == actor + 1 && cell.ExportName(e) == "Root");
         { int p = 0; if (Unv.ReadHeader(cell.GetExportData(root), ref p).Count != 0) throw new NotSupportedException($"{cell.ExportName(actor)}.Root has properties (not at the origin)"); }
         int engine = cell.FindImport("/Script/CoreUObject", "Package", 0, "/Script/Engine");
@@ -239,7 +239,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                              : $"{inst.Count} {SmcClass}s (no instancing: {why})") + (instanced && Cull(mesh) is { } cull ? $", fading out {cull.start / 100}-{cull.end / 100} m away" : "");   // fork extension
         }
         // the actor lists its new components (InstanceComponents) and creates them before it is serialized (CBS)
-        cell.SetExportData(actor, props.AppendInstanceComponents(cell.GetExportData(actor), "SplinesActor", comps));
+        cell.SetExportData(actor, props.AppendInstanceComponents(cell.GetExportData(actor), actorCls, comps));
         var deps = cell.ExportDeps(actor);
         int[] Of(string k) => deps.Where(d => d.kind == k).Select(d => d.index).ToArray();
         cell.SetExportDeps(actor, Of("SBS"), [.. Of("CBS"), .. comps], Of("SBC"), Of("CBC"));
@@ -599,9 +599,9 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         {
             game = openGame();
             var props = new Props(game.MappingsForGame!);
-            int actor = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportClass(e) == "SplinesActor");
+            var (actor, actorCls) = Owner(cell);   // fork extension: GameMeshInstances.StageActor.cs
             int root = Enumerable.Range(0, cell.ExportCount).Single(e => cell.ExportOuter(e) == actor + 1 && cell.ExportName(e) == "Root");
-            var instComps = ReadInstanceComponents(props, cell.GetExportData(actor));
+            var instComps = ReadInstanceComponents(props, actorCls, cell.GetExportData(actor));
             var actorCbs = cell.ExportDeps(actor).Where(d => d.kind == "CBS").Select(d => d.index).ToHashSet();
 
             var stage = ir.Objects;
@@ -707,7 +707,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             }
             int hismCount = listed.Count(c => c!["class"]!.GetValue<string>() == HismClass);
             C(found == listed.Count && owned == found && parsed == found,
-              $"game meshes by reference: {found} of {listed.Count} reported components in the cell, {owned} owned by the SplinesActor (InstanceComponents, created before it), " +
+              $"game meshes by reference: {found} of {listed.Count} reported components in the cell, {owned} owned by {cell.ExportName(actor)} (InstanceComponents, created before it), " +
               $"{parsed} parse to their end with their mesh, attached to its Root, CreationMethod Instance" + (problems.Count > 0 ? $"; {string.Join("; ", problems.Take(5))}" : ""));
             C(treeOk == hismCount, $"game meshes by reference: {treeOk} of {hismCount} instanced components' cluster trees cover every instance once and bound each placed mesh");
             C(cullOk == hismCount, $"game meshes by reference: {cullOk} of {hismCount} instanced components with the cull distances [objects] cover_cull_m gives their mesh ({culled} fading out)");   // fork extension
@@ -727,15 +727,15 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         return failures;
     }
 
-    static HashSet<int> ReadInstanceComponents(Props props, byte[] d)
+    static HashSet<int> ReadInstanceComponents(Props props, string cls, byte[] d)
     {
-        var (slot, _) = props.Slot("SplinesActor", "InstanceComponents", "ArrayProperty");
+        var (slot, _) = props.Slot(cls, "InstanceComponents", "ArrayProperty");
         int p = 0;
         var slots = Unv.ReadHeader(d, ref p);
         foreach (var s in slots.Where(s => !s.Zero && s.Index <= slot))
         {
             if (s.Index == slot) { int n = BitConverter.ToInt32(d, p); return Enumerable.Range(0, n).Select(i => BitConverter.ToInt32(d, p + 4 + 4 * i)).ToHashSet(); }
-            p += props.ValueSize("SplinesActor", s.Index, d, p);
+            p += props.ValueSize(cls, s.Index, d, p);
         }
         return [];
     }

@@ -9,6 +9,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IR stages (fork extension): a stage's variants (the Stage IR's `variants`: shorter, the other direction), up to 3 beside the full
+  stage, in one level and under one track (`docs/ir-stages.md`, Variants). A stage without them is built byte for byte as
+  before. A spec variant's `DataLayers` are written as the game lays them out: until now they did not read back.
+  With `-Marshals`, each drive has its own at its start and finish, in one of Hafren's cells loaded by that drive's
+  layer alone, wherever on the stage it is (`Marshals.BuildDrives`, `Variants.Unspatial`); stage-build and `-Verify` check it. With `-ReplayCameras`, each has its
+  own along its road, and each row its own start location.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
@@ -17,6 +23,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- IR stages (fork extension): stage-build's check of the native ground's box UVs no longer fails over a sliver of ground far from the
+  stage's origin, where the rounding of its corners alone (1/32 cm at 3.5 km) is more than the check allows. Such
+  triangles are counted in its line.
 - Menu (fork extension): a stage of one surface kind kept the clone template's Gravel in each sector's `SurfaceType`, so a
   Tarmac or Snow stage's sectors showed gravel in the menu. Every stage with a `Location.Surface` (IR stages, and DR2 France,
   Germany, Spain and Sweden) gets its kind now (`MenuSurfaces.cs`), checked first by a round trip of the game's own sector

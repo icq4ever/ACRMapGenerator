@@ -432,7 +432,7 @@ narrower than about one and a half of their sides breaks up or is gone, without 
 
 ### replay cameras (fork extension)
 
-`replay/cameras.json` says where the replay's TV cameras stand. `stage-build --replay-cameras 1` (the spec's
+`replay/cameras.json` says where the replay's TV cameras stand (a variant's are in `variants/<name>/replay/cameras.json`). `stage-build --replay-cameras 1` (the spec's
 `ReplayCameras`) reads it from the IR folder (`ReplayCameras.cs`); how a camera follows the car and zooms is the builder's.
 
 ```json

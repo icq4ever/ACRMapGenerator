@@ -19,15 +19,19 @@ internal static class MenuSurfaces
 {
     static readonly string[] Kinds = ["Gravel", "Tarmac", "Snow"];   // rows of DT_SurfaceTypes
 
-    /// The Stage IR's surface_mix as (kind, %) by share, largest first; null unless it has two kinds or more.
-    public static List<(string kind, double pct)>? Mix(string? stageJson)
+    /// The Stage IR's surface_mix as (kind, %) by share, largest first; null unless it has two kinds or more (atLeast).
+    public static List<(string kind, double pct)>? Mix(string? stageJson, int atLeast = 2)
     {
         if (stageJson is null || !File.Exists(stageJson)) return null;
         if (IrJson.Load(stageJson)["surface_mix"] is not JObject mix) return null;
         var list = mix.Properties().Where(p => Kinds.Contains(p.Name) && (double)p.Value > 0)
             .Select(p => (kind: p.Name, pct: (double)p.Value)).OrderByDescending(x => x.pct).ToList();
-        return list.Count > 1 ? list : null;
+        return list.Count >= atLeast ? list : null;
     }
+
+    /// A variant's split, of one kind too, when the stage is mixed; null otherwise (the template's is right).
+    static List<(string kind, double pct)>? Of(StageSpec s, StageSpec.VariantSpec v, string? irRoot) =>
+        Mix(s.StageJson(irRoot)) is null ? null : Mix(s.VariantJson(v, irRoot), atLeast: 1);
 
     /// The stage's length (m) and every kind's % of it (surface_mix), for a location's split; null without surface_mix.
     public static (double length, List<(string kind, double pct)> mix)? Share(string? stageJson)
@@ -189,16 +193,16 @@ internal static class MenuSurfaces
         int surfIdx = schema.IndexOf("DBTrackVariant", "SurfaceTypes"), sectorsIdx = schema.IndexOf("DBTrackVariant", "Sectors");
         foreach (var s in mixed)
         {
-            var json = s.StageJson(irRoot)!;
-            var mix = Mix(json)!;
-            var kinds = SectorKinds(json, new StageRoute(json).SectorEnds, mix[0].kind);
             foreach (var v in s.Variants)
             {
+                var json = s.VariantJson(v, irRoot)!;   // fork extension: each variant's own split
+                var mix = Of(s, v, irRoot)!;
+                var kinds = SectorKinds(json, new StageRoute(json).SectorEnds, mix[0].kind);
                 var r = vars[v.Row];
                 r.Set(surfIdx, SurfaceTypes(vars, mix));
                 r.Set(sectorsIdx, SectorSurfaces(r.Get(sectorsIdx).Bytes, kinds, vars, schema, schema.Property("DBTrackVariant", sectorsIdx)));
+                Console.WriteLine($"  menu {(v.Ir is null ? s.Id : v.Row)}: surfaces {string.Join(", ", mix.Select(x => $"{x.kind} {x.pct:0}%"))}; sectors {string.Join(", ", kinds)}");
             }
-            Console.WriteLine($"  menu {s.Id}: surfaces {string.Join(", ", mix.Select(x => $"{x.kind} {x.pct:0}%"))}; sectors {string.Join(", ", kinds)}");
         }
 
         var locs = t["TracksLocations"];
@@ -251,8 +255,8 @@ internal static class MenuSurfaces
         ((JArray?)variant["Sectors"] ?? []).Select(x => (string?)x["SurfaceType"]?["Row"]).ToList();
 
     /// verify: the variant's SurfaceTypes as the registry writes it ({Key: {Table, Row}, Value}), null for a stage of one kind.
-    public static JArray? ExpectedSurfaceTypes(string? stageJson) =>
-        Mix(stageJson) is { } mix
+    public static JArray? ExpectedSurfaceTypes(StageSpec s, StageSpec.VariantSpec v, string? irRoot) =>
+        Of(s, v, irRoot) is { } mix
             ? new JArray(mix.Select(x => new JObject { ["Key"] = new JObject { ["Table"] = "SurfaceTypes", ["Row"] = x.kind }, ["Value"] = (double)(float)x.pct }))
             : null;
 }

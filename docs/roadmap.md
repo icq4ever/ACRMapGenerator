@@ -52,8 +52,8 @@ release; #98: the builder's tools prebuilt in it).
 
 ## Next
 
-- **More stages from the same roads:** reverse variants (the same road driven the other way) and stage families
-  (stages sharing roads, terrain fetched once).
+- **More stages from the same roads:** stage families (stages sharing roads, terrain fetched once); for a stage's variants
+  (shorter, the other direction), rally signs placed for each.
 - **Road realism:** side-road stubs at junctions, verge material from aerial imagery and land cover (grass beside
   tarmac, gravel at tracks and lay-bys), track limits from the measured road edges, bridge decks and railings.
 - **Visual detail:** trees where there is no point cloud (from the canopy height model), the game's own ground

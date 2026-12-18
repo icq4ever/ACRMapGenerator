@@ -659,6 +659,19 @@ def test_a_start_narrower_than_the_rule_is_marked(builder, width, narrow):
         assert row["start_narrow_m"] == width
 
 
+def test_a_variants_narrow_start_is_marked_with_its_name(builder):
+    ir = builder / "ir" / "perafort_ss1"
+    (ir / "variants" / "short").mkdir(parents=True)
+    start = {"validation": {"start_line": {"grade": 0.01, "width_m": 5.1}}}
+    variants = [{"name": "short", "label": "Short", "file": "variants/short/stage.json"}]
+    (ir / "stage.json").write_text(json.dumps({"name": "SS1", **start, "variants": variants}), encoding="utf-8")
+    narrow = {"validation": {"start_line": {"grade": 0.01, "width_m": 3.9}}}
+    (ir / "variants" / "short" / "stage.json").write_text(json.dumps(narrow), encoding="utf-8")
+    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]
+    assert row["start_narrow_m"] == 3.9
+    assert row["start_narrow_of"] == "Short"
+
+
 def _ir_of(folder: Path, surface: str, segments: list[tuple[str, float]]) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     at, segs = 0.0, []

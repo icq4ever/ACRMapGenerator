@@ -26,9 +26,11 @@ src/acr_map_generator/
     planting.py    the stage file's [planting]: the trees planted by hand
     replay.py      the stage file's [replay]: the replay's cameras set by hand and turned off
     rally.py       the stage file's [rally] (the rally day): its schema, kinds and text
+    variants.py    the stage file's [[variants]] (other ways to drive the stage): where their points fall, the checks, the text
     trace.py       route files (GPX / KML / KMZ / GeoJSON): stage lines and placemark names (import-route)
     route_store.py a project's route: one <stage>/<stage>.route.geojson per stage, read as a route file
     placement.py   timing and surface points on a centreline (metres along it), with checks
+    section.py     how much of the line is built: the road kept before the start and after the finish or stop
     curve.py       the line for the build: a smooth curve through the drawn vertices, slips of the drawing dropped
     registry.py    data kinds, Provider protocol and each kind's (GridProvider, PointCloudProvider, ImageryProvider),
                    provider selection
@@ -85,6 +87,7 @@ src/acr_map_generator/
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
     banks.py         the ground beside the road averaged along it (BankGround), and where the mesh takes rows along a bank
     stage_ir.py      Stage IR (stage.json, collision.glb), sections, start rule
+    variants.py      the stage's [[variants]] in the Stage IR: the same road, shorter or read from its other end
     vista.py         distant scenery mesh
     ground_bake.py   ground colour tiles for the IR (render/ground_bake, schema ground_bake/1); dds.py BC1 writer
     land_cover.py    the land cover map for the IR (render/land_cover, schema land_cover/1) from the ground_classes tiles
@@ -94,7 +97,7 @@ src/acr_map_generator/
                      its IR objects and the tape's texture; rally_view.py the same for the app's map
     mesh_ground.py   heights on the collision mesh as built, for what is put on it piece by piece (the rally day)
     replay_cameras.py  the replay's cameras beside the road, where they see the car (replay/cameras.json, schema
-                     replay_cameras/1), from the Stage IR as written, round those set by hand ([replay])
+                     replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own too
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share

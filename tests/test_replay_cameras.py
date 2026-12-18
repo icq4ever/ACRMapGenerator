@@ -354,9 +354,34 @@ def test_the_step_comes_after_the_stage_ir_and_its_file_goes_with_it():
     assert pipeline.BY_NAME["replay_cameras"].deps == ("stage_ir",)
 
 
+def test_each_variant_has_cameras_of_its_own_along_its_road(tmp_path):
+    # the full stage 1500 m to the east; "back" drives its metres 1300 to 400 the other way
+    line = _straight(1500)
+    _ir(tmp_path, line, [("box", 850, -4, [900, 3, 0.4], 0.0)])  # a wall along the north side there
+    back = _ir(tmp_path / "variants/back", line[1300:399:-1]) / "stage.json"
+    ir = json.loads(back.read_text(encoding="utf-8"))
+    del ir["road_line"], ir["collision"]  # what a variant's file does not have
+    back.write_text(json.dumps(ir | {"variant": {"name": "back", "road_m": [1300.0, 400.0]}}), encoding="utf-8")
+    full = tmp_path / "stage.json"
+    ir = json.loads(full.read_text(encoding="utf-8"))
+    full.write_text(
+        json.dumps(ir | {"variants": [{"name": "back", "file": "variants/back/stage.json"}]}), encoding="utf-8"
+    )
+
+    hand = _hand([(900, 7, 2), (1450, 7, 2)])  # the second is past where "back" starts
+    r = rc.write_variants(rc.Placer(tmp_path), hand)["back"]
+    assert json.loads((tmp_path / "variants/back" / rc.FILE).read_text(encoding="utf-8")) == r
+    assert r["length_m"] == pytest.approx(900) and r["coverage"] == 1 and r["left_out"] == [1]
+    _in_order(r)
+    for c in r["cameras"]:
+        assert c["position"][0] == pytest.approx(1300 - c["at_m"], abs=0.2)  # from its own start, to the west
+        assert c["position"][2] > 0 and c["side"] == "left"  # south of the wall, which is on its left
+    assert [c["at_m"] for c in r["cameras"] if "fixed" in c] == pytest.approx([400], abs=6)
+
+
 def test_the_builder_reads_this_format():
     from acr_map_generator.install import folders
 
     text = (folders.BUILDER / "tools/acr-ref/ReplayCameras.cs").read_text(encoding="utf-8")
     assert f'Schema = "{rc.SCHEMA}"' in text
-    assert "Path.Combine(ir.Dir, " + ", ".join(f'"{p}"' for p in rc.FILE.split("/")) + ")" in text
+    assert "Path.Combine(ir.DriveDir, " + ", ".join(f'"{p}"' for p in rc.FILE.split("/")) + ")" in text

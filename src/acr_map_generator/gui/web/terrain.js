@@ -111,7 +111,7 @@ terrain.enter = function () {
   }
   $("route-views").hidden = true;
   state.routeStale = true;
-  const step1 = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight];
+  const step1 = [layers.route, layers.overview, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight];
   terrain.saved = step1.filter((g) => map.hasLayer(g));
   terrain.saved.forEach((g) => map.removeLayer(g));
   terrain.layer.addTo(map);
@@ -451,34 +451,9 @@ terrain.renderSurfaces = function () {
 };
 
 // --- along the route (preview().route, its km as the marks') ---
-terrain.cum = function () {
-  const p = terrain.preview;
-  if (!terrain._cum || terrain._cum.route !== p.route) terrain._cum = { route: p.route, km: cumulativeKm(p.route) };
-  return terrain._cum.km;
-};
-terrain.routeBetween = function (a, b) {
-  const p = terrain.preview;
-  const cum = terrain.cum();
-  const pts = [ll(terrain.pointAtKm(a))];
-  p.route.forEach((c, i) => {
-    if (cum[i] > a && cum[i] < b) pts.push(ll(c));
-  });
-  pts.push(ll(terrain.pointAtKm(b)));
-  return pts;
-};
-// [lon, lat] at km along the route
-terrain.pointAtKm = function (k) {
-  const r = terrain.preview.route;
-  const cum = terrain.cum();
-  if (k <= 0) return r[0];
-  for (let i = 1; i < r.length; i++) {
-    if (cum[i] >= k) {
-      const t = (k - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
-      return [r[i - 1][0] + t * (r[i][0] - r[i - 1][0]), r[i - 1][1] + t * (r[i][1] - r[i - 1][1])];
-    }
-  }
-  return r[r.length - 1];
-};
+terrain.cum = () => kmAlong(terrain.preview.route);
+terrain.routeBetween = (a, b) => lineBetween(terrain.preview.route, a, b);
+terrain.pointAtKm = (k) => pointAtKm(terrain.preview.route, k); // [lon, lat]
 // km along the route of the nearest point to a map point
 terrain.kmAt = function (latlng) {
   const r = terrain.preview.route;

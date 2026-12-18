@@ -106,6 +106,21 @@ internal static partial class Visuals
         return placed == 2;
     }
 
+    /// A stage with variants (Variants.cs): each one's own gantries, kept in its Drive until its gameplay cell is written.
+    /// All or none, as above.
+    static bool AddDriveGates(List<Variants.Drive> drives, Func<GameMeshInstances> make, StageBuild.Placement pl, Toml cfg, IReadOnlyList<ProcMesh.Section> ground)
+    {
+        bool all = true;
+        foreach (var d in drives)
+        {
+            d.Gates = make();
+            d.GatesReport = new JsonObject();
+            all &= AddGameGates(d.Gates, d.Ir, pl, cfg, d.GatesReport, ground);
+        }
+        if (!all) foreach (var d in drives) d.Gates = null;
+        return all;
+    }
+
     /// Corners and centre of a leg's footprint in plan (UE cm), side -1 the left leg, +1 the right one.
     static List<Vector2> LegFootprint(GameGate gate, int side)
     {

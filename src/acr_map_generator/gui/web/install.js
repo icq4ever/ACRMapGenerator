@@ -490,13 +490,16 @@ function failureText(j, states) {
 }
 
 // a stage whose start is narrower than the build's rule (install.start_min_width): the game may not start it (#90)
+// (start_narrow_of: the variant whose start it is, Route's Variants)
 function narrowText(s) {
-  return t("install.narrow", { width: s.start_narrow_m.toFixed(2) });
+  const width = s.start_narrow_m.toFixed(2);
+  return s.start_narrow_of ? t("install.narrow.variant", { width, variant: s.start_narrow_of }) : t("install.narrow", { width });
 }
 function startsOk(list) {
   const narrow = list.filter((o) => (installRow(o) || {}).start_narrow_m != null);
   if (!narrow.length) return true;
-  const lines = narrow.map((o) => `${shown(o)}: ${installRow(o).start_narrow_m.toFixed(2)} m`).join("\n");
+  const line = (r) => (r.start_narrow_of ? `${r.start_narrow_m.toFixed(2)} m (${r.start_narrow_of})` : `${r.start_narrow_m.toFixed(2)} m`);
+  const lines = narrow.map((o) => `${shown(o)}: ${line(installRow(o))}`).join("\n");
   return confirm(t("install.narrow.confirm", { lines }));
 }
 

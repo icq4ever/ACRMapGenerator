@@ -55,6 +55,8 @@ button {
 }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button:disabled { opacity: .5; cursor: default; }
+/* a marker let go over one: a disabled button swallows the mouse's release, and the drag would go on */
+.leaflet-dragging button:disabled { pointer-events: none; }
 select { font: inherit; padding: 2px 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
 .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
@@ -70,6 +72,20 @@ aside { overflow-x: hidden; }
   box-shadow: 0 0 0 1px rgba(127, 127, 127, .6); }
 #errors div { color: var(--error); margin: 6px 0; }
 #warnings li { color: var(--warn); display: block; }
+/* Route's variants, under the stage chosen in the tree: a row each, the one on the map with what can be done to it */
+.tree ul.variants { display: block; margin-left: 25px; padding-left: 5px; border-left: 1px solid var(--line); }
+.variants .heads { width: 14px; flex: none; text-align: center; color: var(--muted); }
+.variants .on { background: var(--sel); border-radius: 5px; }
+.variants .on .node:hover { background: none; }
+.variants .on .name, .variants .on .heads { font-weight: 600; }
+.variants .name { flex: 1; min-width: 0; }
+.variants input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; }
+.variants .todo, .variants .error, .variants .muted { padding: 0 6px 6px 24px; }
+.variants .todo { display: flex; flex-wrap: wrap; gap: 5px; padding-left: 4px; padding-right: 0; }
+.variants .todo.add { padding: 4px; }
+.variants .todo button { padding: 2px 6px; font-size: 12px; }
+.variants .muted { font-size: 12px; }
+.variants .error { color: var(--error); }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 #written { margin-top: 6px; word-break: break-all; }
 #map-wrap { flex: 1; position: relative; min-width: 0; }

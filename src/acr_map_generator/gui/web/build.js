@@ -40,7 +40,7 @@ build.enter = function () {
   $("route-views").hidden = true;
   layersControl.getContainer().classList.add("step2");
   state.routeStale = true;
-  const step1 = [layers.route, layers.marks, layers.osm, layers.drawn, layers.side, ...Object.values(lidarLayers), highlight, lineLayer, measure.layer];
+  const step1 = [layers.route, layers.marks, layers.osm, layers.drawn, layers.side, layers.variant, ...Object.values(lidarLayers), highlight, lineLayer, measure.layer];
   build.saved = step1.filter((g) => map.hasLayer(g));
   build.saved.forEach((g) => map.removeLayer(g));
   build.layer.addTo(map);

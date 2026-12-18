@@ -1306,6 +1306,30 @@ class Session:
         self._edit_stage_file(st.name, lambda text: set_text(text, {"objects": objects}))
         return self.rally_view(key) | {"notes": notes}
 
+    # --- other ways to drive the stage (GUI Route step): [[variants]] ---
+    def variants(self, key: str) -> dict:
+        """The stage's variants on its line as it is now (core.variants.view): {"variants": [...], "full_m":
+        the full stage's length, "most": how many it may have, "file": it has a stage file to keep them in}."""
+        from .core.crs import stage_crs
+        from .core.variants import view
+
+        st = self.stage(key)
+        if not stage_exists(st.stage_id):
+            return {"variants": [], "most": stage_mod.MAX_VARIANTS, "file": False}
+        cfg = stage_mod.parse_stage_file(stage_mod.terrain_text(st.stage_id), stage_file_for(st.stage_id))
+        o = self.outline(key)
+        crs = cfg.terrain.crs or stage_crs(*o["trace"][0], cfg.location.country)
+        return view(cfg.variants, o["trace"], o["marks"], crs) | {"most": stage_mod.MAX_VARIANTS, "file": True}
+
+    def set_variants(self, key: str, variants: list[dict]) -> dict:
+        """The stage's variants, the whole list as edited in the app (core.variants.set_text), into its draft with the
+        Terrain step's edits (the stage file on Save); as variants()."""
+        from .core.variants import set_text
+
+        st = self._roadside_stage(key)
+        self._edit_stage_file(st.name, lambda text: set_text(text, variants))
+        return self.variants(key)
+
     # --- trees planted by hand (GUI Props step): [planting] ---
     def planting(self, key: str) -> dict:
         """The stage's trees planted by hand: {"trees": [{at, kind, height}], "most": how many it may have}."""

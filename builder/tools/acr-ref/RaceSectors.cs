@@ -137,6 +137,14 @@ internal static class RaceSectors
         return found[0];
     }
 
+    /// fork extension: the actors of the level's list that holds the given ones (export indices; no null entries).
+    internal static List<int> Actors(LegacyPackage cell, int level, int[] must)
+    {
+        var (at, n) = ActorList(cell, level, must, cell.ExportCount);
+        var d = cell.GetExportData(level);
+        return [.. Enumerable.Range(0, n).Select(k => BitConverter.ToInt32(d, at + 4 + 4 * k)).Where(v => v > 0).Select(v => v - 1)];
+    }
+
     /// The level's data with the new actors added to its actor list.
     internal static byte[] WithActors(LegacyPackage cell, int level, int[] must, List<int> add)
     {

@@ -57,6 +57,13 @@ internal static class Menu
     ];
 
     public static IEnumerable<Image> For(StageSpec s) => Images.Where(i => !i.Art || s.Menu?.Art is not null);
+    /// fork extension: the images a variant of the IR has of its own (the track's map and the art are the stage's).
+    static readonly string[] OwnKinds = ["MapSmall", "Elevation"];
+
+    /// fork extension: every texture of the stage with its kind in the names: the stage's, then each variant's own.
+    public static IEnumerable<(Image img, string kind)> Textures(StageSpec s) => For(s).Select(i => (i, i.Kind))
+        .Concat(s.Variants.Where(v => v.Ir is not null).SelectMany(v => Images.Where(i => OwnKinds.Contains(i.Kind)).Select(i => (i, v.Kind(i.Kind)))));
+
     public static string Package(string root, string id, string kind) => $"{root}/Stages/{id}/Menu/T_{id}_{kind}";
     public static string ObjectPath(string root, string id, string kind) => $"{Package(root, id, kind)}.T_{id}_{kind}";
     public static string TextureRow(string id, string kind) => $"{id}_{kind}";
@@ -93,6 +100,18 @@ internal static class Menu
             if (preview is null) continue;
             Dds.WritePng(Path.Combine(preview, $"{id}.{img.Kind}.png"), img.W, img.H, img.Format == "PF_BC7" ? Bc7(payload, img.W, img.H) : rgba);
             if (!img.Art) Dds.WritePng(Path.Combine(preview, $"{id}.{img.Kind}.ondark.png"), img.W, img.H, OnBackground(rgba, 0x28303C));
+        }
+        // fork extension: the IR's variants, each its own map and elevation profile
+        foreach (var name in (IrJson.Load(Path.Combine(o.Named["ir"], "stage.json"))["variants"] as JArray ?? []).Select(x => (string)x["name"]!))
+        {
+            var vr = new StageRoute(Path.Combine(o.Named["ir"], "variants", name, "stage.json"));
+            foreach (var img in Images.Where(i => OwnKinds.Contains(i.Kind)))
+            {
+                var rgba = (img.Kind == "MapSmall" ? MenuArt.VariantMap(vr, r) : MenuArt.Elevation(vr)).Rgba8();
+                var path = UiTexture.Write(o.Named["legacy"], img.Template, Package(root, id, $"{name}_{img.Kind}"), img.W, img.H, img.Format, Swap((byte[])rgba.Clone()), o.Named["out"]);
+                Console.WriteLine($"menu {name} {img.Kind}: {path}");
+                if (preview is not null) Dds.WritePng(Path.Combine(preview, $"{id}.{name}.{img.Kind}.ondark.png"), img.W, img.H, OnBackground(rgba, 0x28303C));
+            }
         }
         if (preview is not null)
         {

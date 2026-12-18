@@ -127,5 +127,6 @@
   "install.failed.kept": "The game still has the one installed before.",
   "install.failed.notIn": "Nothing of it went into the game.",
   "install.narrow": "The road at the start is {{width}} m wide: under 4.5 m the game may not start the stage. Widen it in Route (W) or move the start, then Update.",
+  "install.narrow.variant": "The road at the start of {{variant}} is {{width}} m wide: under 4.5 m the game may not start it. Widen the road there in Route (W) or move that variant's start, then Update.",
   "install.narrow.confirm": "The road at the start is narrower than 4.5 m:\n{{lines}}\n\nThe game may not start these stages. Install anyway?"
 }
