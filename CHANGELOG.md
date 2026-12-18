@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **The stage's own start in the game's menu** (6 · Menu, #412): its latitude and longitude where the timing starts,
   instead of a place in Wales on every stage. Install again to see it.
+- **Quicker placing of the rally items by hand** (3 · Props, #420): what a tool puts is seen under the cursor, with its
+  model and colour, and Shift with the mouse wheel turns it 15° a step (Q and E 5°, with Shift 1°) before the click, as it
+  turns the one picked. The turn is kept from the road, so the next ones follow its bends. R takes the last tool again, with
+  its model, colour and turn, or adds another like the one picked. The tool's card chooses the model and the colour before
+  placing.
+- **Spectator groups that are not all alike** (3 · Props, #420): each one stands another way, and Shuffle on its card
+  changes it.
 
 ### Fixed
 

@@ -288,6 +288,8 @@ async function afterSave(r, what) {
 
 async function saveFile() {
   if (!state.file || !(await applyLocation())) return;
+  rally.settle(); // a turn still shown only is saved too
+  await rally.queue;
   if (!anyEdits()) return;
   try {
     let r = await api("save");

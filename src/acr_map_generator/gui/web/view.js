@@ -378,8 +378,9 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
-  if (inField || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
+  // Esc ends a tool from its card's fields too
+  if ((inField && !(k === "escape" && f.closest(".rally-card"))) || e.ctrlKey || e.altKey || e.metaKey) return;
   if (state.stepNo === STEP.notes && !notes.drive && k === " " && !e.repeat) {
     e.preventDefault();
     return notes.playToggle(); // Map: play / pause the calls along the road

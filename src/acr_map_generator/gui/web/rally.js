@@ -3,7 +3,9 @@
 // bales with chevrons, its boards and cones (rally_kinds.js). The rules place them (the build does, until something is
 // changed here); from the first change on, what is on the map is what is built, like the roadside's runs.
 // Everything is free on the map, on the road too: a click with its tool (view.js PROP_SETS) puts one there, dragging
-// moves it, the handle of the one picked turns it, its card changes which way its chevrons point. A tape or crowd barriers are drawn point
+// moves it, the handle of the one picked turns it, its card changes which way its chevrons point. What the tool would
+// put is seen under the cursor (rally.ghost); Shift and the wheel, Q and E turn it, or the one picked; R takes the last
+// tool again, or puts another like the one picked (#420). A tape or crowd barriers are drawn point
 // by point (the last one again, or Enter, finishes) and changed by its points.
 // Each change goes into the stage's Terrain draft (set_rally; the stage file on Save); Ctrl+Z undoes it (terrain.undo).
 // terrain.js calls load, render, draw, startAdd, cancelAdd.
@@ -13,7 +15,8 @@ const rally = {
   label: null, // the stage whose rally day `data` is
   data: null, // rally_view(): {config, groups, placed, objects, notes}
   layer: L.layerGroup(), // in terrain.layer: redrawn with it
-  adding: null, // {kind, heading} or, a line (RALLY_LINES), {kind, color, pts, rubber}
+  adding: null, // {kind, turn, model, color, next, at} (startAdd) or, a line (RALLY_LINES), {kind, color, pts, rubber}
+  ghost: L.layerGroup(), // what the next click puts, under the cursor
   hl: null, // the object picked: its index
   handle: null, // what turns it
   marks: {}, // index -> what draws it: its marker, or a line's polylines (rally_groups.js moves them together)
@@ -50,6 +53,7 @@ rally.kept = () => ({ ...rally.data.config, objects: rally.data.placed ? rally.d
 rally.remember = (o, before) => (terrain.undo[o.label] = terrain.undo[o.label] || []).push({ rally: before });
 // the map shows it at once (fn changes a copy of the list), the draft gets it in its turn
 rally.change = function (fn, what) {
+  rally.settle();
   const o = state.stage;
   if (rally.busy) {
     setStatus(t("props.status.wait"));
@@ -74,6 +78,7 @@ rally.change = function (fn, what) {
 };
 // what the server works out: some kinds by the rules, the settings, an undo
 rally.ask = function (call, args, what, undo = true) {
+  rally.settle();
   const o = state.stage;
   rally.hl = null;
   rally.closeCard();
@@ -212,6 +217,7 @@ $("rally-shuffle").onclick = () => rally.public({ seed: (rally.data.config.seed 
 // --- the map ---
 const metresPerPixel = () => (156543.034 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / 2 ** map.getZoom();
 const RALLY_FAR = 16; // below this zoom they are dots
+const RALLY_REACH = 190; // m from the road: the build leaves out what is more than 200 m away
 const RALLY_BADGE = 20; // px: a badge's size; one bigger than this on the map is drawn at its size instead
 // a kind's picture for its badge: a board's without the board (view.js SIGN_ART), the others' as on the tools
 // the number one reads, or the way an arrow points, shows as such (rally_kinds.js RALLY_WAYS)
@@ -268,7 +274,7 @@ rally.draw = function () {
   rally.marks = {};
   rally.handle = null;
   if (!rally.on() || !rally.here() || rally.label !== (state.stage || {}).label || !boxOn("rally")) {
-    if (planting.hl === null && !planting.adding) rally.box.hidden = true; // its card goes with them
+    if (planting.hl === null && !rally.toolHasCard()) rally.box.hidden = true; // its card goes with them
     return; // hidden: the legend's box
   }
   rally.layer.addTo(terrain.layer);
@@ -403,20 +409,54 @@ const RallyCard = L.Control.extend({
   onAdd() {
     rally.box = el("div", { className: "rally-card", hidden: true });
     L.DomEvent.disableClickPropagation(rally.box);
+    // a button its own click redraws is gone when Leaflet looks where the click was: the tool would put one there
+    rally.box.addEventListener("click", (e) => e.stopPropagation());
     L.DomEvent.disableScrollPropagation(rally.box);
     return rally.box;
   },
 });
 new RallyCard().addTo(map);
 rally.closeCard = function () {
-  rally.box.hidden = true;
+  if (!rally.toolHasCard()) rally.box.hidden = true; // a tool's stays with it (an undo)
   rally.unpick();
   planting.unpick(); // a tree's card is in the same box
 };
 rally.pick = function (i) {
+  rally.settle();
   rally.hl = i;
   rally.draw();
   rally.card(i);
+};
+// the tool that puts one at a click (not a line's), while it is on: its rally.adding
+rally.placing = () => (rally.adding && !rally.adding.pts ? rally.adding : null);
+rally.toolHasCard = () => !!(rally.placing() || planting.adding);
+// a card in the box: its × ends the tool it is of, or closes the one picked's
+rally.showCard = function (name, color, rows) {
+  const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
+  close.onclick = () => (rally.toolHasCard() ? terrain.cancelAdd() : rally.closeCard());
+  rally.box.replaceChildren(el("div", { className: "rally-card-head" }, el("i", { style: `background:${color}` }), el("b", { textContent: name }), close), ...rows);
+  rally.box.hidden = false;
+};
+const cardColor = (kind) => (RALLY_CATEGORIES[rallyCategory(kind)] || RALLY[kind]).color;
+// a card's models and colours, the one on marked; set: what a click on another does
+rally.modelGrid = function (names, on, set) {
+  const grid = el("div", { className: "rally-models", style: `grid-template-columns:repeat(${names.length % 3 ? Math.min(names.length, 4) : 3},1fr)` });
+  for (const model of names) {
+    const b = el("button", { textContent: rally.modelName(model), className: model === on ? "on" : "" });
+    b.onclick = () => set(model);
+    grid.append(b);
+  }
+  return grid;
+};
+rally.paintRow = function (paints, on, set) {
+  const row = el("div", { className: "row tight" }, t("props.card.color"), " ");
+  for (const color of paints) {
+    const name = t(`props.card.color.${color}`);
+    const b = el("button", { className: `paint${color === on ? " on" : ""}`, title: name, ariaLabel: name, style: `background:${RALLY_PAINT[color]}` });
+    b.onclick = () => set(color);
+    row.append(b);
+  }
+  return row;
 };
 rally.card = function (i) {
   terrain.gap.close(); // one card at a time
@@ -459,15 +499,7 @@ rally.card = function (i) {
       rally.card(i);
     };
     const names = Object.keys(models);
-    const colours = el("div", { className: "row tight" }, t("props.card.color"), " ");
-    for (const color of models[look.model]) {
-      const name = t(`props.card.color.${color}`);
-      const b = el("button", { className: `paint${color === look.paint ? " on" : ""}`, title: name, ariaLabel: name, style: `background:${RALLY_PAINT[color]}` });
-      b.onclick = () => change({ model: look.model, color }, "props.did.coloured");
-      colours.append(b);
-    }
-    rows.unshift(colours);
-    if (models[look.model].length < 2) rows.shift();
+    if (models[look.model].length > 1) rows.unshift(rally.paintRow(models[look.model], look.paint, (color) => change({ model: look.model, color }, "props.did.coloured")));
     if (o.kind === "ambulance") {
       const own = rally.data.livery.own ? rally.data.livery.model : null; // the stage's country's
       const pick = el("select");
@@ -484,14 +516,8 @@ rally.card = function (i) {
       rows.unshift(el("label", { className: "row tight" }, t("props.card.livery"), " ", pick));
       if (!own) rows.splice(1, 0, el("div", { className: "muted small", textContent: t("props.card.livery.none") }));
     } else if (names.length > 1) {
-      const kinds = el("div", { className: "rally-models", style: `grid-template-columns:repeat(${names.length % 3 ? Math.min(names.length, 4) : 3},1fr)` });
-      for (const model of names) {
-        const b = el("button", { textContent: rally.modelName(model), className: model === look.model ? "on" : "" });
-        // another model keeps the colour where it has it
-        b.onclick = () => change({ model, color: models[model].includes(look.paint) ? look.paint : models[model][0] }, "props.did.model");
-        kinds.append(b);
-      }
-      rows.unshift(kinds);
+      // another model keeps the colour where it has it
+      rows.unshift(rally.modelGrid(names, look.model, (model) => change({ model, color: models[model].includes(look.paint) ? look.paint : models[model][0] }, "props.did.model")));
     }
   }
   if (d.other) {
@@ -508,32 +534,26 @@ rally.card = function (i) {
     rows.unshift(arrows);
   }
   const more = el("button", { textContent: t("props.card.more"), title: t("props.card.more.title") });
-  more.onclick = () => rally.startAdd(o.kind, o.heading, o);
+  more.onclick = () => rally.oneMore(i);
   const del = el("button", { textContent: t("props.card.remove") });
   del.onclick = () => rally.remove(i);
   rows.push(el("div", { className: "row tight" }, more, del));
-  const cat = RALLY_CATEGORIES[rallyCategory(o.kind)];
-  const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
-  close.onclick = () => rally.closeCard();
-  const head = el("div", { className: "rally-card-head" }, el("i", { style: `background:${cat ? cat.color : d.color}` }), el("b", { textContent: d.name }), close);
-  rally.box.replaceChildren(head, ...rows);
-  rally.box.hidden = false;
+  rally.showCard(d.name, cardColor(o.kind), rows);
 };
 rally.unpick = function () {
   if (rally.hl === null) return;
+  rally.settle();
   rally.hl = null;
   if (rally.here()) rally.draw();
 };
-// beside everything: nothing picked. A card's button that wrote the card anew is out of the page by the time the map
-// hears its click, which is not one beside it
-map.on("click", (e) => !rally.adding && !planting.adding && e.originalEvent.target.isConnected && rally.closeCard());
+map.on("click", () => !rally.adding && !planting.adding && rally.closeCard()); // beside everything: nothing picked
 map.on("zoomend", () => rally.here() && rally.draw());
 map.on("moveend", () => rally.here() && rally.drawn && !rally.drawn.contains(map.getBounds()) && rally.draw());
 
 // the way one looks when put at a place: signs and the chicane at the cars, vehicles along the road, people at the
-// road, a no-public sign away from it
-rally.facing = function (kind, at) {
-  const { i, side } = terrain.at(at);
+// road, a no-public sign away from it. There: the road at that place, where it is known already
+rally.facing = function (kind, at, there = terrain.at(at)) {
+  const { i, side } = there;
   const L_ = terrain.view.line;
   const a = Math.max(i - 1, 0),
     b = Math.min(i + 1, L_.m.length - 1);
@@ -544,15 +564,28 @@ rally.facing = function (kind, at) {
 };
 
 // --- adding: the kind stays picked, each click one more; Esc ends ---
-// like: one whose model and colour each has; without, a vehicle's are picked by chance (they stay as put: its card)
-rally.startAdd = function (kind, heading = null, { model, color } = {}) {
+// like: {turn, model, color} each one has (one more like it, R): turn in degrees from the way it looks by itself
+// (rally.facing), so it goes with the road's bends; without a model, a vehicle's is picked by chance (it stays as put:
+// its card)
+rally.startAdd = function (kind, like = null) {
   if (!rally.data || !rally.data.config || !terrain.view || !terrain.view.built) return setStatus(t("props.status.fetchFirst"));
   if (!rally.on()) return setStatus(t("props.status.turnOn"));
-  if (rally.adding && rally.adding.kind === kind && heading === null) return terrain.cancelAdd();
+  if (rally.adding && rally.adding.kind === kind && !like) return terrain.cancelAdd();
+  let { turn = 0, model, color } = like || {};
   terrain.cancelAdd(true);
   terrain.gap.close();
   rally.closeCard();
-  rally.adding = RALLY_LINES.includes(kind) ? { kind, color, pts: [], rubber: null } : { kind, heading, model, color };
+  // the last one made; a vehicle's stay open: by chance (rally.nextLook)
+  if (!model && rally.choices(kind) && !RALLY_CARS.includes(kind)) ({ model, paint: color } = rally.looks({ kind, ...rally.last[kind] }));
+  rally.adding = RALLY_LINES.includes(kind) ? { kind, color, pts: [], rubber: null } : { kind, turn, model, color, at: null };
+  terrain.lastAdd = { kind, like: rally.adding }; // as it is when it ends, for R
+  if (rally.placing()) {
+    rally.nextLook();
+    rally.toolCard();
+    rally.ghost.addTo(map);
+    map.on("mouseout", rally.ghostOff);
+    map.on("zoomend", rally.ghostDraw); // its size there
+  }
   terrain.addButtons().forEach((b) => b.classList.toggle("active", b.dataset.add === kind));
   map.getContainer().style.cursor = "crosshair";
   map.on("click", rally.addClick);
@@ -563,23 +596,13 @@ rally.addClick = function (e) {
   const a = rally.adding;
   if (!a) return;
   const at = [e.latlng.lng, e.latlng.lat];
-  const L_ = terrain.view.line;
-  const { i } = terrain.at(e.latlng);
-  if (map.distance(e.latlng, [L_.lat[i], L_.lon[i]]) > 190) return setStatus(t("props.status.tooFar"));
-  if (a.kind === GROUP_KIND) return rally.addGroup(e.latlng);
+  const there = terrain.at(e.latlng);
+  if (there.away > RALLY_REACH) return setStatus(t("props.status.tooFar"));
   if (!a.pts) {
-    const o = { kind: a.kind, at, heading: a.heading === null ? rally.facing(a.kind, e.latlng) : a.heading };
-    const models = rally.data.models && rally.data.models[a.kind];
-    if (a.kind === "ambulance") {
-      if (a.model) o.model = a.model; // else the stage's country's
-    } else if (models) {
-      const any = (list) => list[Math.floor(Math.random() * list.length)];
-      // a vehicle by chance; the others as the last one was made
-      const like = a.model ? a : RALLY_CARS.includes(a.kind) ? {} : rally.last[a.kind] || { model: Object.keys(models)[0] };
-      o.model = like.model || any(Object.keys(models));
-      o.color = like.color || (like.model ? models[o.model][0] : any(models[o.model]));
-    }
-    return rally.change((list) => list.push(o), t("props.did.added", { name: RALLY[a.kind].name }));
+    const put = rally.nextAt(e.latlng, there); // as the ghost shows it
+    rally.change((list) => list.push(...put), t("props.did.added", { name: RALLY[a.kind].name }));
+    rally.nextLook();
+    return rally.ghostOff(); // the one put is there now: seen again as the mouse moves on
   }
   const last = a.pts[a.pts.length - 1];
   if (last && map.latLngToContainerPoint([last[1], last[0]]).distanceTo(map.latLngToContainerPoint(e.latlng)) < 10) return rally.finishLine();
@@ -589,7 +612,14 @@ rally.addClick = function (e) {
 };
 rally.addMove = function (e) {
   const a = rally.adding;
-  if (!a || !a.pts || !a.pts.length) return;
+  if (!a) return;
+  if (!a.pts) {
+    // none over the map's buttons and cards, nor over an item: a click there picks that one
+    if (e.originalEvent.target.closest(".leaflet-control, .rally-mk")) return rally.ghostOff();
+    a.at = e.latlng;
+    return rally.ghostDraw();
+  }
+  if (!a.pts.length) return;
   const pts = [...a.pts.map((p) => [p[1], p[0]]), e.latlng];
   if (!a.rubber) a.rubber = L.polyline(pts, { color: a.kind === "tape" ? TAPE_COLORS[a.color || ""] : RALLY[a.kind].casing, weight: 4, dashArray: "7 7", interactive: false }).addTo(map);
   else a.rubber.setLatLngs(pts);
@@ -607,27 +637,191 @@ rally.cancelAdd = function (quiet) {
   if (!a) return;
   if (a.rubber) map.removeLayer(a.rubber);
   rally.adding = null;
+  if (!a.pts) {
+    rally.ghost.clearLayers().remove();
+    map.off("mouseout", rally.ghostOff);
+    map.off("zoomend", rally.ghostDraw);
+    rally.box.hidden = true; // the tool's card
+  }
   map.off("click", rally.addClick);
   map.off("mousemove", rally.addMove);
   map.getContainer().style.cursor = "";
   terrain.addButtons().forEach((b) => b.classList.remove("active"));
   if (!quiet) setStatus(t("props.status.done", { name: RALLY[a.kind].name }));
 };
+// a kind's models and their colours, to choose from or by chance; an ambulance's is its country's
+rally.choices = (kind) => kind !== "ambulance" && rally.data.models && rally.data.models[kind];
+// the look of the next one, as the ghost shows it and the click puts it: the tool's, by chance what it has none of;
+// a group's people stand another way each time
+rally.nextLook = function () {
+  const a = rally.adding;
+  const models = rally.choices(a.kind);
+  const any = (list) => list[Math.floor(Math.random() * list.length)];
+  a.next = a.model ? { model: a.model } : {};
+  if (a.kind === GROUP_KIND) a.seed = rally.newSeed();
+  if (models) {
+    const model = a.model || any(Object.keys(models));
+    a.next = { model, color: a.color || any(models[model]) };
+  }
+};
+// what a click there puts: one object, or a group's; there: terrain.at of it
+rally.nextAt = function (latlng, there) {
+  const a = rally.adding;
+  const at = [latlng.lng, latlng.lat];
+  const group = a.kind === GROUP_KIND;
+  const heading = groupTurn(rally.facing(group ? "spectator" : a.kind, latlng, there) + a.turn);
+  if (!group) return [{ kind: a.kind, at, heading, ...a.next }];
+  const number = 1 + rally.data.objects.reduce((m, o) => Math.max(m, o.group || 0), 0);
+  return rally.makeGroup(at, heading, rally.groupSize, number, a.seed);
+};
+rally.ghostOff = function () {
+  if (rally.adding) rally.adding.at = null;
+  rally.ghost.clearLayers();
+};
+const turnText = (turn) => `${turn > 180 ? Math.round((turn - 360) * 10) / 10 : turn}°`; // -15 for 345
+let ghostAsked = false; // once a frame: the mouse sends more
+rally.ghostDraw = function () {
+  if (ghostAsked) return;
+  ghostAsked = true;
+  requestAnimationFrame(() => {
+    ghostAsked = false;
+    const a = rally.placing();
+    rally.ghost.clearLayers();
+    if (!a || !a.at || !rally.here()) return;
+    const there = terrain.at(a.at);
+    if (there.away > RALLY_REACH) return; // a click puts none there
+    const look = { interactive: false, keyboard: false, opacity: 0.7, zIndexOffset: 1000 };
+    for (const o of rally.nextAt(a.at, there)) {
+      if (o.line) for (const l of rally.lineLook(o, o.line.map((p) => [p[1], p[0]]), { opacity: 0.7 })) l.addTo(rally.ghost);
+      else L.marker([o.at[1], o.at[0]], { ...look, icon: rally.icon(o, false) }).addTo(rally.ghost);
+    }
+    if (a.turn) L.marker(a.at, { ...look, opacity: 1, zIndexOffset: 2000, icon: L.divIcon({ className: "rally-ghost-turn", iconSize: [0, 0], html: `<span>${turnText(a.turn)}</span>` }) }).addTo(rally.ghost);
+  });
+};
+// the next ones turned, by the keys, the wheel or the tool's card
+rally.turnNext = function (by) {
+  const a = rally.adding;
+  a.turn = by === null ? 0 : groupTurn(a.turn + by);
+  rally.toolCard();
+  rally.ghostDraw();
+};
+// the tool's card: what the next ones are, and how far they are turned from the way they look by themselves
+rally.toolCard = function () {
+  const a = rally.adding;
+  const rows = [];
+  const again = () => {
+    rally.nextLook();
+    rally.toolCard();
+    rally.ghostDraw();
+  };
+  const models = rally.choices(a.kind);
+  if (a.kind === GROUP_KIND) rows.push(rally.countRow(rally.groupSize, again));
+  else if (models) {
+    const car = RALLY_CARS.includes(a.kind); // its model and colour can be left to chance
+    const set = (model, color) => {
+      Object.assign(a, { model, color });
+      if (!car) rally.last[a.kind] = { model, color };
+      again();
+    };
+    const any = (on, model) => {
+      const b = el("button", { textContent: t("props.card.any"), title: t("props.card.any.title"), className: on ? "on" : "" });
+      b.onclick = () => set(model, undefined);
+      return b;
+    };
+    const names = Object.keys(models);
+    if (names.length > 1) {
+      // another model keeps the colour where it has it
+      const grid = rally.modelGrid(names, a.model, (m) => set(m, models[m].includes(a.color) ? a.color : car ? undefined : models[m][0]));
+      if (car) grid.prepend(any(!a.model, undefined));
+      rows.push(grid);
+    }
+    const of = a.model || (names.length === 1 && names[0]);
+    if (of && models[of].length > 1) {
+      const colours = rally.paintRow(models[of], a.color, (color) => set(of, color));
+      if (car) colours.append(any(!a.color, a.model));
+      rows.push(colours);
+    }
+  }
+  const turn = el("div", { className: "row tight rally-turns", title: t("props.card.turn.title") }, t("props.card.turn"), " ", el("output", { textContent: turnText(a.turn) }));
+  for (const by of [-WHEEL_TURN, WHEEL_TURN]) {
+    const b = el("button", { textContent: `${by < 0 ? "−" : "+"}${WHEEL_TURN}°` });
+    b.onclick = () => rally.turnNext(by);
+    turn.append(b);
+  }
+  const none = el("button", { textContent: t("props.card.turn.reset"), title: t("props.card.turn.reset.title"), disabled: !a.turn });
+  none.onclick = () => rally.turnNext(null);
+  turn.append(none);
+  rows.push(turn);
+  rally.showCard(RALLY[a.kind].name, cardColor(a.kind), rows);
+};
+// one more like this one (a group: as many people), turned from the road as it is
+rally.oneMore = function (i) {
+  rally.settle();
+  const o = rally.data.objects[i];
+  if (o.line && !o.group) return rally.startAdd(o.kind, { color: o.color });
+  const kind = o.group ? GROUP_KIND : o.kind;
+  const frame = o.group ? rally.groupFrame(rally.members(i).map((k) => rally.data.objects[k])) : { at: o.at, heading: o.heading || 0 };
+  if (o.group) rally.groupSize = groupCount(frame.n);
+  const look = rally.looks(o);
+  const own = rally.facing(o.group ? "spectator" : kind, L.latLng(frame.at[1], frame.at[0]));
+  rally.startAdd(kind, { turn: groupTurn(frame.heading - own), model: kind === "ambulance" ? o.model : look.model, color: look.paint });
+};
+// R: another like the one picked, or the last tool again
+rally.repeat = function () {
+  if (!rally.here() || rally.adding || planting.adding || terrain.adding || measure.on || state.lineEdit || isOn(() => edgeEdit.on)) return;
+  if (rally.hl !== null) return rally.oneMore(rally.hl);
+  const last = planting.hl !== null ? { kind: `tree_${planting.trees[planting.hl].kind}` } : terrain.lastAdd;
+  if (!last) return setStatus(t("props.status.noLast"));
+  terrain.startAdd(last.kind, last.like);
+};
+// Shift and the wheel: what the tool puts next, or the one picked, 15° a step. Chromium sends it as a sideways one;
+// a trackpad sends many small ones, which add up to a step
+const WHEEL_TURN = 15; // degrees
+const WHEEL_STEP = 50; // px
+let wheeled = { sum: 0, at: 0 };
+map.getContainer().addEventListener(
+  "wheel",
+  (e) => {
+    if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || state.stepNo !== STEP.props || !rally.here()) return;
+    if (e.target.closest(".leaflet-control")) return;
+    const next = rally.placing();
+    if (!next && rally.hl === null) return;
+    e.preventDefault();
+    e.stopImmediatePropagation(); // no zoom
+    const by = (e.deltaY || e.deltaX) * (e.deltaMode ? 33 : 1);
+    if (e.timeStamp - wheeled.at > 300 || by * wheeled.sum < 0) wheeled.sum = 0;
+    wheeled = { sum: wheeled.sum + by, at: e.timeStamp };
+    if (Math.abs(wheeled.sum) < WHEEL_STEP) return;
+    const turn = WHEEL_TURN * Math.sign(wheeled.sum);
+    wheeled.sum = 0;
+    if (next) rally.turnNext(turn);
+    else rally.nudge(turn);
+  },
+  { capture: true, passive: false } // before Leaflet's zoom
+);
 addEventListener("keydown", (e) => {
   if (state.stepNo !== STEP.props) return;
   const field = e.target.closest && e.target.closest("input, textarea, select");
-  // in the card's own fields Q, E and Esc work on (no letters go there)
-  if (field && !(rally.box.contains(field) && ["KeyQ", "KeyE", "Escape"].includes(e.code))) return;
+  // in the card's own fields Q, E, R and Esc work on (no letters go there)
+  if (field && !(rally.box.contains(field) && ["KeyQ", "KeyE", "KeyR", "Escape"].includes(e.code))) return;
   if (e.key === "Enter" && rally.adding) rally.finishLine();
   if (e.key === "Delete" && rally.hl !== null) rally.remove(rally.hl);
   if (e.key === "Escape" && !rally.adding && !rally.box.hidden) rally.closeCard();
-  if ((e.code === "KeyQ" || e.code === "KeyE") && rally.hl !== null && !e.ctrlKey && !e.altKey && !e.metaKey) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const next = rally.placing();
+  if ((e.code === "KeyQ" || e.code === "KeyE") && (next || rally.hl !== null)) {
     e.preventDefault();
-    rally.nudge((e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? 1 : 5));
+    const by = (e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? 1 : 5);
+    if (next) rally.turnNext(by);
+    else rally.nudge(by);
+  }
+  if (e.code === "KeyR" && !e.repeat && !e.shiftKey) {
+    e.preventDefault();
+    rally.repeat();
   }
 });
-// Q and E turn the one picked 5° left and right (with Shift 1°; held, on): shown at once, made one change (one
-// undo) once the keys rest
+// Q and E turn the one picked 5° left and right (with Shift 1°; held, on), Shift and the wheel 15°: shown at once, made
+// one change (one undo) once they rest, or before anything else is done (rally.settle)
 rally.nudge = function (by) {
   const i = rally.hl;
   const o = rally.data.objects[i];
@@ -635,21 +829,30 @@ rally.nudge = function (by) {
   const members = rally.members(i);
   const objects = members.map((k) => rally.data.objects[k]);
   const frame = o.group && rally.groupFrame(objects);
-  const n = rally.nudging && rally.nudging.i === i ? rally.nudging : (rally.nudging = { i, h: (frame || o).heading || 0 });
-  n.h = Math.round(((((n.h + by) % 360) + 360) % 360) * 10) / 10;
+  const n = rally.nudging || (rally.nudging = { i, h: (frame || o).heading || 0 });
+  n.h = groupTurn(n.h + by);
   const turned = frame && rally.turnedGroup(objects, frame.at, n.h - frame.heading);
   if (frame) rally.groupShown(members, turned);
   else rally.turnShown((rally.marks[i] || [])[0], n.h);
   const deg = rally.box.querySelector('input[type="number"][max="359"]');
   if (deg) deg.value = Math.round(n.h);
-  clearTimeout(n.timer);
-  n.timer = setTimeout(() => {
-    rally.nudging = null;
-    if (rally.hl !== i) return;
+  n.make = () => {
     if (frame) rally.changeGroup(members, turned, "props.did.turned");
     else rally.change((a) => (a[i].heading = n.h), t("props.did.turned", { name: RALLY[o.kind].name }));
-    rally.card(i);
+  };
+  clearTimeout(n.timer);
+  n.timer = setTimeout(() => {
+    rally.settle();
+    if (rally.hl === i) rally.card(i);
   }, 500);
+};
+// a turn still shown only made a change now
+rally.settle = function () {
+  const n = rally.nudging;
+  if (!n) return;
+  clearTimeout(n.timer);
+  rally.nudging = null;
+  if (rally.hl === n.i && state.stage && state.stage.label === rally.label) n.make(); // else it went, or another stage is there
 };
 // the language changed (Settings): the panel, the map's tooltips and the card of the one picked drawn again in it
 onLanguage(() => {
@@ -658,4 +861,5 @@ onLanguage(() => {
   rally.show(o);
   const picked = rally.hl !== null && rally.data.objects[rally.hl];
   if (picked && !rally.box.hidden) rally.card(rally.hl);
+  if (rally.placing()) rally.toolCard();
 });
