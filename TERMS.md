@@ -20,8 +20,8 @@ loads; the Stage IR it is built from; a stage package; or any file made from the
 makes", names them), without exception, you must:
 
 1. **keep the tool's credit** that the build puts in the stage: "Made with ACR Map Generator" and
-   <https://github.com/icq4ever/ACRMapGenerator> (shown in the game's location info box and written in the export
-   files), and
+   <https://github.com/icq4ever/ACRMapGenerator> (both written in the export files; the first is also shown in the
+   game's location info box), and
 
 2. **name the tool where you publish the stage**: write "Made with ACR Map Generator" with a link to
    <https://github.com/icq4ever/ACRMapGenerator> on its download page, release notes or description, and

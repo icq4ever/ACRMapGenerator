@@ -74,6 +74,32 @@ def test_spec_arguments(tmp_path, monkeypatch):
     assert "-EdgePosts" not in args  # off by default
     assert "-ReplayCameras" in args  # always (#2)
     assert "-EdgePosts" in install.spec_args(Path("ir"), "X", {"edge_posts": True})
+    assert not any(a.startswith("-Description") for a in args)  # no text: gen-ir-spec's own
+    # the info box as one argument: a text starting with "-" is not read as a parameter name
+    assert "-Description:-a text. Made with ACR Map Generator." in install.spec_args(
+        Path("ir"), "X", {"description": "-a text. Made with ACR Map Generator."}
+    )
+
+
+def test_spec_options_with_the_stages_carry_the_info_box(tmp_path, monkeypatch):
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.install import stage_spec
+
+    project = tmp_path / "perafort"
+    project.mkdir()
+    stage_mod.location_file(project).write_text(
+        '[location]\nname = "Perafort"\n[author]\nname = "A. Maker"\n[project]\ndescription = "Two roads."\n',
+        encoding="utf-8",
+    )
+    ir = tmp_path / "ir"
+    ir.mkdir()
+    (ir / "stage.json").write_text(json.dumps({"sources": {"attribution": ["© ICGC, CC BY 4.0"]}}), encoding="utf-8")
+    monkeypatch.setattr(stage_mod, "project_dir", lambda _id: project)
+    monkeypatch.setattr(stage_spec, "ir_folder", lambda sid: ir if sid == "perafort_ss1" else None)
+    loc = {"id": "perafort", "name": "Perafort", "country": "ES"}
+    assert "description" not in install.spec_options(loc)  # without the stages: gen-ir-spec's own
+    got = install.spec_options(loc, ["perafort_ss1", "perafort_ss2"])["description"]
+    assert got == "Two roads. Made by A. Maker. Made with ACR Map Generator. Data: © ICGC, CC BY 4.0."
 
 
 def test_the_work_folder_is_chosen_in_the_settings(tmp_path, monkeypatch):
@@ -197,6 +223,9 @@ def test_what_is_installed(builder):
     assert got["SS6"]["why"] == ["built again, not installed yet"]
     assert got["SS7"]["state"] == "outdated"
     assert got["SS7"]["why"] == ["a service park now stands at the start"]
+    # a new info box: every stage of the location is out of date (the menu takes one stage's text)
+    boxed = install.stage_states([("SS1", "perafort_ss1")], "perafort", {**opts, "description": "New text."})
+    assert boxed["SS1"]["state"] == "outdated" and boxed["SS1"]["why"] == ["the menu's info box changed"]
     install.container("PerafortSS1", install.mods_dir(builder / "game")).unlink()  # taken out of ~mods by hand
     assert install.stage_states(stages[:1], "perafort", opts)["SS1"]["state"] == "none"
 

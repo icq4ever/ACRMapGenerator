@@ -9,8 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **The location's info box in the game's menu** (6 · Menu, #413): the project's description, who made it, "Made with ACR
+  Map Generator" and the open data's credit, short (the full one stays in each stage's CREDITS.md). Until now it held
+  only the data's credit, and of one stage: the same text goes with every stage of the project now. A change to the
+  description or the author makes the installed stages out of date.
 - **The stage's own start in the game's menu** (6 · Menu, #412): its latitude and longitude where the timing starts,
   instead of a place in Wales on every stage. Install again to see it.
+
+### Changed
+
+- **After updating, every installed stage shows out of date** ("the menu's info box changed"): install them again to
+  give their location the new info box (#413).
 
 ### Fixed
 

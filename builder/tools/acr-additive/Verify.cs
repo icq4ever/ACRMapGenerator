@@ -36,7 +36,7 @@ internal static class Verify
         using var van = Game.Open(new Opts { Game = o.Named["vanilla"], Usmap = o.Usmap });
         using var mod = Game.Open(o);
         var irRoot = o.Named.GetValueOrDefault("ir-root");   // stage display names come from the DR2 localisation in the IR (StageSpec.ResolveNames)
-        var specs = Directory.GetFiles(o.Named["spec"], "*.json").Select(p => StageSpec.Load(p, irRoot)).ToList();
+        var specs = Directory.GetFiles(o.Named["spec"], "*.json").OrderBy(x => x, StringComparer.Ordinal).Select(p => StageSpec.Load(p, irRoot)).ToList();   // as the registry: a location from its first spec
         // DT_TracksTextures / DT_TracksLocationsBackgrounds / DT_TracksLocationsLogos join the overridden tables only when stages or
         // new locations have generated images (append-only, like the others)
         var DbTables = Registry.AllTables(specs).Select(x => "/Game/Data/Database/Main/" + x.file).ToArray();
@@ -148,7 +148,8 @@ internal static class Verify
                 }
             }
         }
-        foreach (var l in newLocations) CheckLocation(mod, van, mIndex, l, DbTables[3], C);
+        foreach (var l in newLocations)
+            CheckLocation(mod, van, mIndex, l, specs.Where(s => s.Location.Row == l.Row).Select(s => s.Location.Description ?? "").ToHashSet(), DbTables[3], C);
 
         if (o.Named.TryGetValue("out", out var outFile)) File.WriteAllLines(outFile, log.Append(fails == 0 ? "ALL PASS" : $"{fails} FAILED"));
         Console.WriteLine(fails == 0 ? "ALL PASS" : $"{fails} FAILED");
@@ -212,9 +213,13 @@ internal static class Verify
     /// A location the registry created: nation, tile and logo (a vanilla row, or a generated texture in the registry container and
     /// not in vanilla), surface data as the vanilla location of that surface.
     static void CheckLocation(DefaultFileProvider mod, DefaultFileProvider van, Dictionary<ulong, List<Game.Pkg>> mIndex, StageSpec.LocationSpec l,
-        string locationsTable, Action<bool, string> C)
+        HashSet<string> texts, string locationsTable, Action<bool, string> C)
     {
         var loc = Newtonsoft.Json.Linq.JObject.Parse(Rows(mod, locationsTable)[l.Row]);
+        // fork extension: the info box as a spec of the location has it (texts: the registry takes the first, and warns
+        // when they differ)
+        var box = (string?)loc["HistoryAndTrivia"]?["CultureInvariantString"] ?? (string?)loc["HistoryAndTrivia"]?["SourceString"] ?? "";
+        C(texts.Contains(box), $"  location {l.Row}: info box {box.Length} characters" + (texts.Contains(box) ? "" : ", not any of its specs' text"));
         if (l.Country is not null)
             C((string)loc["Country"]!["Row"]! == l.Country && Rows(van, "/Game/Data/Database/Main/Common/DT_Countries").ContainsKey(l.Country),
               $"  location {l.Row}: Country -> {loc["Country"]!["Row"]} (vanilla row)");

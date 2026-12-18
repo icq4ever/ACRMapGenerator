@@ -4,6 +4,7 @@ people: Markdown that reads as plain text too (no tables)."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from . import manifest
@@ -60,6 +61,69 @@ def _open_data(layers: dict) -> list[str]:
             )
         out.append(item)
     return out
+
+
+def short_attribution(text: str) -> str:
+    """An attribution as the game's info box gives it: names of the data and their makers, without links or the date
+    the data was fetched ("Elevation data 18.12.2026, Board (https://...)" -> "Elevation data, Board")."""
+    t = re.sub(r"\s*\(https?://[^)]*\)", "", text)
+    t = re.sub(r"\bhttps?://[^\s,;)]+", "", t)
+    t = re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{4}\b", "", t)
+    t = re.sub(r"\s+([,;])", r"\1", t)
+    t = re.sub(r"[,;]\s*(?=\()", " ", t)  # a separator the date stood after: "BCAE 2; 17.12.2026 (Etalab 2.0)"
+    t = re.sub(r"[,;]\s*(?=[,;]|$)", "", t)
+    return re.sub(r"\s{2,}", " ", t).strip(" ,;")
+
+
+_LICENCE = re.compile(r"(?i)\b(cc|odbl|etalab|licen[cs]e|ogl|public domain)\b")
+
+
+def _by_maker(items: list[str]) -> list[str]:
+    """Data of one maker named once: "Elevation data, Board" and "Orthophoto, Board" -> "Board: Elevation data,
+    Orthophoto", in the place of the first. A last part that reads as a licence ("© ICGC, CC BY 4.0") is no maker."""
+
+    def split(s: str) -> tuple[str, str] | None:
+        m = re.fullmatch(r"([^;©]+), ([^,;©]+)", s)
+        return (m.group(1), m.group(2)) if m and not _LICENCE.search(m.group(2)) else None
+
+    makers: dict[str, list[str]] = {}
+    for s in items:
+        if dm := split(s):
+            makers.setdefault(dm[1], []).append(dm[0])
+    out: list[str] = []
+    for s in items:
+        dm = split(s)
+        if dm and len(makers[dm[1]]) > 1:
+            joined = f"{dm[1]}: {', '.join(makers[dm[1]])}"
+            if joined not in out:
+                out.append(joined)
+        else:
+            out.append(s)
+    return out
+
+
+def menu_text(project: Path, attributions: list[str]) -> str:
+    """The location's info box in the game's menu (DT_TracksLocations HistoryAndTrivia), one text for all its stages:
+    the project's description, who made it (as CREDITS.md: name, email, url), the tool, then the open data's credit
+    (attributions: its stages' Stage IRs' sources.attribution), short and sorted, so the stages' order changes nothing
+    (the full credit is in CREDITS.md). One paragraph: the game's box is not known to break lines."""
+
+    def sentence(s: str) -> str:
+        s = " ".join(s.split())
+        return s if not s or s[-1] in ".!?…" else s + "."
+
+    parts = []
+    meta = read_project_meta(project)
+    if meta.get("description"):
+        parts.append(sentence(meta["description"]))
+    author = read_location_author(project)
+    if author.get("name"):
+        parts.append(sentence("Made by " + " — ".join(author[k] for k in ("name", "email", "url") if author.get(k))))
+    parts.append(sentence(manifest.TOOL_CREDIT))
+    data = sorted({s for s in (short_attribution(str(a)) for a in attributions if a) if s})
+    if data:
+        parts.append("Data: " + "; ".join(_by_maker(data)) + ".")
+    return " ".join(p for p in parts if p)
 
 
 def stage_credits(stage: Stage, files: str | None = None) -> str:

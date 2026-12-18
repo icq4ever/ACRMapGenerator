@@ -48,8 +48,11 @@ stage.
 
 ## Crediting the tool
 
-Exports carry a tool credit next to the data attribution: `sources.credit` / `sources.url` in the Stage IR
-(appended to the ACR location info box by the builder) and `producer.credit` / `producer.url` in the package.
+Exports carry a tool credit next to the data attribution: `sources.credit` / `sources.url` in the Stage IR and
+`producer.credit` / `producer.url` in the package. In the game, the location's info box says, in this order: the
+project's description, who made it (the project file's `[author]`: name, email, url), "Made with ACR Map Generator" and
+the open data's credit, short (names of the data and their makers, without links or dates; the full credit is in each
+stage's `CREDITS.md`). One text for all the stages of the location.
 
 **The official builds** (the installer on the releases page) are free to use, under the [terms of use](../TERMS.md)
 the installer asks you to accept: a stage made with one, whenever it is distributed (free or paid, in any form),

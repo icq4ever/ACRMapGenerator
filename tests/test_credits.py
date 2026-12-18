@@ -158,3 +158,45 @@ def test_the_install_page_offers_the_stage_irs_credits_too(example_location, tmp
     credits.write(stage, ir / credits.FILE)
     row = install.stage_states([("T", "x_t")], "x", {})["T"]
     assert row["ir_credits"] is True and "credits" not in row
+
+
+def test_the_info_box_takes_short_credits():
+    est = "Elevation data 18.12.2026, Republic of Estonia Land and Spatial Development Board (https://geoportaal.maaruum.ee/x)"
+    assert credits.short_attribution(est) == "Elevation data, Republic of Estonia Land and Spatial Development Board"
+    fr = "© IGN – BD TOPO, BD CARTO; Ministère de l'Agriculture/IGN – BCAE 2; 17.12.2026 (Etalab 2.0)"
+    assert (
+        credits.short_attribution(fr)
+        == "© IGN – BD TOPO, BD CARTO; Ministère de l'Agriculture/IGN – BCAE 2 (Etalab 2.0)"
+    )
+    assert credits.short_attribution("© OpenStreetMap contributors (ODbL)") == "© OpenStreetMap contributors (ODbL)"
+    assert credits.short_attribution("Data https://example.org/x, Maker") == "Data, Maker"
+
+
+def test_the_info_box_names_the_project_its_author_the_tool_and_the_data(tmp_path):
+    project = tmp_path / "vissi"
+    project.mkdir()
+    attr = [
+        "Orthophoto 17.12.2026, Board (https://b.ee/l)",
+        "© OpenStreetMap contributors (ODbL)",
+        "Elevation data 18.12.2026, Board (https://b.ee/l)",
+        "Orthophoto 18.12.2026, Board (https://b.ee/l)",
+    ]
+    # no project file: the tool and the data only, each maker once, sorted (the stages' order changes nothing), a
+    # date of another download changes nothing
+    assert (
+        credits.menu_text(project, attr)
+        == credits.menu_text(project, attr[::-1])
+        == (
+            "Made with ACR Map Generator. Data: Board: Elevation data, Orthophoto; © OpenStreetMap contributors (ODbL)."
+        )
+    )
+    stage_mod.location_file(project).write_text(
+        '[location]\nname = "Vissi"\n[author]\nname = "A. Maker"\nemail = "a@example.org"\n'
+        '[project]\ndescription = """Forest roads\nof the south!"""\n',
+        encoding="utf-8",
+    )
+    text = credits.menu_text(project, attr[2:] + ["ICGC orthophoto, CC BY 4.0", "ICGC elevation, CC BY 4.0"])
+    assert text == (  # one line, its own end kept; a licence is no maker
+        "Forest roads of the south! Made by A. Maker — a@example.org. Made with ACR Map Generator. "
+        "Data: Board: Elevation data, Orthophoto; ICGC elevation, CC BY 4.0; ICGC orthophoto, CC BY 4.0."
+    )

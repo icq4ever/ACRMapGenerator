@@ -195,6 +195,9 @@ Its `[project]` table holds the location's `description` (the route file's) and 
 design: `CC BY-SA 4.0` (a new project's), `CC BY 4.0`, `CC0 1.0`, or none. Each stage's `CREDITS.md` names it
 ([licensing.md](licensing.md#the-stage-designs-licence)).
 
+The `[project]` description and the `[author]` are also the first words of the location's info box in the game's menu
+([licensing.md](licensing.md#crediting-the-tool)); changing them makes the installed stages out of date.
+
 ### `[stage]`
 
 | Key | |

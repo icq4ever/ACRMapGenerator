@@ -26,7 +26,7 @@ param(
     [string]$ContentRoot = $(if ($env:ACRXS_CONTENT_ROOT) { $env:ACRXS_CONTENT_ROOT } else { 'AcrXs' }),
     [string]$LocationRow,                       # DT_TracksLocations row (default: the location name in PascalCase)
     [string]$LocationName,                      # menu text (default: location.name up to the first comma)
-    [string]$Description,                       # location info box (default: "<location.name>. Built from <attribution>.")
+    [string]$Description,                       # location info box (default: "<location.name>. Built from <attribution>."; ACRMG passes its own)
     [string]$Country,                           # DT_Countries row (default: from location.country)
     [ValidateSet('Gravel', 'Tarmac', 'Snow')][string]$Surface,
     [string]$Template,                          # vanilla DT_TracksLocations row to copy (default: by surface)

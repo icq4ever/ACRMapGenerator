@@ -191,7 +191,8 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
     - "installed": installed from the Stage IR as it is, with these options;
     - "outdated": installed, but the Stage IR was built again since, the project's name changed, its spec has no sky
       of its own place (installed before the sky followed the stage), a new container was built and not installed
-      (an install whose last step failed), or the builder has changed since (an update of the app)."""
+      (an install whose last step failed), the menu's info box changed (the project's description, its author or its
+      stages' data credit), or the builder has changed since (an update of the app)."""
     work, game = folders.work_dir(), folders.game_dir()
     state = read_state(work) if work else {}
     ids = set(state.get("ids") or [])
@@ -267,6 +268,8 @@ def stage_states(stages: list[tuple[str, str]], location_id: str, options: dict)
                 loc = s.get("Location") or {}
                 if options.get("location_row") and loc.get("Row") != options["location_row"]:
                     why.append("the location row changed")
+                if options.get("description") and loc.get("Description") != options["description"]:
+                    why.append("the menu's info box changed")
                 if (s.get("VisualStyle") or None) != style or (s.get("VisualStyles") or None) != styles:
                     why.append("the road's look changed")
                 if not error and not ntt.spec_matches(s, native):
