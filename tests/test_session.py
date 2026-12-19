@@ -836,6 +836,7 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         "rockface": 0,
         "wire_fence": 0,
         "wooden_fence": 0,
+        "barbed_net": 0,
         "crowd_barrier_line": 0,
         "tape_line": 0,
     }

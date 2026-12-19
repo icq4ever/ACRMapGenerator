@@ -32,20 +32,21 @@ const ROADSIDE = {
   // the game's pieces in a line, by hand only (export/roadside.py LINE_PROPS): no rule, no toggle
   wire_fence: { color: "#81c784", casing: "#1b5e20" },
   wooden_fence: { color: "#a1887f", casing: "#3e2723" },
+  barbed_net: { color: "#90a4ae", casing: "#263238" },
   crowd_barrier_line: { color: "#e0e0e0", casing: "#424242" },
   tape_line: { color: "#d50000", casing: "#ffffff" }, // the rally day's tape along the road
   ...RALLY, // the rally day's (rally_kinds.js): not runs along the road, free on the map (rally.js)
   ...TREES, // planted by hand (planting.js)
 };
 // a kind's name and plural in the language chosen (locales terrain.kind.<kind>): asked for when drawn, never at load
-for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "wire_fence", "wooden_fence", "crowd_barrier_line", "tape_line"])
+for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line"])
   Object.defineProperties(ROADSIDE[kind], {
     name: { get: () => t(`terrain.kind.${kind}`), enumerable: true, configurable: true },
     plural: { get: () => t(`terrain.kind.${kind}.plural`), enumerable: true, configurable: true },
   });
 // the panel's rows: the ground's kinds (Terrain), then what stands beside the road (Props)
 const ROADSIDE_ORDER = ["ditch", "wall", "rockface", "guardrail", "parapet"];
-const PART_KINDS = { terrain: ["ditch", "wall", "rockface"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "crowd_barrier_line", "tape_line"] };
+const PART_KINDS = { terrain: ["ditch", "wall", "rockface"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line"] };
 // the kinds the rules can place (Place by terrain); the others are placed by hand only
 const byRule = (kind) => ROADSIDE_ORDER.includes(kind);
 // a ditch's lining: its colour on the map (the ditch's blue casing kept)
@@ -660,6 +661,12 @@ const ROADSIDE_PICTURE = {
     'M0 0h74"/></svg>' + posts(86, 160, 40, 29, 1.6, "fp")],
   wooden_fence: [null,
     FLAT + ROAD + '<path class="wood" d="M86 41.5l74 -1.5v3l-74 1.5zM86 51.5l74 -1v3l-74 1z"/>' + posts(88, 160, 60, 38, 3, "wood")],
+  barbed_net: [null, // square netting 0.32-1.1 m, one barbed strand on top at 1.22 m, posts 0.98 m every 4 m
+    FLAT + ROAD + '<svg x="88" y="40" width="72" height="16"><path class="n" d="' +
+    Array.from({ length: 7 }, (_, i) => `M0 ${0.5 + i * 2.5}h72`).join("") +
+    Array.from({ length: 25 }, (_, i) => `M${i * 3} 0v16`).join("") + '"/></svg>' +
+    '<path class="n" d="M88 38.3h72' + Array.from({ length: 12 }, (_, i) => `M${90 + i * 6} 37v2.6`).join("") + '"/>' +
+    posts(88, 160, 72, 43, 2.4, "wood")],
   crowd_barrier_line: [null,
     FLAT + ROAD + '<path class="bar" d="' +
     [86, 128].map((x) => `M${x} 61v-19q0-2 2-2h36q2 0 2 2v19M${x} 59h40` +
@@ -1367,7 +1374,7 @@ terrain.gap = {
   dragging: false, // its slider held: not moved from here
   next: null, // the distance to save once the one being saved is in: the slider's keys are faster than that
   saving: false,
-  of: (r) => ["wire_fence", "wooden_fence", "crowd_barrier_line", "tape_line"].includes(r.kind), // export/roadside.py LINE_KINDS
+  of: (r) => ["wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line"].includes(r.kind), // export/roadside.py LINE_KINDS
   reach: (kind) => (kind === "tape_line" ? { min: 0, max: 3 } : { min: 0.5, max: 10 }), // m, core/stage.py RoadsideRun
   openTool(kind) {
     rally.closeCard();

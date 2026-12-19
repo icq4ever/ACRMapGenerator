@@ -375,6 +375,7 @@ ROADSIDE_KINDS = (
     "rockface",
     "wire_fence",
     "wooden_fence",
+    "barbed_net",
     "crowd_barrier_line",
     "tape_line",
 )
@@ -387,11 +388,11 @@ class RoadsideRun(_Strict):
     """One placed stretch of a roadside kind on one side of the road (left / right of the line's direction), from one
     point of the line to another (lon, lat; projected onto the centre line at build)."""
 
-    # wire_fence, wooden_fence, crowd_barrier_line: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
+    # wire_fence, wooden_fence, barbed_net, crowd_barrier_line: the game's pieces in a line, placed by hand only (export/roadside.py LINE_PROPS)
     # tape_line: the rally day's tape on its poles along the road, by hand only too
     kind: Literal[
-        "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "crowd_barrier_line",
-        "tape_line",
+        "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "barbed_net",
+        "crowd_barrier_line", "tape_line",
     ]  # fmt: skip
     side: Literal["left", "right"]
     start: tuple[float, float]
