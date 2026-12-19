@@ -222,7 +222,7 @@ road_edge_detail_m = 0.25
 road_edge_wear_m = 0.08
 road_edge_wander_m = 0.1
 road_edge_wander_every_m = 2.5
-road_edge_not_over = ["concrete", "paint", "rock"]
+road_edge_not_over = ["concrete", "paint", "rock", "rock_cliff", "rock_surface", "rock_lichen"]
 road_edge_open_codes = ["DitchEarth", "DB0+", "VergeEdge"]
 # fork extension, textured without DR2 textures (IR stages): roadside posts like French delineators instead of the physics
 # debug colour (needs the ground bake's MIC writer, else the [materials] posts colour stays), and with a ground bake,
@@ -270,6 +270,19 @@ ground_earth_tile_m = 3
 ground_look_GroundRock = "rock"
 ground_rock_texture = "/Game/Props/MonteCarloProps/MonBolRockfaces/T_Rock_Surface_rmshykp0_2K_D"   # 2048 DXT1 sRGB, not VT
 ground_rock_tile_m = 4
+# fork extension: the rock of ACRMapGenerator's rocky slopes ([rock_slopes] look in its stage files), physics PM_SurfaceRock
+# as GroundRock's. "warm" mixes GroundRock with two more of Monte Carlo's rockface textures in patches: the three have the
+# same mean colour (tex-mean: (142, 124, 93), (143, 123, 95), (138, 121, 94)), so only the rock's grain changes. "lichen"
+# is darker (110, 94, 77). All 2048 DXT1 sRGB, not VT, each with its _L and _N beside it (the native ground's relief)
+ground_look_GroundRockCliff = "rock_cliff"
+ground_rock_cliff_texture = "/Game/Props/MonteCarloProps/MonBolRockfaces/T_RockCliffOmfpv0_B"
+ground_rock_cliff_tile_m = 4
+ground_look_GroundRockSurface = "rock_surface"
+ground_rock_surface_texture = "/Game/Props/MonteCarloProps/MonBolRockfaces/T_RockSurfaceSbcjgap0_B"
+ground_rock_surface_tile_m = 4
+ground_look_GroundRockLichen = "rock_lichen"
+ground_rock_lichen_texture = "/Game/Environments/RallyShared/TileableMaterialsTextures/T_LichenedRockVclkdculw_B"
+ground_rock_lichen_tile_m = 4
 # fork extension: ACRMapGenerator's gravel strip at the road's edge (VergeEdge, physics PM_SurfaceGravelHard) in the
 # ditches' gravel, and its painted lines (RoadLine, physics PM_SurfaceTarmacSmooth) in a near-white texture (Monte
 # Carlo's melting snow, which reads as worn paint at road distance)

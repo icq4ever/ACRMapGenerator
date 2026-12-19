@@ -266,7 +266,7 @@ internal static class ServicePark
                 for (int i = 0; i < s.Pos.Count; i++)
                     if (at[i] && i < s.Nrm.Count) s.Nrm[i] = sum[s.Pos[i]] is var v && v != Vector3.Zero ? Vector3.Normalize(v) : Vector3.UnitZ;
                 var reproj = rep.ContainsKey(name) ? NativeGround.ReprojectBox(s, moved) : null;   // fork extension: box UVs on the moved triangles' new planes (NativeGround.Reproject.cs)
-                if (s.TanFlip.Count == s.Pos.Count && s.Tan.Count == s.Pos.Count) NativeGround.BoxTangents(s);   // fork extension: a relief section's tangents follow its box UVs again (NativeGround.Relief.cs)
+                if (s.TanFlip.Count == s.Pos.Count && s.Tan.Count == s.Pos.Count) NativeGround.CreasedTangents(s);   // fork extension: a relief section's tangents follow its box UVs again (NativeGround.Relief.cs)
                 else if (s.Tan.Count > 0) s.Tan.Clear();   // derived from the normals when empty
                 if (reproj is not null) rep[name] = $"{rep[name]}; {reproj}";   // fork extension: what ReprojectBox did (NativeGround.Reproject.cs)
             }

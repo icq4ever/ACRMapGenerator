@@ -353,6 +353,7 @@ internal static class ObjectColliders
                             }
                             break;
                         }
+                        case "mesh": ObjectMeshColliders.Fill(s, sh, m, pl); break;   // fork extension: ObjectMeshColliders.cs
                         default:
                             Skip($"kind {kind}");
                             continue;

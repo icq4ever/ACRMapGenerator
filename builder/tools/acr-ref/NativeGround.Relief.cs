@@ -91,6 +91,38 @@ internal static partial class NativeGround
         }
     }
 
+    /// One triangle in so many may have a corner's tangent the other way (the cell's check): the odd crease.
+    public const int WrongOneIn = 10000;
+
+    /// BoxTangents, and where the section has more creases than the check lets pass (the broken rock of ACRMapGenerator's
+    /// rocky slopes: 336 of 296,000 triangles of Perafort SS8's), each corner whose tangent, the sum of its triangles',
+    /// falls the other way for one of them is given to that triangle as a vertex of its own, with that triangle's
+    /// tangent. A section within the limit is left as BoxTangents makes it.
+    public static void CreasedTangents(ProcMesh.Section s)
+    {
+        BoxTangents(s);
+        var (triangles, wrong, _) = CheckTangents(s);
+        if (wrong <= triangles / WrongOneIn) return;
+        for (int t = 0; t + 2 < s.Idx.Count; t += 3)
+        {
+            int a = (int)s.Idx[t], b = (int)s.Idx[t + 1], c = (int)s.Idx[t + 2];
+            var (pu, pv) = Derivatives(s.Pos[a], s.Pos[b], s.Pos[c], s.Uv[a], s.Uv[b], s.Uv[c]);
+            if (pu == Vector3.Zero) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                int v = (int)s.Idx[t + k];
+                if (Along(s, v, pu, pv)) continue;
+                var nrm = s.Nrm[v];
+                var tan = pu - nrm * Vector3.Dot(nrm, pu);
+                if (!(tan.Length() > 1e-3f * pu.Length())) continue;   // the face across its own normal: no tangent fits
+                tan = Vector3.Normalize(tan);
+                s.Idx[t + k] = (uint)s.Pos.Count;
+                s.Pos.Add(s.Pos[v]); s.Nrm.Add(nrm); s.Uv.Add(s.Uv[v]);
+                s.Tan.Add(tan); s.TanFlip.Add(Vector3.Dot(Vector3.Cross(nrm, tan), pv) < 0);
+            }
+        }
+    }
+
     /// dP/dU and dP/dV of a triangle (zero for a triangle with degenerate UVs).
     static (Vector3 du, Vector3 dv) Derivatives(Vector3 p0, Vector3 p1, Vector3 p2, Vector2 t0, Vector2 t1, Vector2 t2)
     {

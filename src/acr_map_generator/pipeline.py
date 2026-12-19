@@ -369,6 +369,14 @@ def _replay_cameras_outputs(st: Stage) -> list[Path | None]:
     return [stage.parent / FILE for stage in _stage_ir_outputs(st)]
 
 
+def _rock_params(st: Stage) -> dict:
+    """[rock_slopes] as the Stage IR uses it (not asked for a new one while the build does not use it)."""
+    from .core.rock_slopes import build_params
+
+    rock = build_params(st.config.rock_slopes)
+    return {"rock_slopes": rock} if rock else {}
+
+
 def _stage_params(st: Stage) -> dict:
     """Stage-file content the exports depend on (not the route geometry, which the route step covers), and the road's
     edges drawn by hand (the route file's)."""
@@ -586,6 +594,7 @@ STEPS: list[Step] = [
             "road_lines": st.config.road_lines.model_dump(),
             "scenery": st.config.scenery.model_dump(),
             **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
+            **_rock_params(st),
             "rally": st.config.rally.model_dump(exclude=set(rally_mod.INSTALL_ONLY)),  # the marshals: the install's
             # the builder places the game's meshes by reference: the scenery's caps (export/scenery.caps)
             "game_mesh_by_reference": _by_reference(),
@@ -608,6 +617,12 @@ STEPS: list[Step] = [
                 "export/ir_objects.py",
                 "export/road_lines.py",
                 "export/scenery.py",
+                "export/foot_rocks.py",
+                "export/big_rocks.py",
+                "process/rock_slopes.py",
+                "process/shafts.py",
+                "core/rock_slopes.py",
+                "core/tiles.py",
                 "export/facades.py",
                 "process/scenery.py",
                 "process/pointcloud.py",
@@ -615,6 +630,8 @@ STEPS: list[Step] = [
                 "export/game_assets.py",
                 "export/terrain_mesh.py",
                 "export/road_outline.py",
+                "export/rock_edge.py",
+                "export/rock_relief.py",
                 "export/banks.py",
                 "export/gltf.py",
                 "export/vista.py",

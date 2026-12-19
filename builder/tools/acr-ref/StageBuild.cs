@@ -176,6 +176,7 @@ internal static class StageBuild
         // flattened in the cell's visuals, so the plan comes first
         var park = o.Named.GetValueOrDefault("service-park") is { } parkLevel ? ServicePark.MakePlan(o, ir, pl, parkLevel) : null;
         ServiceParkObjects.Pad = park?.Pad;   // fork extension: the IR's objects settled on the park's ground (ServiceParkObjects.cs)
+        if (objectsCfg is not null) ObjectMeshColliders.Read(ir.Objects, () => Program.Open(o));   // fork extension: colliders in the shape of game meshes (ObjectMeshColliders.cs)
         int hostColliders = BuildBaked(ir, pl, legacy, outRoot, report, objectsCfg is null ? null : Toml.Load(objectsCfg), road, registry, out var objectShapes, park?.Pad);
         report["host_collider_count"] = hostColliders;
         var cellInfo = BuildCell(o, ir, pl, legacy, outRoot, report, respawnMode, road, objectShapes, packageRoot, park?.Pad);
@@ -506,15 +507,15 @@ internal static class StageBuild
             objs.Report["unregistered_remapped"] = objRemap;
             r["objects"] = objs.Report;
             Console.WriteLine($"objects: {objs.Report["kept_total"]} shapes kept, {objs.Report["dropped_on_road_total"]} dropped on the road, skipped {objs.Report["skipped"]!.ToJsonString()}");
-            foreach (var g in objs.Kept.Where(s => s.MeshPhysics is not null).GroupBy(s => s.Material))
+            foreach (var g in objs.Kept.Where(s => s.MeshPhysics is not null).GroupBy(s => (s.Material, ObjectMeshColliders.Cell(s, ChunkSize))))   // fork extension: Cell
             {
-                var ch = new Chunk { Material = ObjPrefix + g.Key };
+                var ch = new Chunk { Material = ObjPrefix + g.Key.Material };
                 foreach (var s in g)
                 {
                     if (ch.V.Count + s.MeshPhysics!.Count > ChunkMaxVerts) { all.Add(ch); ch = new Chunk { Material = ch.Material }; }
                     uint b = (uint)ch.V.Count;
                     ch.V.AddRange(s.MeshPhysics);
-                    ch.I.AddRange(s.MeshTris!.Select(i => i + b));
+                    ch.I.AddRange(ObjectMeshColliders.Tris(s, flip).Select(i => i + b));   // fork extension: Tris
                 }
                 if (ch.I.Count > 0) all.Add(ch);
             }

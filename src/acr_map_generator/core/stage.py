@@ -49,6 +49,7 @@ from .files import read_line
 from .planting import PlantingConfig
 from .rally import RallyConfig
 from .replay import ReplayConfig
+from .rock_slopes import RockSlopesConfig
 from .surfaces import (  # noqa: F401  ROAD_AUTO: re-exported (the app reads it from here)
     CATEGORIES,
     LOOK_SURFACES,
@@ -606,6 +607,7 @@ class StageConfig(_Strict):
     planting: PlantingConfig = PlantingConfig()  # trees planted by hand (core/planting.py)
     replay: ReplayConfig = ReplayConfig()  # the replay's cameras set by hand (core/replay.py)
     rally: RallyConfig = RallyConfig()  # the rally day: signs, tape, spectators (on by default; core/rally.py)
+    rock_slopes: RockSlopesConfig | None = None  # which steep slopes are rock (process/rock_slopes.py)
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -1655,6 +1657,7 @@ TERRAIN_TABLES = (
     "planting",
     "rally",
     "replay",
+    "rock_slopes",
 )  # the stage file's tables the Terrain step edits
 
 

@@ -197,6 +197,7 @@ terrain.applyShow = function () {
   if (k === "3d" || terrain.on3d) set3d(k === "3d");
   terrain.on3d = k === "3d";
   terrain.legend(); // the view's own rows gone (the Stage IR's), and back from 3D (it hid the legend) at once
+  rockSlopes.draw();
   const built = terrain.view && terrain.view.built;
   terrain.addButtons().forEach((b) => b.classList.toggle("disabled", !built || k === "3d"));
 };
@@ -321,6 +322,7 @@ terrain.render = function (fit = false) {
   terrain.renderDitch();
   terrain.renderScenery();
   nativeGround.render(o); // Ground look (native_ground.js)
+  rockSlopes.render(o); // Rocky slopes (rock_slopes.js)
   rally.render(); // the rally day (rally.js)
   terrain.draw();
   if (fit) {
@@ -960,10 +962,10 @@ terrain.drawSideRoads = function () {
     }
 };
 // the map's legend in Terrain and Props: the map's boxes (boxes.js), when there are any; under the Stage IR's rows
-// (drawIr) or the land cover's (landCover) while that view shows
+// (drawIr), the land cover's (landCover) or Rocky slopes' (rock_slopes.js) while that view shows
 terrain.legend = function () {
   if (!onTerrainStep(state.stepNo)) return;
-  if (!map.hasLayer(lidarLayers.ir)) legendRows = landCover.rows();
+  if (!map.hasLayer(lidarLayers.ir)) legendRows = [...landCover.rows(), ...rockSlopes.legend()];
   fillLegend();
   $("legend").hidden = !$("legend").children.length || terrain.on3d;
 };

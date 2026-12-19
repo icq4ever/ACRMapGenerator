@@ -150,6 +150,7 @@
   "map.cover.failed": "not complete: its server did not answer",
   "map.lidar.pointcloud": "Point cloud (ground intensity)",
   "map.lidar.surface": "Road surface (from the point cloud)",
+  "map.lidar.rock": "Rocky slopes",
   "map.lidar.ir": "Stage IR (the last build)",
   "map.lidar.loading": "{{stage}}: {{what}}…",
   "map.lidar.noneBuild": "{{stage}}: no {{what}} yet. Build the stage first",

@@ -698,6 +698,21 @@ class Api:
         return set_settings(self._session.stage(key).stage_id, change)
 
     @_safe
+    def rock_slopes(self, key: str) -> dict:
+        """The Terrain step's Rocky slopes: the stage's [rock_slopes] and its ranges (core.rock_slopes.settings)."""
+        from ..core.rock_slopes import settings
+
+        return settings(self._session.stage(key).stage_id)
+
+    @_safe
+    def set_rock_slopes(self, key: str, change: dict) -> dict:
+        """Set some of the stage's [rock_slopes] keys (None: the default) into its Terrain draft (the stage file on
+        Save); rock_slopes_view shows them."""
+        from ..core.rock_slopes import set_settings
+
+        return set_settings(self._session.stage(key).stage_id, change)
+
+    @_safe
     def delete_scenery_data(self, key: str) -> dict:
         """Delete the point cloud downloaded for the stage (Session.delete_scenery_data); its scenery() after. Not
         while a build, a fetch or an install runs: the project's stages share it, and one may be reading it."""
@@ -1447,6 +1462,13 @@ class Api:
         from .. import builds
 
         return self._tiles(key, builds.land_cover_view)
+
+    @_safe
+    def rock_slopes_view(self, key: str) -> dict:
+        """Which steep ground beside the road is rock, as map overlays (served locally), and how much."""
+        from .. import builds
+
+        return self._tiles(key, builds.rock_slopes_view)
 
     @_safe
     def pointcloud_view(self, key: str) -> dict:

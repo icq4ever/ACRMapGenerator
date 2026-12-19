@@ -720,7 +720,7 @@ def _runs(stage, road, dtm, roads, start: float) -> list[dict]:
         return []
     if rs.runs is not None:
         return dug_runs(runs_in_metres(stage, road.cl, road.s)[0], start)
-    from ..process.scenery import rock_at
+    from ..process.rock_slopes import rock_at
 
     return plan_roadside(
         dtm, road.cl, (road.hl, road.hr), road.cf, rs, road.props.get("structures", []), [r for r, _ in roads],

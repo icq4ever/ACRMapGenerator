@@ -17,6 +17,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Rocky slopes on the map** (2 · Terrain, the view Rock): which of the steep slopes beside the road are rock, found
+  on the LiDAR terrain by how steep and how high they are, the trees over them and the land cover, clear of the road,
+  its ditches, the side roads and the buildings. Rocky slopes in the panel sets from what steepness, from what height
+  and which ones (a seed), and the map follows; kept in the stage file's `[rock_slopes]`. Perafort SS8: 4.1 ha of
+  steep ground within 60 m of the road, 1.3 ha of it rock.
+- **Rocky slopes in the game** (2 · Terrain, Rocky slopes, Rocks in the game; off by default, and a stage without it is
+  built as before): the slopes the map shows as rock are rock in the stage, by that one answer instead of three rules
+  that did not agree (the point cloud's, the rockfaces' and the game ground's). They are drawn with the game's rock
+  textures (three of one colour mixed in patches, or a darker one), drive as rock and keep 4 % of their grass and
+  bushes, and all the trees; a steep cut gets boulders where it is rock and a wall where it is not, never both; and
+  loose rocks lie at their foot (none, few, normal or many), clear of the road and the ditches, the big ones solid.
+  The terrain mesh is cut along the rock's edge, which follows the slope instead of ending in spikes at the triangles.
+  Near the road the rock has relief (none, low, normal or high): it stands in and out of the slope in lumps, solid as it
+  looks, with no ledges, none within 2 m of the road. Big rocks (none, few, normal or many), the game's own from its
+  Sisteron stage and 3 to 10 m across, stand out of the slopes and lie under them, sunk into the ground and in the same
+  rock. The car hits them and the solid boulders by their very shape, not by a box round them. It costs frames: leave it
+  off for a long stage or a slow computer. Perafort SS8: 639 loose rocks, 103 of them solid, 108 big ones, 14 % more
+  triangles in its terrain; its Stage IR takes 15 % longer to build.
 - **The stage's own start in the game's menu** (6 · Menu, #412): its latitude and longitude where the timing starts,
   instead of a place in Wales on every stage. Install again to see it.
 - **The project's name in the licence notes** (README, TERMS.md, docs/licensing.md): the code licences don't cover

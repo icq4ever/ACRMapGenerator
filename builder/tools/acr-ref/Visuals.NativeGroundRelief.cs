@@ -49,7 +49,7 @@ internal static partial class Visuals
         public string Mic(string name, string texture, ProcMesh.Section s)
         {
             if (_maps.GetValueOrDefault(texture) is not { } m) return _dr2.Mic(name, texture);
-            NativeGround.BoxTangents(s);
+            NativeGround.CreasedTangents(s);
             return _dr2.Mic(name, texture, m.Orm, m.Normal);
         }
     }
@@ -73,7 +73,7 @@ internal static partial class Visuals
         {
             if (_secs == 0) return;
             // a vertex's tangent is summed over its triangles, so at a crease one of them can fall the other way (Perafort SS4: 12)
-            c(_tri > 0 && _wrong <= _tri / 10000, $"visuals: native ground relief: {_secs} sections with the game's ORM and normal map, tangents along +U and " +
+            c(_tri > 0 && _wrong <= _tri / NativeGround.WrongOneIn, $"visuals: native ground relief: {_secs} sections with the game's ORM and normal map, tangents along +U and " +
                                                   $"(N x T) * sign along +V on {_tri - _wrong} of {_tri} triangles ({_irregular} folded or sharply bent left out)" +
                                                   (_bad.Count > 0 ? $"; wrong: {string.Join(", ", _bad)}" : ""));
         }

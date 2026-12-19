@@ -508,7 +508,7 @@ def plan_roadside(
     seed: str = "",
     runs: list[dict] | None = None,  # placed runs {kind, side, from_m, to_m}: where they go instead of the rules
     # (a ditch's depth_m and finish, when set: its own depth and lining)
-    rock_at=None,  # (E, N) -> bool: bare rock (process.scenery.rock_lookup), or None: by the slope alone
+    rock_at=None,  # (E, N) -> bool: bare rock (process.rock_slopes.rock_at), or None: by the slope alone
     rule_kinds: set[str] | None = None,  # with runs: these kinds by the rules (cfg's toggles), the others as placed
     tarmac: np.ndarray | None = None,  # bool per sample: the road is tarmac (None: none): Plan.lip_hold
     start_m: float | None = None,  # the start line: no ditch in START_AREA round it, placed or not (None: anywhere)
@@ -565,6 +565,7 @@ def plan_roadside(
     rng = np.random.default_rng(_seed(seed))
     min_slope = np.tan(np.radians(cfg.wall_min_slope_deg))
     rock_slope = np.tan(np.radians(cfg.rockface_min_slope_deg))
+    decides = getattr(rock_at, "decides", False)  # [rock_slopes]: a slope is rock where it says, whatever its slope
     ditch, ditch_om, ditch_w, ditch_fin, guard, wall, excluded = {}, {}, {}, {}, {}, {}, {}
     parapet, rockface, lip_rise, lip_far, lip_need = {}, {}, {}, {}, {}
     tree = on_tarmac = None
@@ -669,13 +670,15 @@ def plan_roadside(
                 kr = none
                 if pr_:
                     kr = gr
-                elif cfg.rockfaces:
-                    rocky = up / WALL_SLOPE_RUN >= rock_slope
+                elif cfg.rockfaces or decides:
+                    rocky = np.zeros(n, dtype=bool) if decides else up / WALL_SLOPE_RUN >= rock_slope
                     if rock_at is not None:
                         for o in ROCK_PROBE:
                             pr = edge + (sg * left) * (WALL_FOOT + o)
                             rocky |= np.asarray(rock_at(pr[:, 0], pr[:, 1]), dtype=bool)
-                    kr = clean(k & rocky, STEP, *CLEAN["rockface"])
+                    kr = clean(k & rocky, STEP, *CLEAN["rockface"]) if cfg.rockfaces else none
+                    if decides:  # no wall on rock, boulders along it or not
+                        k &= ~rocky
                 if pw:
                     kw = gw
                 else:
@@ -1357,7 +1360,7 @@ def generate_runs(stage, kinds=None) -> list[dict]:
     c = centreline_inputs(stage)
     if c is None:
         raise ValueError(f"{stage.name}: no centre line yet: Fetch the stage first (Route)")
-    from ..process.scenery import rock_at
+    from ..process.rock_slopes import rock_at
     from .stage_ir import start_line
 
     others = None

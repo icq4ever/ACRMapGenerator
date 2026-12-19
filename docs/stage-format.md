@@ -404,7 +404,7 @@ Advanced settings set `ditch_finish`, `ditch_concrete_hard`, `guardrail_bend_rad
 `loose_stones_pct`. A choice made before the stage has
 a stage file is written with it. The Terrain step's changes wait for Save in `<stage>.terrain.~draft.toml` beside the
 stage file (the build does not read it); Save puts its `[roadside]`, `[road_lines]`, `[scenery]`, `[native_ground]`,
-`[planting]`, `[rally]` and `[replay]` into the stage file.
+`[rock_slopes]`, `[planting]`, `[rally]` and `[replay]` into the stage file.
 There, each kind's Place by terrain places that kind by the rules (keeping clear of the other kinds as placed: a ditch
 leaves a guardrail's shoulder alone, a parapet a guardrail's place) and writes where they go as `runs`, replacing that
 kind's runs and keeping the others'; on the map they are then moved (an end dragged along the road), added (the map's tools: Terrain's Roadside, Props' sets) or
@@ -446,7 +446,7 @@ Sampled every 2 m on both sides, 0.5 to 8 m beyond the edge:
 | guardrail | the ground falls away (a fill or a drop: `guardrail_drop_m` within 6 m), the outside of a bend tighter than `guardrail_bend_radius_m` where it falls `guardrail_bend_drop_m`, above the sea (the ground 8-40 m out at sea level or lower, the road 3 m or more above it, falling 1 m beside it), and on bridges | steel W-beam pieces (posts every 2 m) 0.6 m beyond the edge, on a level shoulder that fades out over 6 m beyond them; the last 8 m at each end slope down into the ground; box colliders. In game: the game's own guardrail mesh and material |
 | parapet | above the sea, instead of a guardrail (`parapets`) | a stone parapet (pretil) in 2 m pieces, its face 0.5 m beyond the edge on the same level shoulder, 80 cm above the road, 45 cm thick, down to 30 cm below the lowest ground under it (4 m tall at most); box colliders (`PM_WallRock`), drawn with the builder's rock wall texture |
 | wall | a steep cut | stone wall pieces 1.5 m beyond the edge, at the foot of the slope, their top one even line (evened out over 12 m), at least 60 cm above the road; box colliders |
-| rockface | a steep cut that is bare rock (found by `[scenery]`'s ground cover in the point cloud) or steeper than `rockface_min_slope_deg` | the game's own boulders (six `ForestBoulder` meshes) side by side along the cut's foot, their front 1.5 m beyond the edge, each turned at random and scaled 1.5-4 times (5 m across at most) to about the height a wall would have, a quarter of it in the ground; a box collider 85 % of each one's bounds (`PM_WallRock`) |
+| rockface | a steep cut that is bare rock (found by `[scenery]`'s ground cover in the point cloud) or steeper than `rockface_min_slope_deg`; with [`[rock_slopes]`](#rock_slopes-optional) `enabled`, one that is rock there and no other (nor is there a wall on it) | the game's own boulders (six `ForestBoulder` meshes) side by side along the cut's foot, their front 1.5 m beyond the edge, each turned at random and scaled 1.5-4 times (5 m across at most) to about the height a wall would have, a quarter of it in the ground; a box collider 85 % of each one's bounds (`PM_WallRock`) |
 | wire_fence | placed by hand only (Props, Road lines): no rule places it | the game's wire fence, hexagonal netting on dark green posts (`AlsaceProps/FenceModularA`, 2 m modules, 1.7 m high) end to end 1.8 m beyond the edge, beyond the verge, each module standing on the ground under its ends; a box collider over each |
 | wooden_fence | placed by hand only (Props, Road lines): no rule places it | the game's wooden fence, two rough log rails on posts (`LivignoProps/ItaLivModualarFencingD`, 1.2 m high), a piece every 3 m, 1.8 m beyond the edge, on the ground; a box collider over each, wood (`sLogWood`) |
 | crowd_barrier_line | placed by hand only (Props, Side props, Road lines): for the rally day. `crowd_barrier` in a file up to 0.8.0: read as this, and saved as this | the service park's metal crowd barrier (`ServicePark/CrowdBarrier1`, 2.1 m, 1.1 m high) every 2 m, 1.5 m beyond the edge, on the ground; a box collider over each |
@@ -768,6 +768,63 @@ keep a line. Banks steeper than 60 degrees, where `rock_slope_deg` is later than
 builder's (`ground_blend` in its `config/native-ground.toml`), with or without a land cover map. `mixed = false` ("Textures run into
 each other" in Advanced settings) switches it off: the mixed ground costs the graphics card more. The preview in Advanced
 settings draws the patches with hard edges either way.
+With [`[rock_slopes]`](#rock_slopes-optional) `enabled` the steep faces that are rock keep their own too, in its `look`: `rock` and
+`rock_slope_deg` are not used then, and the other steep ground is dirt.
+
+### `[rock_slopes]` (optional)
+
+Which of the steep slopes beside the road are rock (the app's 2 · Terrain, Rocky slopes; `process/rock_slopes.py`).
+The app's map shows them (the view Rock); the build uses them with `enabled` (the app: Rocks in the game), off by
+default: until then a change here needs no new build. They cost FPS, and time in Build and Install: leave them off for
+a long stage or for more FPS.
+
+```toml
+[rock_slopes]
+enabled = false            # the build uses it (below)
+min_slope_deg = 50         # ground at least this steep can be rock (35-80)
+min_height_m = 1.5         # no rock on a slope lower than this, from its foot to its top (0.5-10)
+half_height_m = 4          # half of the slopes this high are rock; nearly all the much higher ones (1-40)
+seed = 1                   # which of them: another number, others
+look = "warm"              # the rock's textures: warm (grey-tan, three mixed in patches), lichen (darker, grey-brown)
+relief = "normal"          # how broken up the rock near the road is: none, low, normal, high
+foot_rocks = "normal"      # loose rocks at the foot of the rock: none, few, normal, many
+big_rocks = "normal"       # big rocks standing out of it and under it: none, few, normal, many
+```
+
+The values above are the defaults; only the others are written. A slope's height is that of the steep ground above and
+below each spot along the fall line, ledges up to 1.5 m wide included, on the corridor's 0.5 m terrain. Its chance of
+being rock is 1 − 2^−((height − `min_height_m`) / (`half_height_m` − `min_height_m`)); under tree crowns it grows half
+as fast with the height, where the land cover has rock (Catalonia's map) two and a half times as fast, and a face as
+even as a dam or a wall is hardly ever rock. Left out: the road with 2 m beyond its edge (the verge and its ditches),
+2.5 m either side of the side roads' lines, the buildings with 2 m around them.
+
+With `enabled`, one answer to what is rock for all the build makes of it (`process/rock_slopes.py` `rock_at`), in place
+of the rules each had of its own (the point cloud's bare ground from 50°, rockfaces from `rockface_min_slope_deg`, the
+native ground's rock from `rock_slope_deg`). On gentler ground than `min_slope_deg` the bare rock `[scenery]` found in
+the point cloud stays; beyond the corridor's 0.5 m terrain (60 m from the road) all the ground that steep is rock.
+
+- **The ground**: its triangles are `GroundRock`, `GroundRockCliff` and `GroundRockSurface` (`warm`) or
+  `GroundRockLichen` (`lichen`), all `PM_SurfaceRock`, each drawn with a rock texture of the game's.
+  The mesh is cut along the rock's edge (`export/rock_edge.py`: about 7 % more triangles), so it follows the slope
+  instead of the triangles.
+- **Its relief** (`relief`, `export/rock_relief.py`): the rock up to 35 m from the road's edge, running out at 50 m, in and
+  out of the slope in lumps of about 8, 3 and 1.5 m (smaller with `low`, larger with `high`), at right angles to it: by
+  up to 0.7 m (`low`), 1.3 m (`normal`) or 2 m (`high`), and by no more than 9, 16 or 25 % of the slope's height. None
+  within 2 m of the road's edge, none at the rock's edge, nothing that hangs over. It is in the collision mesh, so the
+  car hits it as it looks, and the plants and loose rocks stand on it. `none`: the ground's shape stays as it is.
+- **Beside the road** (`[roadside]`, placed by the rules): boulders along a steep cut that is rock, a wall along one
+  that is not, never both. Runs placed on the map stay as they are: Place by terrain places them again.
+- **The plants** (`[scenery]` ground cover): 4 % of the grass, low plants and bushes are left on it. The trees stay.
+- **Loose rocks** at its foot (`export/foot_rocks.py`): 0.3-2 m, mostly small, more under the higher faces, within 60 m
+  of the road, on ground under 38°. Clear of the road's edge by 2 m, of the side roads and the buildings. From 0.9 m on
+  (800 at most) they have a collider in their own shape and lie 3 m or more from the edge; the others are driven through.
+- **Big rocks** (`big_rocks`, `export/big_rocks.py`): boulders of the game's Sisteron stage, 3 to 10 m across, up to 50 m
+  from the road's edge. Most stand out of the rock, in groups, the bigger on the higher faces; some have come down to its
+  foot (on ground under 35°). Each is laid along the slope and sunk until its rim, which is open underneath, is in the
+  ground all round; where the ground is too uneven for that there is none. They have the rock texture of the slope round
+  them and a collider in their own shape (`PM_WallRock`). Clear by their whole size of the road, its verge and
+  ditches (2.5 m beyond the edge), the side roads, the buildings and the walls, and of the trees' trunks.
+- **The rally day** (`[rally]`) goes first: no loose or big rock within 2.5 m of a sign, a stake, a vehicle or a person.
 
 ### `[terrain]`, `[[links]]`, `[export]`, `[install]`
 

@@ -297,10 +297,11 @@ def set_settings(stage_id: str, change: dict) -> dict:
 # --- the builder ---
 
 
-def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
+def builder_value(cfg: NativeGroundConfig | dict | None, rock_ruled: bool = False) -> str | None:
     """gen-ir-spec.ps1's -NativeGround for a stage's [native_ground] ("key=value;...", the keys of the builder's
     config/native-ground.toml), or None when it is off (the builder's ground bake, as before). The land
-    cover's keys are in it only while that is on."""
+    cover's keys are in it only while that is on. rock_ruled: the build says which slopes are rock ([rock_slopes]
+    enabled: surface codes of their own), so none is by its slope alone."""
     if cfg is None:
         return None
     c = cfg if isinstance(cfg, NativeGroundConfig) else NativeGroundConfig(**cfg)
@@ -311,7 +312,7 @@ def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
         f"tile_scale={c.tile_scale:g}",
         f"patch_m={c.patch_m:g}",
         f"slope_dirt_deg={c.dirt_slope_deg:g}",
-        f"slope_rock_deg={c.rock_slope_deg:g}",
+        f"slope_rock_deg={90 if rock_ruled else c.rock_slope_deg:g}",
     ]
     parts += [f"class_{k}=" + "|".join(CHOICES[k][getattr(c, k)][0]) for k in CLASSES]
     if not c.mixed:
@@ -326,13 +327,14 @@ def builder_value(cfg: NativeGroundConfig | dict | None) -> str | None:
 
 
 def stage_value(stage_id: str) -> str | None:
-    """builder_value of a stage's stage file ([native_ground]); None without one or when it is off."""
+    """builder_value of a stage's stage file ([native_ground], [rock_slopes]); None without one or when it is off."""
     from .core.stage import load_stage
 
     try:
-        return builder_value(load_stage(stage_id).config.native_ground)
+        cfg = load_stage(stage_id).config
     except FileNotFoundError:
         return None
+    return builder_value(cfg.native_ground, cfg.rock_slopes is not None and cfg.rock_slopes.enabled)
 
 
 def spec_entry(value: str | None) -> dict | None:

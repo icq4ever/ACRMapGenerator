@@ -410,7 +410,7 @@ internal static partial class VisualObjects
         {
             var ue = mp.Select(p => new V3(p.X * 100, p.Z * 100, p.Y * 100)).ToList();
             var ctr = new V3(ue.Average(v => v.X), ue.Average(v => v.Y), ue.Average(v => v.Z));
-            for (int t = 0; t + 2 < mt.Count; t += 6) Tri(s, ue[(int)mt[t]], ue[(int)mt[t + 1]], ue[(int)mt[t + 2]], ctr);
+            for (int t = 0; t + 2 < mt.Count; t += ObjectMeshColliders.Is(sh) ? 3 : 6) Tri(s, ue[(int)mt[t]], ue[(int)mt[t + 1]], ue[(int)mt[t + 2]], ctr);   // fork extension: Is
         }
     }
 
@@ -420,7 +420,7 @@ internal static partial class VisualObjects
     /// apex ~1.5 m above the ground); upright cones are trunk flares.
     static bool IsCanopy(ObjectColliders.Shape sh)
     {
-        if (sh.MeshPhysics is not { Count: > 1 } mp) return false;
+        if (sh.MeshPhysics is not { Count: > 1 } mp || ObjectMeshColliders.Is(sh)) return false;   // fork extension: Is
         float ringY = mp.Take(mp.Count - 1).Average(p => p.Y);
         return mp[^1].Y < ringY;
     }

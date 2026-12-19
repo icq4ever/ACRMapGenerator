@@ -31,9 +31,10 @@ from ..core.curve import arc_length
 from ..core.files import read_feature
 from ..core.placement import TimingPlan, place_timing
 from ..core.raster import load_terrain
+from ..core.rock_slopes import MATERIALS as ROCK_MATERIALS
 from ..core.stage import Stage, ir_dir
 from ..core.surfaces import SURFACES, code_materials, look_style, mesh_codes
-from ..process.scenery import rock_at as rock_at_of
+from ..process.rock_slopes import rock_at as rock_at_of
 from . import menu_images
 from .banks import BankGround, bank_rows
 from .gltf import write_glb
@@ -41,6 +42,8 @@ from .ground_bake import write_ground_bake
 from .land_cover import write_land_cover
 from .pacenotes import make_pacenotes, road_grip
 from .pacenotes import summary as pacenote_summary
+from .rock_edge import cut
+from .rock_relief import DEPTH, ReliefGround, refine, shape
 from .terrain_mesh import ZONES_LIGHT, ZONES_LONG, Frame, build_tiles
 from .vista import build_vista
 
@@ -68,8 +71,10 @@ PM = "/Game/Data/Gameplay/PhysicalMaterials/"
 # Mesh material -> IR surface code -> ACR physical material. Codes and materials as in acr-extrastages
 # config/surface-map.toml (the builder accepts only materials registered in DA_PhysMaterialsMappingCommon).
 ROAD_LINE_STEP = 1.0  # m
-DEFAULT_SURFACES = mesh_codes()  # terrain-mesh material -> IR surface code (core/surfaces.py)
-CODE_TO_PM = code_materials()  # IR surface code -> ACR physical material
+# terrain-mesh material -> IR surface code (core/surfaces.py, and the looks of [rock_slopes])
+DEFAULT_SURFACES = mesh_codes() | {m: code for m, (code, _) in ROCK_MATERIALS.items()}
+CODE_TO_PM = code_materials() | dict(ROCK_MATERIALS.values())  # IR surface code -> ACR physical material
+ROCKS = {"ground_rock", *ROCK_MATERIALS}  # the materials of rock
 
 
 def _source(area, what: str, kinds: tuple[str, ...]) -> str:
@@ -105,22 +110,37 @@ def _pacenote_edits(stage: Stage, frame) -> list[dict]:
     return out
 
 
-def _rock_split(materials: dict, positions: np.ndarray, to_proj, at) -> dict:
-    """A terrain tile's materials with the plain terrain's triangles whose centroid is on bare rock moved to
-    "ground_rock" (the road, verge and ditches stay as they are). positions: the tile's (n, 3) stage frame; to_proj:
-    stage (X, Y) -> working CRS (E, N); at: (E, N) -> bool, process.scenery.rock_lookup's answer."""
+def _rock_split(materials: dict, positions: np.ndarray, to_proj, at, relief=None) -> tuple[dict, np.ndarray]:
+    """A terrain tile's materials with the plain terrain's triangles on bare rock moved to "ground_rock", or to
+    at.materials' (the road, verge and ditches stay as they are): those whose centroid is on it, or by [rock_slopes]
+    (at.decides) cut along its edge (rock_edge.cut), split finer first where its relief is (a ReliefGround); and the
+    tile's positions, with the points of those cuts.
+    positions: the tile's (n, 3) stage frame; to_proj: stage (X, Y) -> working CRS (E, N); at: (E, N) -> bool,
+    process.rock_slopes.rock_at's."""
     tri = materials.get("terrain")
     if tri is None or len(tri) == 0:
-        return materials
+        return materials, positions
+    if getattr(at, "decides", False):
+        rest = np.concatenate([np.zeros(0, int), *(v.ravel() for k, v in materials.items() if k != "terrain")])
+        if relief is not None:
+            positions, tri = refine(positions, tri, rest, relief, to_proj)
+        positions, tri, on = cut(positions, tri, rest, lambda x, y: at(*to_proj(x, y)))
+    else:
+        on = None
     cen = positions[tri].mean(axis=1)
-    on = np.asarray(at(*to_proj(cen[:, 0], cen[:, 1])), dtype=bool)
+    e, n = to_proj(cen[:, 0], cen[:, 1])
+    if on is None:
+        on = np.asarray(at(e, n), dtype=bool)
     if not on.any():
-        return materials
+        return materials, positions
     out = dict(materials)
     out["terrain"] = tri[~on]
     rock = tri[on]
-    out["ground_rock"] = np.vstack([out["ground_rock"], rock]) if "ground_rock" in out else rock
-    return out
+    if not hasattr(at, "materials"):
+        out["ground_rock"] = rock
+        return out, positions
+    kind = at.materials(e[on], n[on])
+    return out | {str(k): rock[kind == k] for k in np.unique(kind)}, positions
 
 
 def export_variant(stage: Stage, variant) -> Path:
@@ -449,36 +469,48 @@ def _terrain_tiles(
     )
 
 
-def _collision(tiles, tree: cKDTree, frame: Frame, rock_at, surfaces: dict) -> tuple[np.ndarray, dict]:
+def _cropped(t, tree: cKDTree) -> dict[str, np.ndarray]:
+    """A terrain tile's triangles within CORRIDOR m of the exported line, by material."""
+    sel = {}
+    for mat, tri in t.materials.items():
+        if len(tri) == 0:
+            continue
+        cen = t.positions[tri].mean(axis=1)
+        dist, _ = tree.query(cen[:, :2], distance_upper_bound=CORRIDOR + GATE_STEP)
+        sel[mat] = tri[dist <= CORRIDOR]
+    return sel
+
+
+def _collision(
+    tiles, tree: cKDTree, frame: Frame, rock_at, surfaces: dict, relief=None, most: int | None = None
+) -> tuple[np.ndarray, dict]:
     """The terrain mesh cropped to triangles within CORRIDOR m of the exported line, one primitive per surface code
-    (IR frame); terrain on bare rock as rock."""
+    (IR frame); terrain on bare rock as rock, fine enough for its relief (a ReliefGround, or None: none). most: with
+    more triangles than this the mesh is made again (fit_terrain), so its rock is not looked for."""
     verts, prims, offset = [], {}, 0
     rock_n, rock_m2 = 0, 0.0
-    for t in tiles:
-        keep_v = np.zeros(len(t.positions), dtype=bool)
-        sel = {}
-        materials = t.materials if rock_at is None else _rock_split(t.materials, t.positions, frame.to_proj, rock_at)
-        for mat, tri in materials.items():
-            if len(tri) == 0:
-                continue
-            cen = t.positions[tri].mean(axis=1)
-            dist, _ = tree.query(cen[:, :2], distance_upper_bound=CORRIDOR + GATE_STEP)
-            tri = tri[dist <= CORRIDOR]
-            sel[mat] = tri
+    cropped = [(t.positions, _cropped(t, tree)) for t in tiles]
+    if most is not None and sum(len(tri) for _, sel in cropped for tri in sel.values()) > most:
+        rock_at = None  # (the rock only adds to them)
+    for positions, sel in cropped:
+        if rock_at is not None:
+            sel, positions = _rock_split(sel, positions, frame.to_proj, rock_at, relief)
+        keep_v = np.zeros(len(positions), dtype=bool)
+        for tri in sel.values():
             keep_v[tri.ravel()] = True
         if not keep_v.any():
             continue
-        remap = np.full(len(t.positions), -1, dtype=np.int64)
+        remap = np.full(len(positions), -1, dtype=np.int64)
         remap[keep_v] = np.arange(keep_v.sum()) + offset
-        verts.append(t.positions[keep_v])
+        verts.append(positions[keep_v])
         offset += int(keep_v.sum())
         for mat, tri in sel.items():
             code = surfaces.get(mat)
             if code is None:
                 raise KeyError(f"no surface code for mesh material {mat!r}")
             prims.setdefault(code, []).append(remap[tri])
-        if "ground_rock" in sel and len(sel["ground_rock"]):
-            p = t.positions[sel["ground_rock"]]
+        for mat in ROCKS & sel.keys():
+            p = positions[sel[mat]]
             rock_n += len(p)
             rock_m2 += float(0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
     if rock_at is not None:
@@ -490,6 +522,16 @@ def _collision(tiles, tree: cKDTree, frame: Frame, rock_at, surfaces: dict) -> t
     if unknown:
         raise KeyError(f"surface codes without an ACR material: {unknown}")
     return pos, prims
+
+
+def _with_relief(pos: np.ndarray, prims: dict, frame: Frame, surfaces: dict, relief) -> np.ndarray:
+    """_collision's positions with the rock's relief: only the plain terrain's and the rock's triangles move."""
+    plain = {surfaces[m] for m in ("terrain", *ROCKS) if m in surfaces} & prims.keys()
+    if not plain:
+        return pos
+    rest = np.concatenate([np.zeros(0, int), *(v.ravel() for code, v in prims.items() if code not in plain)])
+    tri = np.vstack([prims[code] for code in sorted(plain)])
+    return _to_ir(shape(_to_ir(pos), tri, rest, relief, frame.to_proj))  # _to_ir there is _to_ir back
 
 
 def _vista(area, out: Path, frame: Frame, st: np.ndarray, tree: cKDTree, c3: np.ndarray) -> list[dict]:
@@ -520,12 +562,23 @@ def _vista(area, out: Path, frame: Frame, st: np.ndarray, tree: cKDTree, c3: np.
 
 
 def _objects(
-    stage: Stage, out: Path, road: _Road, sec: _Section, dtm, ground, rs_plan, origin, mesh, runs, menu_surface: str
+    stage: Stage,
+    out: Path,
+    road: _Road,
+    sec: _Section,
+    dtm,
+    ground,
+    rs_plan,
+    origin,
+    rock_at,
+    mesh,
+    runs,
+    menu_surface: str,
 ) -> dict | None:
-    """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces) and the scenery's (trees, buildings,
+    """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces), the scenery's (trees, buildings,
     ground cover found in the point cloud), the loose stones of its gravel (runs: the road's stretches; menu_surface:
-    the stage's kind), the rally day's, which stands on the collision mesh (mesh: its positions and primitives); their
-    prototypes written once to render/objects.glb."""
+    the stage's kind), the loose and the big rocks of the rocky slopes, and the rally day's, which stands on the
+    collision mesh (mesh: its positions and primitives); their prototypes written once to render/objects.glb."""
     cl, hw = road.cl, (road.hl, road.hr)
     objects, proto, glb = None, None, None
     if rs_plan is not None:
@@ -552,7 +605,7 @@ def _objects(
         sc_obj, sc_proto, sc_placed = scenery_objects(
             stage, ground, cl, hw, origin, sec.s0, sec.s1, rs_plan, MeshGround(*mesh, origin),
             lambda m: ~paved[np.clip(np.searchsorted(road.s, m, side="right") - 1, 0, len(paved) - 1)],
-            MeshGround(mesh[0], {k: v for k, v in mesh[1].items() if k in codes}, origin),
+            MeshGround(mesh[0], {k: v for k, v in mesh[1].items() if k in codes}, origin), rock_at,
         )  # fmt: skip
         if sc_placed is None or (stage.config.scenery.enabled and not sc_placed["found"]):
             print(
@@ -591,6 +644,7 @@ def _objects(
         if est:  # with the rest of what lies on the ground (the app's size estimate)
             for k in ("ground_cover", "total"):
                 est[k] += pe["mod_bytes"]
+    aside = np.empty((0, 2))  # E, N of what the rocks leave room for
     along = any(r.kind == "tape_line" for r in stage.config.roadside.runs or ())  # tape along the road
     if stage.config.rally.enabled or along:  # the rally day: signs, tape, spectators
         from .mesh_ground import MeshGround
@@ -603,10 +657,23 @@ def _objects(
         if ra_obj is not None:
             print(f"  rally day: {', '.join(f'{v} {k}' for k, v in ra_obj['rally'].items())}")
             objects = merge(objects, ra_obj)
+            at = np.array([i["transform"]["position"] for i in ra_obj["instances"]], float)
+            aside = np.column_stack([at[:, 0] + origin[0], origin[1] - at[:, 2]])
             glb = {**(glb or {}), **ra_mesh}
             if "tape" in ra_obj["rally"]:
                 (out / "render").mkdir(exist_ok=True)
                 write_tape(out)
+    if getattr(rock_at, "decides", False):  # [rock_slopes]
+        from . import big_rocks
+        from .foot_rocks import build_objects as foot_rocks
+        from .scenery import by_reference, merge
+
+        stones = ((objects or {}).get("scenery") or {}).get("stones", 0)
+        fr_obj, fr_proto = foot_rocks(rock_at, ground, (sec.s0, sec.s1), rs_plan, origin, by_reference(), stones, aside)
+        objects, glb = merge(objects, fr_obj), {**(glb or {}), **fr_proto} or None
+        big_rocks.boulders_as_meshes(objects)
+        br_obj, br_proto = big_rocks.build_objects(rock_at, ground, (sec.s0, sec.s1), rs_plan, origin, aside)
+        objects, glb = merge(objects, br_obj), {**(glb or {}), **br_proto} or None
     if glb is not None:
         from .gltf import write_glb_meshes
 
@@ -695,9 +762,12 @@ def export_stage_ir(
 
     # Physics ground: the terrain mesh, cropped to the corridor around the exported centreline
     dtm = load_terrain(area)
-    rock_at = rock_at_of(stage)  # bare rock the scenery step found (None: none): drawn as rock, rockfaces on it
+    rock_at = rock_at_of(stage)  # where the ground is rock (None: nowhere): drawn as rock, rockfaces on it
     surface = stage.surface_at(s, cl[:, :2], s)  # per centreline vertex (mixed stages)
     rs_plan, ground = _roadside_and_ground(stage, road, dtm, rock_at, surface, start)
+    relief = None  # the ground with the rock's relief: what stands on it takes it from there, the mesh is shaped by it
+    if getattr(rock_at, "decides", False) and DEPTH[rock_at.cfg.relief] and rock_at.faces:
+        relief = ReliefGround(ground, rock_at)
     runs = stage.surface_runs(s0, s1, cl[:, :2], s)
     timed = [
         {**r, "from_m": max(r["from_m"], start), "to_m": min(r["to_m"], finish)}
@@ -715,8 +785,12 @@ def export_stage_ir(
             frame,
             rock_at,
             surfaces,
+            relief,
+            None if zones is ZONES_LONG else TERRAIN_BUDGET,
         )
     )
+    if relief is not None:
+        pos = _with_relief(pos, prims, frame, surfaces, relief)
     tri_total = sum(len(v) for v in prims.values())
 
     out = ir_dir(stage, ir_id)  # <location>/<stage>/stage_ir/<IR id>/
@@ -726,8 +800,9 @@ def export_stage_ir(
     write_glb(out / "collision.glb", pos, None, None, prims, mesh_name="collision")
     render = _vista(area, out, frame, st, tree, g.c3)
     objects = _objects(
-        stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"]
-    )
+        stage, out, road, sec, dtm, relief or ground, rs_plan, (ox, oy), rock_at, (pos, prims), runs,
+        menu_surface["category"],
+    )  # fmt: skip
     # Ground colour from aerial imagery (optional: needs the imagery layer)
     ge, gn = frame.to_proj(g.c3[:, 0], g.c3[:, 1])
     ground_bake = write_ground_bake(area, out, ox, oy, np.column_stack([ge, gn]))

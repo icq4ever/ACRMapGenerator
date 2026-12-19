@@ -265,6 +265,10 @@ origin lies within `corridor_m` of the centreline are kept.
   - `sphere`: `radius`, centred.
   - `vcquadtree`: a triangle mesh in DR2's ground format (`mesh_file`, e.g. drivable tarps and podiums). It is
     listed under `collision.mesh_shapes` and not tessellated.
+  - `mesh` (**fork extension**): one of the game's own static meshes, named in the shape's `acr_mesh`
+    {`mesh`: a `/Game/...` path, `lod`: which of its LODs, default 0} and placed by the shape's `transform` (no
+    mirroring); `dimensions` is empty. Read from the player's game (`ObjectMeshColliders.cs`); its triangles, the outer
+    side only, go into mesh colliders beside the ground's, one per 100 m square and wall material.
   - `shell` is a DR2 collision margin (0.02 m).
 - **shape fields**:
   - `shape_class`: the physparams.xml class.
@@ -463,6 +467,7 @@ instead of the template's mesh in `render/objects.glb`. The colliders still come
 |---|---|
 | `mesh` | `/Game/...` path of a StaticMesh package (`acr-ref mesh-uv <package> [--lod N]` prints its LODs, sections and materials) |
 | `material` | a `/Game/...` MaterialInstanceConstant path: the whole mesh is drawn with it, UV0 only, normals from the faces (the guardrails: `SM_MetalGuardrailASimpleCenter` with `MI_MetalGuardrailA`). **`null` or absent** (trees): each section of the mesh in the mesh's own material (`StaticMaterials[MaterialIndex]`, imported with its own class), with the mesh's own normals, tangents and binormal sign, UV0..UV3 (a procedural mesh vertex has four; UV4/UV5 are dropped) and vertex colours. Sections whose material matches `[objects] game_mesh_skip_materials` (impostor / billboard cards) are not drawn |
+| `look` | optional: a ground look of `config/visuals.toml` (`rock_cliff`: `[textured] ground_rock_cliff_texture`, box-projected every `ground_rock_cliff_tile_m`). The whole mesh is drawn with it, `material` unused, in the very material of the ground's section of that look where the stage has one (so with its relief); copied into the visuals mesh, one section per look (`objects:look:<name>`, `Visuals.ObjectLooks.cs`), never by reference. ACRMapGenerator's big rocks, whose own textures are one photograph of one place |
 | `materials` | optional, without `material`: a list of material paths, one per slot of the mesh (`StaticMaterials`), `null` or past its end the slot's own; for what the game draws in several liveries or poses (its crowd, its vans) |
 | `lod` | optional, default 0: which LOD of the mesh is read; past the last LOD the last one, a LOD stripped from the cooked package the nearest one with data. If nothing is left to draw (a LOD of impostor cards only) the template is drawn as without `acr_render` |
 | `transform` | places the mesh in the template frame (the IR's: x along, y up, z across, metres); no mirroring |

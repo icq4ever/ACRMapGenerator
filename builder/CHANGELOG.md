@@ -9,6 +9,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IR stages (fork extension): the rock of ACRMapGenerator's rocky slopes, `GroundRockCliff`, `GroundRockSurface` and
+  `GroundRockLichen` (physics `PM_SurfaceRock`, as `GroundRock`), each in a rock texture of the game's (Monte Carlo's
+  `T_RockCliffOmfpv0_B` and `T_RockSurfaceSbcjgap0_B`, the shared `T_LichenedRockVclkdculw_B`, every 4 m):
+  `ground_look_<code>` in `config/visuals.toml`. A stage without those codes builds as before.
+- IR stages (fork extension): colliders in the shape of the game's own meshes, a shape of `kind` `mesh` with `acr_mesh`
+  {`mesh`, `lod`} (`ObjectMeshColliders.cs`), and game meshes drawn with a ground look, `acr_render.look`
+  (`Visuals.ObjectLooks.cs`): ACRMapGenerator's big rocks, which the car hits as they look and which have the rock of
+  their slope. A stage without either builds byte for byte as before.
 - Menu (fork extension): an IR stage's own start location in the menu's `StartLocation`, from `coordinates.start_geo`, in
   place of Hafren South's 52°27'N 3°41'W (spec `Variants[].Start` in degrees, written by `gen-ir-spec.ps1`; `MenuInfo.cs`).
   `GeoCoordinates` is int64 degrees x 360000; the encoding is checked first by a round trip of the template's own value,
@@ -22,6 +30,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Germany, Spain and Sweden) gets its kind now (`MenuSurfaces.cs`), checked first by a round trip of the game's own sector
   rows; when they do not encode the same way the sectors stay the template's, with a message. `verify` checks each sector's
   surface and accepts that fallback (#411).
+- The native ground's relief on much broken rock (fork extension): `stage-check` failed a stage with ACRMapGenerator's
+  rocky slopes (Perafort SS8: 383 triangles of 2.83 M with a corner's tangent the wrong way, 282 allowed), so it could
+  not be built. Where a section has more of those creases than the check allows, each such corner is now a vertex of
+  its own with its triangle's tangent (`NativeGround.CreasedTangents`). Other stages build byte for byte as before.
 - IR stages (fork extension): on the ground levelled for the service park each of the ground's sections took its normals
   from its own triangles only, so the light broke where two textures meet. They are joined across the sections now.
   `stage-selftest` covers it.

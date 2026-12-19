@@ -109,6 +109,7 @@ const LIDAR = {
   cover: { title: "map.lidar.cover", api: "land_cover_view", opacity: 1 },
   pointcloud: { title: "map.lidar.pointcloud", api: "pointcloud_view", opacity: 0.9 },
   surface: { title: "map.lidar.surface", api: "surface_view", opacity: 1 },
+  rock: { title: "map.lidar.rock", api: "rock_slopes_view", opacity: 1 },
   ir: { title: "map.lidar.ir", api: "ir_view", opacity: 1 },
 };
 const lidarLayers = Object.fromEntries(Object.keys(LIDAR).map((k) => [k, L.layerGroup()]));
@@ -174,7 +175,8 @@ async function fillLidar(kind) {
   g.clearLayers(); // asked for twice at once (shown on the map, then filled): the pictures once
   if (kind === "ir") return drawIr(v, g);
   if (kind === "cover") landCover.show(v);
-  for (const t of v.tiles) L.imageOverlay(t.url, [t.south_west, t.north_east], { opacity: LIDAR[kind].opacity, interactive: false, pane: "lidar" }).addTo(g);
+  if (kind === "rock") rockSlopes.shown(o, v); // its legend and figures
+  for (const t of v.tiles) L.imageOverlay(v.version ? `${t.url}?v=${v.version}` : t.url, [t.south_west, t.north_east], { opacity: LIDAR[kind].opacity, interactive: false, pane: "lidar" }).addTo(g);
 }
 function fillAllLidar() {
   for (const k of Object.keys(LIDAR)) if (map.hasLayer(lidarLayers[k])) fillLidar(k);

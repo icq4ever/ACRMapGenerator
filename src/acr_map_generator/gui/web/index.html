@@ -160,6 +160,8 @@
         </div>
         <h4 class="terrain-sub" data-i18n="terrain.ground">Ground look</h4>
         <div id="terrain-ground"></div>
+        <h4 class="terrain-sub" data-i18n="terrain.rockSlopes">Rocky slopes</h4>
+        <div id="terrain-rock"></div>
         </div>
         <h4 class="terrain-sub" id="roadside-head">Roadside</h4>
         <div id="roadside-rows" class="roadside-rows"></div>
@@ -231,7 +233,7 @@
           </div>
           <div class="adv-group" data-part="terrain">
             <div class="adv-head" data-i18n="terrain.adv.rockfaces">Rockfaces</div>
-            <div class="row tight" data-i18n-title="terrain.adv.bareRock.title" title="A steep cut gets boulders instead of a wall where it is bare rock (the LiDAR's) or steeper than this">
+            <div class="row tight" data-i18n-title="terrain.adv.bareRock.title" title="A steep cut gets boulders instead of a wall where it is bare rock (the LiDAR's) or steeper than this; with Rocky slopes used in the build, only where those are rock">
               <span class="adv-label" data-i18n="terrain.adv.bareRock">Bare rock from slope</span><input type="range" data-table="roadside" data-key="rockface_min_slope_deg" data-unit="°"><output></output>
             </div>
           </div>
@@ -413,6 +415,7 @@
       <button data-tview="terrain" data-i18n="terrain.view.terrain" data-i18n-title="terrain.view.terrain.title" title="The LiDAR terrain along the route, shaded: cuts, banks and drops show, also under trees: where guardrails, ditches and walls belong">Terrain</button>
       <button data-tview="canopy" data-i18n="terrain.view.canopy" data-i18n-title="terrain.view.canopy.title" title="Vegetation along the route: the LiDAR canopy height (trees and shrubs above the ground), green by height: where the scenery's trees come from">Canopy</button>
       <button data-tview="cover" data-i18n="terrain.view.cover" data-i18n-title="terrain.view.cover.title" title="What the ground beside the road is, from the country's topographic map: fields (green or straw, by the aerial photo), meadows, forest, scrub, yards, wetland">Land cover</button>
+      <button data-tview="rock" data-i18n="terrain.view.rock" data-i18n-title="terrain.view.rock.title" title="Which steep slopes beside the road are rock, with the choices of Rocky slopes in the panel">Rock</button>
       <button data-tview="ir" data-i18n="terrain.view.ir" data-i18n-title="terrain.view.ir.title" title="The Stage IR the last build made, on the map: road edges, gates, timing. Build (7) again to see a change">Stage IR</button>
       <button data-tview="surface" data-i18n="terrain.view.surface" data-i18n-title="terrain.view.surface.title" title="The road surface found from the point cloud: to check the surface stretches against">Surface</button>
       <button data-tview="pointcloud" data-i18n="terrain.view.pointcloud" data-i18n-title="terrain.view.pointcloud.title" title="The point cloud's ground intensity: asphalt dark, gravel and grass light: to check the surface stretches against">Point cloud</button>
@@ -639,6 +642,7 @@
 <script src="replay.js"></script>
 <script src="terrain.js"></script>
 <script src="native_ground.js"></script>
+<script src="rock_slopes.js"></script>
 <script src="rally.js"></script>
 <script src="rally_groups.js"></script>
 <script src="planting.js"></script>

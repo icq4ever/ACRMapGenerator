@@ -354,6 +354,27 @@ def test_ground_cover_placed_clear_of_the_road():
     assert 0.3 < n["normal"] / n["dense"] < 0.6
 
 
+def test_hardly_a_plant_on_the_rocky_slopes():
+    cl, hw = _road()
+    edge = ex.EdgeDistance(cl, hw)
+    rng = np.random.default_rng(3)
+    pts = [[float(x), float(y), 0.0, 1.5] for x, y in zip(rng.uniform(10, 390, 6000), rng.uniform(6, 30, 6000))]
+    cover = {"grass": pts, "shrub": pts[:400], "stone": pts[:200]}
+
+    def rock_at(e, n):
+        return np.asarray(n) > 12
+
+    st = _stage(max_distance_m=30, grass_density="dense")
+    before = ex.place_cover(st, cover, edge, (0, 400), by_ref=True)
+    after = ex.place_cover(st, cover, edge, (0, 400), by_ref=True, rock_at=rock_at)
+    for kind in ("grass", "shrub"):
+        was, now = ([p for p in out[kind] if p["y"] > 12] for out in (before, after))
+        assert 0 < len(now) < 0.1 * len(was)
+        assert [p for p in after[kind] if p["y"] <= 12] == [p for p in before[kind] if p["y"] <= 12]
+    assert after["stone"] == before["stone"]
+    assert after["left_out"]["on rock"] > 0 and "on rock" not in before["left_out"]
+
+
 def _grass_meshes(palette):
     band = {n for _, part in ex.ROADSIDE_MIX[palette] for n, _ in part}
     return band | {n for part in ex.GRASS_MIX[palette].values() for n, _ in part} | {ex.FAR_GRASS[palette][0]}

@@ -67,7 +67,8 @@ def test_rock_split_moves_only_plain_terrain():
     tris = np.arange(12).reshape(4, 3)
     road = tris[[0]]
     mats = {"road_GravelHard": road, "verge": tris[[1]], "terrain": tris[[0, 1, 2, 3]], "ditch_gravel": tris[[0]]}
-    out = _rock_split(mats, pos, frame.to_proj, at)
+    out, same = _rock_split(mats, pos, frame.to_proj, at)
+    assert same is pos
     # centroids X: 23.3, 43.3 (rock), 63.3, 83.3 (not)
     assert out["ground_rock"].tolist() == tris[[0, 1]].tolist()
     assert out["terrain"].tolist() == tris[[2, 3]].tolist()
@@ -80,10 +81,10 @@ def test_rock_split_unchanged_without_rock():
     frame = Frame(0.0, 0.0)
     pos = np.array([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)])
     mats = {"terrain": np.array([[0, 1, 2]]), "verge": np.zeros((0, 3), int)}
-    out = _rock_split(mats, pos, frame.to_proj, lambda e, n: np.zeros(np.shape(e), bool))
+    out, _ = _rock_split(mats, pos, frame.to_proj, lambda e, n: np.zeros(np.shape(e), bool))
     assert out is mats and "ground_rock" not in out
     no_terrain = {"verge": mats["verge"]}
-    assert _rock_split(no_terrain, pos, frame.to_proj, lambda e, n: np.ones(np.shape(e), bool)) is no_terrain
+    assert _rock_split(no_terrain, pos, frame.to_proj, lambda e, n: np.ones(np.shape(e), bool))[0] is no_terrain
 
 
 def _rock_stage(tmp_path, enabled, ground_cover):

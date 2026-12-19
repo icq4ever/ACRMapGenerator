@@ -49,6 +49,7 @@ internal static partial class VisualObjects
     static void AddGameMesh(string tname, JsonObject ar, Func<string, int, GameMesh.Data> gameMesh, Regex[] skipMats,
                             Dictionary<string, Mesh> meshes, Dictionary<string, ProcMesh.Section> sec, JsonObject report)
     {
+        if (ar["look"] is JsonValue look) { AddLookMesh(tname, ar, look.GetValue<string>(), gameMesh, meshes, sec, report); return; }   // Visuals.ObjectLooks.cs
         var path = ar["mesh"]!.GetValue<string>();
         var mat = ar["material"] is JsonValue mv ? mv.GetValue<string>() : null;   // null / absent = the mesh's own
         var slots = mat is null ? GameMeshInstances.SlotKey(ar) : null;   // or slot by slot (acr_render.materials)

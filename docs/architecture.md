@@ -39,6 +39,7 @@ src/acr_map_generator/
                    instead of the whole file (the same points), and one with the same line and band takes the last
                    read's selection of them (<file>.<n>.sel)
     warp.py        grids from rasters in any CRS (write_grid), canopy as surface minus terrain (difference)
+    rock_slopes.py [rock_slopes]: its keys, the Terrain step's edits of them, the rock's surface codes by its look
     manifest.py    <stage>/build/manifest.json: layers, licences, attribution, step fingerprints
     land_cover.py  the classes of the ground beside the road (field, meadow, forest, ...): one list, the names are the interface
     raster.py      bilinear DTM sampling, LayeredRaster, load_terrain()
@@ -80,6 +81,8 @@ src/acr_map_generator/
     landuse.py     the land use outlines along the route, kept by 4 km squares; a server that is down stops nothing
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
     centreline.py  LiDAR road centreline, width, crossfall, bridges
+    rock_slopes.py which steep slopes beside the road are rock (no step: worked out when the map or the Stage IR asks);
+                   rock_at(): the one answer to "is this ground rock?" for all the export makes of it
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
@@ -90,6 +93,12 @@ src/acr_map_generator/
     land_cover.py    the land cover map for the IR (render/land_cover, schema land_cover/1) from the ground_classes tiles
     ir_objects.py    what the IR's objects are made of, roadside and scenery alike: quaternions, templates and their
                      colliders, the game's meshes (acr_render), boxes for the previews
+    foot_rocks.py    the loose rocks at the foot of the rocky slopes, as objects
+    big_rocks.py     the big rocks on the rocky slopes and under them: the game's own, sunk into the slope; and the
+                     colliders in the shape of the mesh, theirs and the boulders'
+    rock_edge.py     the terrain mesh cut along the edge of the rocky slopes
+    rock_relief.py   the rocky slopes' relief near the road: the mesh finer there, its points in and out of the slope, and
+                     the same ground for what stands on it (ReliefGround)
     rally.py         the rally day by its rules ([rally]): signs, tape, barriers, ambulance, spectators; rally_objects.py
                      its IR objects and the tape's texture; rally_view.py the same for the app's map
     mesh_ground.py   heights on the collision mesh as built, for what is put on it piece by piece (the rally day)
@@ -107,6 +116,7 @@ src/acr_map_generator/
                    background thread, progress, cancel), view_cache.py (Viewer: an image remade only when its step
                    was built again; map overlays), map_views.py (built_view: LiDAR centre line, width, grade,
                    timing, where the start goes; the IR, point cloud, terrain, surface, canopy, land cover, road edges),
+                   rock_slopes.py (the map's view of the rocky slopes),
                    scene3d.py (the 3D view's scene), pacenotes.py (the calls for the map, their edits and versions),
                    replay.py (the replay's cameras, placed again at each change by hand)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the

@@ -91,6 +91,25 @@ def template(name: str, source: str, shapes: list[dict], game: dict | None = Non
     }
 
 
+def objects_block(producer: str, templates: dict, instances: list[dict], meshes: dict) -> dict:
+    """An IR `objects` block of these templates and instances; meshes: their stand-ins for the previews, template ->
+    (positions, normals, triangles, material)."""
+    return {
+        "sources": {"producer": f"acr-map-generator {producer}"},
+        "corridor_m": None,
+        "instances_total": len(instances),
+        "instances_in_corridor": len(instances),
+        "render": {
+            "file": "render/objects.glb",
+            "materials": None,
+            "prototypes": len(meshes),
+            "triangles": int(sum(len(m[2]) for m in meshes.values())),
+        },
+        "templates": templates,
+        "instances": instances,
+    }
+
+
 def box(x0, x1, y0, y1, z0, z1, bottom: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Axis-aligned box as flat-shaded triangles, outward normals, counter-clockwise from outside."""
     faces = [  # (normal, four corners counter-clockwise seen from outside)

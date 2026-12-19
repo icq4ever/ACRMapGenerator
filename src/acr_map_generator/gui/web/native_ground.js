@@ -147,7 +147,9 @@ function ngPatches(canvas, patch, seed) {
 const NG_NUMBERS = ["tile_scale", "dirt_slope_deg", "rock_slope_deg", "patch_m", "seed", "mixed"];
 function ngAdvanced(d, c) {
   const rows = [];
+  const ruled = rockSlopes.used(); // Rocky slopes says what is rock, and how it looks: no rock by the slope alone
   for (const cls of NG_CLASSES) {
+    if (cls === "rock" && ruled) continue;
     const [name, title] = ngClass(cls);
     const sel = el("select", { title });
     for (const [value, text] of Object.entries(d.choices[cls])) sel.append(el("option", { value, textContent: text }));
@@ -164,7 +166,7 @@ function ngAdvanced(d, c) {
   // rock must be steeper than dirt (the stage file refuses it otherwise): each stops a degree short of the other
   const [dLo, dHi] = d.ranges.dirt_slope_deg, [rLo, rHi] = d.ranges.rock_slope_deg;
   // the preview follows the sliders while they are dragged: the bar always, the drawing when it is open
-  const v = { dirt: c.dirt_slope_deg, rock: c.rock_slope_deg, patch: c.patch_m };
+  const v = { dirt: c.dirt_slope_deg, rock: ruled ? 90 : c.rock_slope_deg, patch: c.patch_m };
   const strip = el("div", { className: "ng-strip-box" });
   const section = el("div", { className: "ng-section-box" });
   const canvas = el("canvas", { className: "ng-patches", width: 270, height: 54 });
@@ -176,7 +178,8 @@ function ngAdvanced(d, c) {
     }
   };
   rows.push(ngRange("dirt_slope_deg", t("terrain.ground.dirtFrom"), t("terrain.ground.dirtFrom.title"), dLo, Math.min(dHi, c.rock_slope_deg - 1), 1, c.dirt_slope_deg, "°", (x) => ((v.dirt = x), redraw())));
-  rows.push(ngRange("rock_slope_deg", t("terrain.ground.rockFrom"), t("terrain.ground.rockFrom.title"), Math.max(rLo, c.dirt_slope_deg + 1), rHi, 1, c.rock_slope_deg, "°", (x) => ((v.rock = x), redraw())));
+  if (ruled) rows.push(el("p", { className: "muted small", textContent: t("terrain.ground.rockRuled") }));
+  else rows.push(ngRange("rock_slope_deg", t("terrain.ground.rockFrom"), t("terrain.ground.rockFrom.title"), Math.max(rLo, c.dirt_slope_deg + 1), rHi, 1, c.rock_slope_deg, "°", (x) => ((v.rock = x), redraw())));
   const info = el("button", { type: "button", className: "ng-info", textContent: "ⓘ", title: t("terrain.ground.info.title") });
   info.onclick = () => {
     nativeGround.explain = !nativeGround.explain;
@@ -192,7 +195,7 @@ function ngAdvanced(d, c) {
         el("p", { className: "muted small", textContent: t("terrain.ground.explain.section") }),
         section,
         el("div", { className: "ng-key small" },
-          ...["grass", "dirt", "rock"].map((k) =>
+          ...["grass", "dirt", ...(ruled ? [] : ["rock"])].map((k) =>
             el("span", {}, el("i", { style: `background:${NG_COLOURS[k]}` }), ngClass(k)[0]))),
         el("p", { className: "muted small", textContent: t("terrain.ground.explain.patches") }),
         canvas

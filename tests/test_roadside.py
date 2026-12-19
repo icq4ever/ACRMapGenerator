@@ -793,6 +793,26 @@ def test_bare_rock_gets_boulders():
     assert again["instances"] == obj["instances"]
 
 
+def test_rocky_slopes_say_where_boulders_and_walls_go():
+    """[rock_slopes] used in the build (process/rock_slopes.RockGround): no boulders by the slope alone, no wall on rock."""
+    cl, hw, cf = road()
+
+    class Says:
+        decides = True
+
+        def __call__(self, e, n):  # rock from 100 to 250 m, and a patch too short for boulders
+            x = np.asarray(e) - OX
+            return ((x > 100) & (x < 250)) | ((x > 300) & (x < 305))
+
+    for rockfaces in (True, False):
+        cfg = RoadsideConfig(enabled=True, rockface_min_slope_deg=55.0, rockfaces=rockfaces)  # all the cliff, before
+        plan = rs.plan_roadside(Terrain(cliff=True), cl, hw, cf, cfg, rock_at=Says())
+        rf, wall = plan.rockface["left"] > 0, plan.wall_height["left"] > 0
+        on = Says()(plan.s + OX, 0)
+        assert rf[(plan.s > 110) & (plan.s < 240)].all() == rockfaces and not rf[~on].any()
+        assert wall[(plan.s > 20) & (plan.s < 90)].all() and not wall[on].any()
+
+
 N_MESH = 100  # centreline vertices of the meshes below: every 2 m over 200 m
 SHIFT = 10.0  # m: the frame's origin this far north of the road, so the road is off the tiles' edge (Y = 0)
 
