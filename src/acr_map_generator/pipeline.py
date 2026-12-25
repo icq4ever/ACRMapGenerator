@@ -322,7 +322,28 @@ def _scenery_params(st: Stage) -> dict:
     cfg = st.config.scenery
     return {"max_distance_m": cfg.max_distance_m, "cover_band_m": cfg.cover_band_m, "far_trees_m": cfg.far_m,
             "edges": read_edges(st.path), "res": sc._cell(st), **consts,
-            "provider": _provider(st, "pointcloud"), "landcover": _provider(st, "landcover")}  # fmt: skip
+            "provider": _provider(st, "pointcloud"), "landcover": _provider(st, "landcover"),
+            **({"outlines": b} if (b := _outlines(st)) else {}),
+            **({"no_houses": True} if b and sc.houses_failed(st) else {})}  # once they come, stage_ir runs again  # fmt: skip
+
+
+def _outlines(st: Stage) -> str | None:
+    """The buildings provider whose outlines the scenery step builds the houses from ([scenery] houses), or None."""
+    cfg = st.config.scenery
+    return _provider(st, "buildings") if cfg.buildings and cfg.houses != "game" else None
+
+
+def _house_photos(st: Stage):
+    from .process.house_photos import look_at_houses
+
+    return look_at_houses(st)
+
+
+def _house_photos_params(st: Stage) -> dict:
+    from .process import house_photos as hp
+
+    left = hp.failed(st)  # as _landuse_params' "missing": once they come, stage_ir runs again
+    return {"provider": _outlines(st), "eye": hp.version(), **({"left": left["left"]} if left else {})}
 
 
 def _by_reference() -> bool:
@@ -413,6 +434,12 @@ SIDE_CODE = _code(
 )
 CENTRELINE_CODE = _code(
     ("process/centreline.py", "process/road_image.py", "process/imagery.py", "core/road_edges.py"), SIDE_CODE
+)
+
+SCENERY_CODE = _code(
+    ("process/scenery.py", "{pointcloud}", "{landcover}", "{buildings}"),
+    ("core/laz.py", "process/pointcloud.py", "process/houses.py"),
+    CENTRELINE_CODE,
 )
 
 STEPS: list[Step] = [
@@ -556,12 +583,21 @@ STEPS: list[Step] = [
         lambda st: [
             st.area.data_dir / "scenery" / f for f in ("index.json", "trees.json", "buildings.json", "cover.json")
         ],
-        code=_code(
-            ("process/scenery.py", "{pointcloud}", "{landcover}", "core/laz.py", "process/pointcloud.py"),
-            CENTRELINE_CODE,
-        ),
+        code=SCENERY_CODE,
         doc="trees and buildings beside the road, found in a classified LiDAR point cloud ([scenery])",
-        optional=lambda st: st.config.scenery.enabled and _provider(st, "pointcloud") is not None,
+        optional=lambda st: (
+            st.config.scenery.enabled and (_provider(st, "pointcloud") is not None or _outlines(st) is not None)
+        ),
+    ),
+    Step(  # apart from scenery: choosing the photos, or asking again for those that failed, reads no point cloud
+        "house_photos",
+        ("scenery",),
+        _house_photos_params,
+        _house_photos,
+        lambda st: [st.area.data_dir / "house_photos" / "looks.json"],
+        code=_code(("process/house_photos.py",), SCENERY_CODE),
+        doc='what the walls of the houses beside the road are of, from photos of them ([scenery] houses = "photos")',
+        optional=lambda st: st.config.scenery.enabled and st.config.scenery.houses == "photos" and bool(_outlines(st)),
     ),
     Step(
         "package",
@@ -588,7 +624,18 @@ STEPS: list[Step] = [
     ),
     Step(
         "stage_ir",
-        ("terrain", "corridor", "vista", "imagery", "ground_classes", "centreline", "surface", "junctions", "scenery"),
+        (
+            "terrain",
+            "corridor",
+            "vista",
+            "imagery",
+            "ground_classes",
+            "centreline",
+            "surface",
+            "junctions",
+            "scenery",
+            "house_photos",
+        ),
         lambda st: {
             **_stage_params(st),
             "links": [x.model_dump() for x in st.config.links],
@@ -624,6 +671,10 @@ STEPS: list[Step] = [
                 "export/road_lines.py",
                 "export/scenery.py",
                 "export/facades.py",
+                "export/houses.py",
+                "export/house_textures.py",
+                "process/houses.py",
+                "process/house_photos.py",
                 "process/scenery.py",
                 "process/pointcloud.py",
                 "core/laz.py",
@@ -676,6 +727,7 @@ FETCH_STEPS = (
     "ground_classes",
     "centreline",
     "scenery",
+    "house_photos",
 )
 
 
@@ -742,14 +794,25 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
-# the landuse step's while its provider's server failed: run again, the squares not there are asked for again. Nothing
+# the landuse step's while its provider's server failed: run again, the squares not there are asked for again (and the
+# scenery step's while the buildings provider's did, for the houses as they stand). Nothing
 # waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a build runs the
 # step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
 SERVER_FAILED = "{failed} failed at the last Fetch"
 
 
 def _waiting(st: Stage, step: Step) -> str | None:
-    """Why a step is out of date only because its server failed (landuse), else None."""
+    """Why a step is out of date only because its server failed (landuse, scenery, house_photos), else None."""
+    if step.name == "scenery" and _outlines(st):
+        from .process.scenery import houses_failed
+
+        down = houses_failed(st)
+        return SERVER_FAILED.format(failed=down) if down else None
+    if step.name == "house_photos":
+        from .process import house_photos as hp
+
+        down = hp.failed(st)
+        return SERVER_FAILED.format(**down) if down else None
     if step.name != "landuse":
         return None
     from .process.landuse import failed

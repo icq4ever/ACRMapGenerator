@@ -22,6 +22,8 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
+| Houses as they stand in Spain, but the Basque Country and Navarre (outline, storeys, use and year; `[scenery] houses`) | Dirección General del Catastro, INSPIRE buildings (WFS) | Catastro INSPIRE licence v1.0: only transformed data may be passed on, naming the source (commercial use allowed) |
+| What those houses' walls are of (`[scenery] houses = "photos"`) | Dirección General del Catastro, photos of fronts | looked at, never kept nor passed on: [licensing.md](licensing.md#photos-of-fronts-catastro) |
 | Ground colour (20 cm) | IGN BD ORTHO aerial imagery | Etalab Licence Ouverte 2.0 |
 | Ground colour, map background (10–50 cm, Switzerland, Austria, Spain, Czechia, Estonia, USA, Japan, Québec) | The countries' own aerial imagery ([below](#aerial-imagery)) | each its own (commercial use allowed, with attribution) |
 | Ground colour, map background (10 m, elsewhere) | Copernicus Sentinel-2 satellite imagery (Earth Search on AWS) | Copernicus Sentinel data (commercial use allowed, with attribution) |

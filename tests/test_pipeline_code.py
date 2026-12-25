@@ -31,6 +31,7 @@ UNTRACKED = {
     "core/kml_edit.py": "the route file (KML)",
     "core/trace.py": "reading a GPS trace",
     "process/route_import.py": "importing a route (the side roads' paved rule, osm_paved, lives here too)",
+    "job.py": "a job's thread and its cancelling",
     "preview.py": "the app's preview pictures",
     "native_terrain_texturing.py": "the install's ground look (not an export)",
     # the data sources: a step names its provider's module as "{kind}" in code=

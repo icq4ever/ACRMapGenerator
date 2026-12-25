@@ -32,6 +32,7 @@ The stages owe their ground to these open data sources; thanks to each of them (
 | Estonian Topographic Database, ETAK (land cover in Estonia: fields, meadows, forest) | the board's open data licence (1 January 2025) | as above: "Estonian Topographic Database *dd.mm.yyyy*, Republic of Estonia Land and Spatial Development Board (https://geoportaal.maaruum.ee/opendata-licence)" |
 | GUGiK elevation and point cloud (Poland) | free of charge, for any purpose; no named licence | none stated; stages name "Główny Urząd Geodezji i Kartografii (GUGiK), geoportal.gov.pl" |
 | ICGC LiDAR terrain model (terrain in Catalonia) | CC BY 4.0 | attribute "© Institut Cartogràfic i Geològic de Catalunya (ICGC), CC BY 4.0"; commercial use allowed |
+| Catastro INSPIRE buildings (houses as they stand in Spain) | Catastro INSPIRE licence v1.0 | name the source and the date: "Made from data of the Dirección General del Catastro (Spain), *date*"; commercial use of what is made from the data allowed; the original data may not be passed on (they stay in the stage's `build/`, never in the Stage IR or the mod), nor may the result be called cadastral mapping |
 | Copernicus DEM GLO-30 (terrain outside France) | Copernicus WorldDEM-30 licence | free: reproduction, distribution, adaptation; with a stage made from it, the notice "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved" and, in its licence or legal notice, "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30"; no suggestion of endorsement |
 | Copernicus Sentinel-2 (ground colour outside France) | Copernicus Sentinel data terms | free, commercial use allowed; attribute "Contains modified Copernicus Sentinel data" |
 | OpenStreetMap (route finding only) | ODbL 1.0 | attribute "© OpenStreetMap contributors"; OSM-derived *data* must stay ODbL |
@@ -47,6 +48,20 @@ insubstantial extract under ODbL, not an OSM database (see the OSM Foundation's
 fewer than 100 features, not extracted systematically). So a built stage is a produced work that needs the OSM
 attribution but does not have to be released under ODbL. `<stage>/build/manifest.json` lists the attribution per
 stage.
+
+### Photos of fronts (Catastro)
+
+With `[scenery] houses = "photos"` the house_photos step looks at the Catastro's photos of the houses nearest the road.
+
+- **What is taken from them:** one word a house (white plaster, coloured plaster, stone, brick). The photo is looked at
+  in memory and never written to disk, so none reaches the Stage IR, the mod or anyone else.
+- **Why it may:** each building in the INSPIRE data carries its photo's address. The INSPIRE licence does not name the
+  photos; [asked by OpenStreetMap in 2017](https://wiki.openstreetmap.org/wiki/File:Autorizacion_fotos_fachadas_catastro.pdf),
+  the Catastro answered that they may be looked at to take a fact from them, naming the source, and never published.
+- **What is not settled:** its [conditions of use](https://www.catastro.hacienda.gob.es/ayuda/condicionesuso.htm) keep
+  automatic processes out of its interactive services and do not say whether the photos are one. It blocks an address
+  that asks for too much for about 10 days. So it is off unless chosen, asks for 40 photos a stage at most, one at a
+  time with a pause, and stops at the first refusal. The Catastro has not been asked about this use.
 
 ## Crediting the tool
 

@@ -819,7 +819,7 @@ class Api:
     @_safe
     def scenery_view(self, key: str) -> dict:
         """The trees and buildings the last build placed, for the Terrain step's map (process.scenery.scenery_view):
-        {trees: [[lon, lat, height_m, kind]], buildings: [[[lon, lat], ...]], stats}; none before a build."""
+        {trees: [[lon, lat, height_m, kind]], buildings: [[[lon, lat], ...]], houses, stats}; none before a build."""
         return self._session.scenery_view(key)
 
     @_safe

@@ -75,6 +75,7 @@ ACR Map Generator/              the work folder
           landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia); the ground's classes
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
           scenery/                      the trees and buildings found in the point cloud ([scenery] on)
+          house_photos/                 what the houses' walls are of, told from photos (no photo is kept)
           surface/ package/             Build: the road surface as an area; the stage package (optional)
           viewer/ import/               pictures for the app's map
         stage_ir/<IR id>/             the results: the Stage IR the builder reads (docs/stage-ir.md), with its CREDITS.md
@@ -82,7 +83,7 @@ ACR Map Generator/              the work folder
       ...
 ```
 
-`terrain/` to `scenery/` are what **Fetch** makes; `surface/`, `package/` and `stage_ir/` what **Build** makes.
+`terrain/` to `house_photos/` are what **Fetch** makes; `surface/`, `package/` and `stage_ir/` what **Build** makes.
 The tile folders keep what was fetched around an earlier line too (shown on the map, not used by the build).
 
 Outside the projects, the app data folder (`%LOCALAPPDATA%\ACRMapGenerator` on Windows) has the settings, the

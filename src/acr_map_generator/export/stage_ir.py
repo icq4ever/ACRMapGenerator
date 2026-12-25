@@ -569,7 +569,7 @@ def _objects(
                 "  WARNING: [scenery] is on but nothing was found (build the scenery step: it needs a LiDAR point cloud)"
             )
         if sc_placed is not None:
-            print(f"  scenery: {len(sc_placed['trees'])} trees ({sum(bool(t.get('planted')) for t in sc_placed['trees'])} by hand), {len(sc_placed['buildings'])} building pieces "
+            print(f"  scenery: {len(sc_placed['trees'])} trees ({sum(bool(t.get('planted')) for t in sc_placed['trees'])} by hand), {len(sc_placed['buildings'])} building pieces, {len(sc_placed['houses'])} houses as they stand "
                   f"(left out: {sc_placed['left_out']})")  # fmt: skip
             if any(t.get("far") for t in sc_placed["trees"]):
                 print(
@@ -588,6 +588,15 @@ def _objects(
                 print(
                     f"  facades: {sc_obj['scenery']['facades']} building pieces, atlas render/facades.dds ({kb:.0f} KB)"
                 )
+            if sc_placed["house_textures"]:
+                from .house_textures import MATERIAL_BYTES, write
+
+                size = write(out, stage.config.scenery.houses, sc_placed["house_textures"])
+                kb, cost = size / 1024, sc_obj["scenery"]["mod_bytes"]
+                size += MATERIAL_BYTES * len(sc_placed["house_textures"])
+                cost.update(houses=cost["houses"] + size, total=cost["total"] + size)
+                print(f"  houses as they stand: {sc_obj['scenery']['outline_triangles']:,} triangles, "
+                      f"{len(sc_placed['house_textures'])} textures ({kb:.0f} KB)")  # fmt: skip
     pe_obj, pe_mesh = _pebbles(stage, road, rs_plan, origin, mesh, runs, menu_surface)
     if pe_obj is not None:
         from .scenery import merge

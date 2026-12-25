@@ -24,6 +24,7 @@ USES = {
     "landcover": "ground cover",
     "landuse": "fields, meadows and forest on the ground",
     "roads": "finding the route",
+    "buildings": "buildings",
 }
 
 

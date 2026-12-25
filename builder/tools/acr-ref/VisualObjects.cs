@@ -70,7 +70,7 @@ internal static partial class VisualObjects
         var counts = Classes.ToDictionary(c => c, _ => 0);
 
         var meshes = new Dictionary<string, Mesh>();
-        foreach (var g in new Glb(Path.Combine(ir.Dir, "render", "objects.glb")).Primitives(withUv: dr2Materials is not null).GroupBy(p => p.Mesh))
+        foreach (var g in new Glb(Path.Combine(ir.Dir, "render", "objects.glb")).Primitives(withUv: dr2Materials is not null || HasTextured(ir.Objects)).GroupBy(p => p.Mesh))
         {
             var pos = new List<Vector3>(); var idx = new List<uint>(); var uv = new List<Vector2>(); var triMat = new List<string>();
             foreach (var p in g)
@@ -94,6 +94,7 @@ internal static partial class VisualObjects
         var templates = stage["templates"]!.AsObject();
         var gameMeshes = new JsonObject();   // fork extension: the game meshes read (acr_render), for the report
         var facades = new Facades(templates, sec);   // fork extension: buildings drawn with façades (VisualObjects.Facades.cs)
+        var textured = new Textured(templates, sec);   // fork extension: meshes with the IR's own textures (VisualObjects.Textured.cs)
         var strips = new Strips(templates, sec, byRef);   // fork extension: tape (VisualObjects.Strips.cs)
         foreach (var (tname, tpl) in templates)   // fork extension: each template's acr_render game mesh
         {
@@ -234,6 +235,7 @@ internal static partial class VisualObjects
                     else cls = "";
                 }
                 else if (facades.Draw(tname, inst["id"]!.GetValue<string>(), mesh, m, sec, Ue)) { }   // fork extension: façades (VisualObjects.Facades.cs)
+                else if (textured.Draw(tname, mesh, m, sec, Ue)) { }   // fork extension: the IR's own textures (VisualObjects.Textured.cs)
                 else if (dr2Materials is null) AddMesh(sec[cls], mesh, m, pl, Ue);
                 else
                 {
@@ -270,7 +272,7 @@ internal static partial class VisualObjects
             var dmn = new Vector3(float.MaxValue); var dmx = new Vector3(float.MinValue);
             foreach (var (cls, s) in sec)
                 for (int i = before[cls]; i < s.Pos.Count; i++) { dmn = Vector3.Min(dmn, s.Pos[i]); dmx = Vector3.Max(dmx, s.Pos[i]); }
-            if (dmn.X <= dmx.X)
+            if (dmn.X <= dmx.X && !textured.Has(tname))   // fork extension: one with the IR's own textures is as long as its building is, a factory 100 m
             {
                 double ext = Math.Max(dmx.X - dmn.X, dmx.Y - dmn.Y) / 100;
                 double bounds = double.NaN;

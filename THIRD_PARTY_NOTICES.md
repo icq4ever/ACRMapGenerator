@@ -47,13 +47,18 @@ pyproj's wheels bundle **PROJ 9.8.1** (MIT). Their licence files ship inside the
 | proxy_tools, cffi, pycparser, typing_extensions | 0.1.0, 2.1.1, 3.12, 4.16.0 | MIT, MIT-0, BSD-3-Clause, PSF-2.0 | their dependencies |
 | [PySide6](https://doc.qt.io/qtforpython-6/) (+ shiboken6, Qt WebEngine) / [QtPy](https://github.com/spyder-ide/qtpy) | 6.12.1 / 2.4.3 | LGPL-3.0-only (of LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only) / MIT | pywebview on Linux (Qt) |
 | [piper-tts](https://github.com/OHF-Voice/piper1-gpl) | 1.8.0 | GPL-3.0-or-later | the co-driver's voice on Linux (`gui/speech.py`, `tts.py`) |
-| [ONNX Runtime](https://onnxruntime.ai) (+ protobuf, flatbuffers, packaging, pathvalidate) | 1.32.0 | MIT (BSD-3-Clause, Apache-2.0, Apache-2.0 OR BSD-2-Clause, MIT) | piper-tts's model runtime |
+| [ONNX Runtime](https://onnxruntime.ai) (+ protobuf, flatbuffers, packaging, pathvalidate) | 1.32.0 | MIT (BSD-3-Clause, Apache-2.0, Apache-2.0 OR BSD-2-Clause, MIT) | the network that looks at the photos of houses (`process/house_photos.py`); piper-tts's model runtime |
 
 On Linux the GUI loads piper-tts, which is GPL-3.0-or-later, into its own process. Nothing of it is in this repository
 and no binaries are distributed from it: `uv` installs it from PyPI on your machine. Anyone who bundles the GUI with
 piper-tts into a program they distribute has to follow the GPL for that bundle. Piper's voice models are not installed
 with it: `acr-map-generator tts-voice` fetches them from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices)
 into `data/tts/` (git-ignored), each under the licence in its model card.
+
+With `[scenery] houses = "photos"` the app fetches **DINOv2-small** (Meta AI, Apache-2.0), as
+[Xenova/dinov2-small](https://huggingface.co/Xenova/dinov2-small) publishes it for ONNX (24 MB), into its data folder
+the first time. It is not in this repository. `src/acr_map_generator/process/house_photos.json` holds our own linear
+model on top of it, fitted on photos of the Catastro labelled by eye; it holds no photo.
 
 **Bundled:** [Inter](https://rsms.me/inter/) 4.1 (SIL Open Font License 1.1, © The Inter Project Authors), the type of
 the GUI page, is copied unchanged into `src/acr_map_generator/gui/web/vendor/inter/` (`InterVariable.woff2`) with its
@@ -104,6 +109,7 @@ look at the map.
 | Aerial imagery of other countries | swisstopo, basemap.at, IGN Spain, ČÚZK, Estonian Land Board, USGS, GSI Japan, MRNF Québec | each its own: [docs/data-sources.md](docs/data-sources.md#aerial-imagery) | as listed there |
 | Land cover in France (BD TOPO, BD CARTO, BD Forêt V2, RPG, BCAE 2) | IGN; ASP (RPG); the ministry of agriculture (BCAE 2); via IGN's Géoplateforme WFS | Etalab Licence Ouverte 2.0 | © IGN – BD TOPO, BD CARTO, BD Forêt; ASP/IGN – RPG; Ministère de l'Agriculture/IGN – BCAE 2; with the date (Etalab 2.0) |
 | Land cover in Estonia (ETAK) | Maa- ja Ruumiamet (Estonian Land and Spatial Development Board) | the board's open data licence | Estonian Topographic Database, with the date and the licence link: [docs/licensing.md](docs/licensing.md#source-data) |
+| Buildings in Spain (outlines, storeys, use) | Dirección General del Catastro, INSPIRE WFS | Catastro INSPIRE licence v1.0 (transformed data only) | Made from data of the Dirección General del Catastro (Spain), with the date: [docs/licensing.md](docs/licensing.md#source-data) |
 | Satellite imagery | Copernicus Sentinel-2, via Earth Search on AWS | Copernicus Sentinel data (free, with attribution) | Contains modified Copernicus Sentinel data |
 
 Bundled data: `src/acr_map_generator/core/borders.geojson`, simplified from [Natural Earth](https://www.naturalearthdata.com/)

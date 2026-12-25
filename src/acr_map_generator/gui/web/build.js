@@ -224,7 +224,7 @@ function renderBuilt(v, fit) {
 
 // Build lists the build's own steps; the data steps (fetched in Route: pipeline.FETCH_STEPS, the same list) are one row,
 // "data". A step that waits for its server is no reason to fetch
-const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "ground_classes", "centreline", "scenery"];
+const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "ground_classes", "centreline", "scenery", "house_photos"];
 function buildRows(rows) {
   const data = rows.filter((r) => FETCH_STEPS.includes(r.step) && r.state !== "n/a");
   const ok = data.every((r) => r.state === "ok" || r.waiting);

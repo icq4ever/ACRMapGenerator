@@ -25,6 +25,7 @@ Output: `<project>/<stage>/stage_ir/<id>/` (in the stage's folder):
 | `render/land_cover/` | when the `ground_classes` step has made a map (only where a country's map is read: France, Estonia) |
 | `render/objects.glb` | with `[roadside]` or `[scenery]`: one mesh per object template |
 | `render/facades.dds` | when a building is drawn with façades (`[scenery]`) |
+| `render/house_*.dds` | when houses are built as they stand (`[scenery] houses`): two halves of the walls' atlas, the roofs; only those used. Their templates (`acrmg_outline_house_<n>`, one a building) name them in `acr_textures` {glb material: texture}, their mesh in `render/objects.glb` with its own UVs |
 | `roadside.geojson` | with `[roadside]`: what was placed, for checking in a GIS or the app (not read by the builder) |
 | `replay/cameras.json` | always, by the `replay_cameras` step that follows (not by `stage-ir` alone): the replay's cameras |
 | `menu/<kind>.png` | when the stage has menu images ([menu-images.md](menu-images.md)) |

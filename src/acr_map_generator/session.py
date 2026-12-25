@@ -1439,7 +1439,7 @@ class Session:
         """A stage's [scenery] choices (stage_mod.read_scenery, every key; or as chosen before it had a stage file),
         whether its data can place trees and buildings (`support`: process.scenery.data_support), the app's choices of
         max_distance_m (`distances`), far_trees_m's slider (`far_trees`: min, max, step), cover_band_m (`cover_bands`), grass_density (`grass_densities`) and palette
-        (`palettes`; `auto_palette`: the one auto picks for the stage's country, `auto_palette_known`: False when the
+        (`palettes`; `houses`: those of `houses`; `auto_palette`: the one auto picks for the stage's country, `auto_palette_known`: False when the
         country has none and auto falls back to export.scenery.DEFAULT_PALETTE), the least clearance_m
         (`clearance_min`, the rule); `file`: it has one."""
         st = self.stage(key)
@@ -1465,6 +1465,7 @@ class Session:
             "cover_bands": list(stage_mod.SCENERY_COVER_BANDS),
             "grass_densities": list(stage_mod.SCENERY_GRASS_DENSITIES),
             "palettes": list(stage_mod.SCENERY_PALETTES),
+            "houses": list(stage_mod.SCENERY_HOUSES),
             "auto_palette": auto,
             "auto_palette_known": known,
             "clearance_min": stage_mod.SCENERY_CLEARANCE_M,
@@ -1550,7 +1551,7 @@ class Session:
 
     def set_scenery(self, key: str, change: dict) -> dict:
         """Set some of a stage's [scenery] choices (enabled, trees, buildings, ground_cover, max_distance_m,
-        clearance_m, palette, cover_band_m, grass_density),
+        clearance_m, palette, houses, cover_band_m, grass_density),
         checked as the build checks them (e.g. a clearance under 0.30 m is refused). A stage with a stage file gets
         them in its Terrain draft (the stage file on Save); one without keeps them until write(). The stage's scenery() after."""
         st = self.stage(key)
@@ -1565,7 +1566,7 @@ class Session:
 
     def scenery_view(self, key: str) -> dict:
         """The trees and buildings the stage's last build placed (process.scenery.scenery_view): {trees: [[lon, lat,
-        height_m, kind], ...], buildings: [[[lon, lat], ...], ...], stats}; none without a stage file or a build."""
+        height_m, kind], ...], buildings: [[[lon, lat], ...], ...], houses, stats}; none without a stage file or a build."""
         none = {"trees": [], "buildings": [], "stats": None}
         st = self.stage(key)
         try:

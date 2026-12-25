@@ -39,6 +39,7 @@ acr-map-generator-gui = "acr_map_generator.gui.app:main"
 [project.optional-dependencies]
 gui = [
     "pywebview>=6.2.1",
+    "onnxruntime>=1.32.0",  # the walls of houses from photos (process/house_photos.py; MIT)
     "send2trash>=2.2.0",  # Delete stage: its folder into the recycle bin (BSD)
     "pywebview[pyside6]>=6.2.1; sys_platform == 'linux'",  # Linux: Qt WebEngine through PySide6 (LGPL; wheels)
     "piper-tts>=1.8.0; sys_platform == 'linux'",  # Linux: the co-driver's voice (acr-map-generator tts-voice)

@@ -103,6 +103,8 @@ src/acr_map_generator/
                      replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own
                      too, round its own ([[variants]] replay)
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
+    houses.py        the houses as they stand ([scenery] houses) as meshes and objects, from process/houses.py's plans;
+                     house_textures.py their walls and roofs (render/house_*.dds, procedural)
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
   pipeline.py      ordered build steps with fingerprints (the API for the CLI and a future web UI)
@@ -156,8 +158,8 @@ interchangeable **providers**, usually one per national open-data service.
 
 To add a provider:
 1. Create `sources/<kind>/<id>.py` with a class exposing `info` (`SourceInfo`: id, kind, title, coverage,
-   licence, attribution, and for a national service `country` (or a state's `region`, ISO 3166-2), WGS84
-   `envelope` and the `crs` it serves; `hosts` where its servers answer only from some countries: it is then
+   licence, attribution, and for a national service `country` (or a state's `region`, ISO 3166-2; `without`: the parts
+   it has nothing of), WGS84 `envelope` and the `crs` it serves; `hosts` where its servers answer only from some countries: it is then
    selected only where they answer, see `core/reach.py`),
    `covers(area)` (cheap, no network; usually `self.info.covers(area)`) and `fetch(area, out_dir)`, then what its
    kind's protocol in `core/registry.py` asks for:
@@ -264,8 +266,9 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | ground_classes | reach, landuse, imagery | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
+| house_photos | scenery | with `[scenery] houses = "photos"`: what the walls of the houses are of, from photos of those by the road (`build/house_photos/looks.json`: one word a house, no photo). A server that refuses leaves the rest for the next Fetch; no point cloud is read again |
 | package | terrain, corridor, centreline | stage package |
-| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, scenery | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
+| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, scenery, house_photos | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
 | replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints
