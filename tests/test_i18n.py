@@ -14,7 +14,7 @@ LOCALES = WEB / "locales"
 
 # each language's plural forms (CLDR), as i18next names its keys (key_one, key_other, ...): a language added needs its
 # row here, so its plurals are checked
-PLURALS = {"en": {"one", "other"}, "es": {"one", "other"}, "ko": {"other"}}
+PLURALS = {"en": {"one", "other"}, "es": {"one", "other"}, "fr": {"one", "other"}, "ko": {"other"}}
 SUFFIX = re.compile(r"_(zero|one|two|few|many|other)$")
 PLACEHOLDER = re.compile(r"{{\s*(\w+)\s*}}")
 TERMS = (
@@ -215,7 +215,7 @@ def test_the_language_setting(monkeypatch):
     assert a.settings()["language"] == "ko"
 
 
-@pytest.mark.parametrize("code", ["en", "es", "ko"])
+@pytest.mark.parametrize("code", ["en", "es", "fr", "ko"])
 def test_i18n_js_knows_each_language_file(code):
     """Settings lists the languages from i18n.js's LANGUAGES: each file there, each there a file."""
     js = (WEB / "i18n.js").read_text(encoding="utf-8")

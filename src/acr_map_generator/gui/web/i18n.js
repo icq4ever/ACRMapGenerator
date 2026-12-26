@@ -6,7 +6,7 @@
 // at once). Not translated: the co-driver's calls, the stage file's keys, the logs.
 
 // the languages the app has, by code: each its own name (shown in Settings as it is written in that language)
-const LANGUAGES = { en: "English", es: "Español", ko: "한국어" };
+const LANGUAGES = { en: "English", es: "Español", fr: "Français", ko: "한국어" };
 // the parts of the app, a file each in every language's folder: a key is in one of them only (its part's prefix), so
 // the parts are translated, and changed, one at a time
 const LOCALE_PARTS = ["app", "map", "route", "terrain", "props", "pacenotes", "cameras", "menu", "build", "install", "play"];
