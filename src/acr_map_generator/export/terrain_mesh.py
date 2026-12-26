@@ -40,7 +40,9 @@ ZONES_LIGHT = ((15.0, 1), (60.0, 2), (200.0, 4), (float("inf"), 16))
 # For a stage whose terrain with ZONES_LIGHT exceeds that budget (stage_ir.TERRAIN_BUDGET): 8 m from 60 m out, about
 # 9 k triangles per km there instead of 34 k. Only such a stage gets it: the others keep the finer ground.
 ZONES_LONG = ((15.0, 1), (60.0, 2), (200.0, 8), (float("inf"), 16))
-RIBBON_STEP = 1.0  # m between cross rows in the road band
+RIBBON_STEP = 0.5  # m between cross rows in the road band
+ROAD_CROSS_STEP = 0.5  # maximum spacing across the physical road surface
+ROAD_Z_SIGMA = 1.6  # m Gaussian smoothing along the road; applied to physical road heights only
 VERGE = 1.5  # m of verge on each side of the road
 # m beyond the road edge of the rows along a bank (build_tiles, banks): from the verge's outer row as close as the
 # terrain model's cells (0.5 m), wider further up
@@ -74,14 +76,18 @@ VERGE_OUTER = (1 / 3, 2 / 3)
 # of om apart (VERGE_INNER_STRIP) and the strip's side falls between two rows
 VERGE_INNER_STRIP = (0.25, 0.5, 0.75, 1.0)
 STRIP_ROOM = 0.1
-ROAD_Z_SIGMA = 2.0  # m smoothing of road-band heights along the road
-# The road deck's height at a point blends the planes of the centreline samples up to DECK_BLEND m further from it than
-# the nearest one (weights falling off over DECK_SIGMA m). On a straight or a gentle bend that is the nearest sample's
-# plane (symmetric along the road: a steady grade stays exact); on the inside of a hairpin, where many samples round the
-# bend are almost as near, it is their mean, so the inner side is one smooth surface instead of steps where the nearest
-# sample jumps from one to the next.
+# Legacy explicit planar-deck override only. Normal package and Stage IR exports use the physical DTM / LiDAR road
+# surface and do not pass road_z or crossfall to build_tiles().
 DECK_BLEND = 2.0
 DECK_SIGMA = 0.7
+# Road edges: a measured width that is too wide puts the outer columns on the bank. Outside the core they are held
+# near the straight cross line fitted to the core of the same row.
+EDGE_CORE = 0.10  # share of each half width, from the line, that stays exactly as measured
+EDGE_RISE = 0.02  # m an outer road vertex may stand above the line
+EDGE_DROP = 0.12  # m it may lie below it
+# Slope across the road (one side higher than the other): the share of the measured one that stays
+CROSS_KEEP = 0.5  # 1 = as measured, 0 = level
+CROSS_FIT_SIGMA = 4.0  # m along the road: the slope is averaged this far, so one-wheel bumps stay
 MOUTH_OUT = 0.25  # m past the verge's outer side where road beyond it is looked for (_mouths)
 BAND_REACH = 4.0  # m from the line: how far the road's area goes where only the line is known (process/surface.py: the
 # band of FALLBACK_M either side, in cells of up to 1 m); on a narrow road that is past the verge, and no side road
@@ -102,6 +108,63 @@ class VergeProfile(NamedTuple):
 
 def _ease(t):
     return 0.5 - 0.5 * np.cos(np.pi * np.clip(t, 0.0, 1.0))
+
+
+def _smooth_rows(z: np.ndarray, sigma: float) -> np.ndarray:
+    """NaN-safe Gaussian smoothing along axis 0 (along the road), with edge padding."""
+    if sigma <= 0 or z.shape[0] < 2:
+        return z.copy()
+    radius = int(np.ceil(3.0 * sigma))
+    offsets = np.arange(-radius, radius + 1, dtype=np.float64)
+    kernel = np.exp(-0.5 * (offsets / sigma) ** 2)
+    values = np.where(np.isnan(z), 0.0, z)
+    weights = (~np.isnan(z)).astype(np.float64)
+    pad = [(radius, radius), (0, 0)]
+    values = np.pad(values, pad, mode="edge")
+    weights = np.pad(weights, pad, mode="edge")
+    numerator = np.column_stack([np.convolve(values[:, j], kernel, mode="valid") for j in range(z.shape[1])])
+    denominator = np.column_stack([np.convolve(weights[:, j], kernel, mode="valid") for j in range(z.shape[1])])
+    return np.where(denominator > 0.0, numerator / np.maximum(denominator, 1e-12), np.nan)
+
+
+def _hold_edges(z: np.ndarray, off: np.ndarray, hl: np.ndarray, hr: np.ndarray) -> np.ndarray:
+    """z, off: (rows, road columns) heights and offsets from the line; hl, hr: (rows, 1) half widths."""
+    core = (off >= -EDGE_CORE * hl) & (off <= EDGE_CORE * hr) & np.isfinite(z)
+    zz = np.where(core, z, 0.0)
+    use = core
+    for _ in range(2):  # the second fit without the core's own outliers
+        n = np.maximum(use.sum(axis=1, keepdims=True), 1)
+        mx, mz = (use * off).sum(axis=1, keepdims=True) / n, (use * zz).sum(axis=1, keepdims=True) / n
+        dx = off - mx
+        slope = (use * dx * (zz - mz)).sum(axis=1, keepdims=True)
+        slope = np.clip(slope / np.maximum((use * dx * dx).sum(axis=1, keepdims=True), 1e-9), -0.10, 0.10)
+        line = mz + slope * dx
+        good = core & (np.abs(zz - line) < 0.08)
+        use = np.where(good.sum(axis=1, keepdims=True) >= 3, good, core)
+    held = ~((off >= -EDGE_CORE * hl) & (off <= EDGE_CORE * hr)) & (core.sum(axis=1, keepdims=True) >= 3)
+    return np.where(held, np.clip(z, line - EDGE_DROP, line + EDGE_RISE), z)
+
+
+def _fill_across(z: np.ndarray, off: np.ndarray, fallback: np.ndarray) -> np.ndarray:
+    """Road columns without a measured height (NaN in z) take it from the measured ones of the same row (beyond the
+    last of them, its height); a row with fewer than three measured takes `fallback`."""
+    out = z.copy()
+    for i in range(len(z)):
+        ok = np.isfinite(z[i])
+        out[i] = np.interp(off[i], off[i][ok], z[i][ok]) if ok.sum() >= 3 else np.where(ok, z[i], fallback[i])
+    return out
+
+
+def _ease_crossfall(z: np.ndarray, off: np.ndarray) -> np.ndarray:
+    """The road rows (rows, columns; off: offsets from the line) with their slope across lowered to CROSS_KEEP of it,
+    turning about the line, so the line's height and the bumps stay."""
+    ok = np.isfinite(z)
+    n = np.maximum(ok.sum(axis=1, keepdims=True), 1)
+    zz = np.where(ok, z, 0.0)
+    dx = ok * (off - (ok * off).sum(axis=1, keepdims=True) / n)
+    slope = (dx * zz).sum(axis=1, keepdims=True) / np.maximum((dx * dx).sum(axis=1, keepdims=True), 1e-9)
+    slope = _smooth_rows(slope, CROSS_FIT_SIGMA / RIBBON_STEP)
+    return z - (1.0 - CROSS_KEEP) * slope * off
 
 
 def verge_height(o, ze, zt, dz, om=VERGE_MID, w=1.0):
@@ -320,18 +383,6 @@ def triangulate_grid(xy: np.ndarray, n_grid: int, cells: np.ndarray) -> np.ndarr
     return np.vstack([tri, fill])
 
 
-def _smooth_rows(z: np.ndarray, sigma: float) -> np.ndarray:
-    """Gaussian smoothing along axis 0 (along the road) with edge padding, NaN-safe."""
-    r = int(np.ceil(3 * sigma))
-    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
-    zz = np.where(np.isnan(z), 0.0, z)
-    w = (~np.isnan(z)).astype(float)
-    pad = lambda a: np.pad(a, [(r, r), (0, 0)], mode="edge")  # noqa: E731
-    num = np.column_stack([np.convolve(pad(zz)[:, j], k, "valid") for j in range(z.shape[1])])
-    den = np.column_stack([np.convolve(pad(w)[:, j], k, "valid") for j in range(z.shape[1])])
-    return np.where(den > 0, num / np.maximum(den, 1e-9), np.nan)
-
-
 def _mouths(extra_road, cl: np.ndarray, out: np.ndarray, half: np.ndarray) -> np.ndarray:
     """Per dense centreline sample: the road surface that crosses the verge on one side (out: unit vectors to it), or
     None. Road crosses it where the road area goes on past its outer side (a side road's mouth, a widening) along
@@ -368,14 +419,16 @@ def build_tiles(
     edge_strip: tuple[np.ndarray, np.ndarray] | None = None,
     road_lines: RoadLines | None = None,
     banks: tuple[np.ndarray, np.ndarray] | None = None,
+    lidar_surface=None,
 ) -> list[Tile]:
     """centre_xy: centreline in the stage frame (X, Y). half_width: road half width per centreline
     vertex (or one value), or (left, right): m from the line to each edge, left and right of travel. Per-centreline-
     vertex road profile:
 
-    road_z: road centre height; crossfall: rise per metre towards the left of travel. Together they
-    define a planar road deck; vertices within the road width get exactly that height, which keeps
-    the surface flat where the DTM edge is cut slope or drop-off. Without them the DTM is used.
+    road_z / crossfall: legacy explicit planar-deck override. The stage exporters no longer pass these: by default the
+    road follows the terrain samples, with measured LiDAR XYZ taking priority where its local TIN supports a vertex.
+    lidar_surface: optional point-cloud TIN sampler. It returns measured/interpolated ground-return heights, NaN where
+    the points do not support a triangle; those locations fall back to the DTM (and bridge-only correction).
     z_corr: road height minus DTM at the centre (bridge fill), added to verge vertices at the same
     distance along the road so verges follow bridges too.
     extra_road: (x, y) in the stage frame -> the road surface name there, or None (not road): road beyond the
@@ -530,15 +583,22 @@ def build_tiles(
     hl_st, hr_st = np.interp(st, s, hl)[:, None], np.interp(st, s, hr)[:, None]
     # the road's columns across it, offsets from the line (left negative): its edges, halves and the line; with
     # painted lines also both sides of each line (the centre one in the road's middle)
-    if road_lines is None:
-        road_offs = np.hstack([-hl_st, -0.5 * hl_st, 0.0 * hl_st, 0.5 * hr_st, hr_st])
-    else:
+    # A real road surface needs enough vertices across its width to resolve the source DEM / LiDAR spacing. The old
+    # five-column ribbon only described the edges, halves and centre; it could not carry small measured cross-road
+    # undulations into the collision mesh.
+    width_max = float((hl_st + hr_st).max())
+    n_road = max(5, int(np.ceil(width_max / ROAD_CROSS_STEP)) + 1)
+    fractions = np.linspace(0.0, 1.0, n_road)[None, :]
+    road_offs = -hl_st + fractions * (hl_st + hr_st)
+    if road_lines is not None:
+        # Retain the paint-boundary columns as well as the regular physical-surface samples.
         i0, lw, mid = road_lines.inset, road_lines.width, (hr_st - hl_st) / 2
-        road_offs = np.sort(
-            np.hstack([-hl_st, -hl_st + i0, -hl_st + i0 + lw, -0.5 * hl_st, mid - lw / 2, mid + lw / 2, 0.5 * hr_st,
-                       hr_st - i0 - lw, hr_st - i0, hr_st]),
+        paint_offs = np.sort(
+            np.hstack([-hl_st, -hl_st + i0, -hl_st + i0 + lw, -0.5 * hl_st, mid - lw / 2, mid + lw / 2,
+                       0.5 * hr_st, hr_st - i0 - lw, hr_st - i0, hr_st]),
             axis=1,
         )  # fmt: skip
+        road_offs = np.sort(np.hstack([road_offs, paint_offs]), axis=1)
     n_road = road_offs.shape[1]
     strip_st = None if edge_strip is None else [np.interp(st, s, np.broadcast_to(v, (len(s),))) for v in edge_strip]
     profiles = verge_mid
@@ -564,12 +624,29 @@ def build_tiles(
     road_col = np.r_[np.zeros(n_side, bool), np.ones(n_road, bool), np.zeros(n_side, bool)]
     px = rxy[:, 0:1] + nrm[:, 0:1] * offs
     py = rxy[:, 1:2] + nrm[:, 1:2] * offs
-    pz = _smooth_rows(height(px, py) + np.interp(st, s, zc)[:, None], ROAD_Z_SIGMA / RIBBON_STEP)
+    # Road: measured LiDAR heights; where it has none, from the measured points across the same row, else the DTM with
+    # the bridge fill. Verges: the DTM; a bridge fill raises them no higher than the road's edge beside them.
+    on_road = np.tile(road_col, len(rxy))
+    dtm_z = height(px, py)
+    fill = np.interp(st, s, zc)[:, None]
+    road_z_rows = (dtm_z + fill)[:, road_col]
+    if lidar_surface is not None:
+        measured = lidar_surface.sample(*frame.to_proj(px[:, road_col], py[:, road_col]))
+        road_z_rows = _fill_across(measured, offs[:, road_col], road_z_rows)
+    road_z_rows = _hold_edges(road_z_rows, offs[:, road_col], hl_st, hr_st)  # before smoothing, or it spreads a bank
+    road_z_rows = _smooth_rows(road_z_rows, ROAD_Z_SIGMA / RIBBON_STEP)
+    road_z_rows = _ease_crossfall(road_z_rows, offs[:, road_col])
+    pz = dtm_z.copy()
+    pz[:, road_col] = road_z_rows
+    left_edge, right_edge = road_z_rows[:, :1], road_z_rows[:, -1:]
+    for cols, edge in ((slice(0, n_side), left_edge), (slice(n_side + n_road, None), right_edge)):
+        low = dtm_z[:, cols]
+        raised = np.minimum(low + np.maximum(fill, 0.0), np.fmax(low, edge))
+        pz[:, cols] = np.where(np.isnan(low), np.nan, raised)
     rib = np.column_stack([px.ravel(), py.ravel(), pz.ravel()])
     nc = offs.shape[1]
     dist_rib, j_rib = tree.query(rib[:, :2])
-    if deck:  # road rows (not verges) sit exactly on the planar deck
-        on_road = np.tile(road_col, len(rxy))
+    if deck:  # compatibility for callers explicitly requesting the legacy planar deck; stage exports do not use it
         rib[on_road, 2] = deck_height(rib[on_road, :2], j_rib[on_road])
     if profiles is not None:  # verge rows from the edge (deck) and the outer verge row (terrain)
         z2 = rib[:, 2].reshape(len(rxy), nc)
@@ -727,7 +804,12 @@ def build_tiles(
                 (in_r > i0) & (in_r < i0 + lw) & paint_d[1][jc].astype(bool)
             )
             style = paint_d[2][jc]
-            dash = np.mod(t[jc], road_lines.dash + road_lines.gap) < road_lines.dash
+            # Classify dashed paint at the triangle centroid's projected position along the centreline,
+            # not at the nearest sampled vertex. The nearest-vertex value can jump across a dash boundary
+            # (for example, a centroid just before 12 m may inherit the 12 m sample and be painted).
+            rel = cen[:, :2] - cl[jc]
+            along = t[jc] + rel[:, 1] * cl_left[jc, 0] - rel[:, 0] * cl_left[jc, 1]
+            dash = np.mod(along, road_lines.dash + road_lines.gap) < road_lines.dash
             on_mid = np.abs(lat - (hl_d[jc] - hr_d[jc]) / 2) < lw / 2
             paint |= on_mid & ((style == 2) | ((style == 1) & dash))
             paint &= on_road & ~past
