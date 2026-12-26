@@ -68,13 +68,17 @@ def main() -> None:
 
 
 def window_toolkit() -> str | None:
-    """Linux: what pywebview draws the window with, "qt" (what `--extra gui` installs) or else "gtk"; PYWEBVIEW_GUI=gtk
-    asks for GTK first. Named to pywebview, which otherwise tries GTK first and logs a traceback where it is missing.
-    Ends the app, saying what to install, where neither loads. None elsewhere: pywebview's own choice."""
+    """Linux: what pywebview draws the window with, "gtk" or "qt" (what `--extra gui` installs), in pywebview's own order:
+    GTK first, Qt first on KDE; PYWEBVIEW_GUI asks for one first. Tried here because pywebview logs a traceback for the
+    one that is missing. Ends the app, saying what to install, where neither loads. None elsewhere: pywebview's own
+    choice."""
     if not sys.platform.startswith("linux"):
         return None
     probes = {"qt": _load_qt, "gtk": _load_gtk}
-    order = ["gtk", "qt"] if os.environ.get("PYWEBVIEW_GUI", "").lower() == "gtk" else ["qt", "gtk"]
+    first = os.environ.get("PYWEBVIEW_GUI", "").lower()
+    if first not in probes:
+        first = "qt" if "KDE_FULL_SESSION" in os.environ else "gtk"
+    order = sorted(probes, key=lambda name: name != first)
     why = []
     for name in order:
         try:

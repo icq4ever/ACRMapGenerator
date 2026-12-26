@@ -1,4 +1,4 @@
-"""What the window is drawn with on Linux (gui/app.py window_toolkit): Qt, else GTK, else a message."""
+"""What the window is drawn with on Linux (gui/app.py window_toolkit): GTK, else Qt, else a message."""
 
 from __future__ import annotations
 
@@ -18,23 +18,29 @@ def fails(error):
 def linux_with_both(monkeypatch):
     monkeypatch.setattr(app.sys, "platform", "linux")
     monkeypatch.delenv("PYWEBVIEW_GUI", raising=False)
+    monkeypatch.delenv("KDE_FULL_SESSION", raising=False)
     monkeypatch.setattr(app, "_load_qt", lambda: None)
     monkeypatch.setattr(app, "_load_gtk", lambda: None)
 
 
-def test_qt_first_unless_gtk_is_asked_for(monkeypatch):
+def test_pywebviews_own_order(monkeypatch):
+    assert app.window_toolkit() == "gtk"
+    monkeypatch.setenv("PYWEBVIEW_GUI", "QT")
     assert app.window_toolkit() == "qt"
-    monkeypatch.setenv("PYWEBVIEW_GUI", "GTK")
+    monkeypatch.delenv("PYWEBVIEW_GUI")
+    monkeypatch.setenv("KDE_FULL_SESSION", "true")
+    assert app.window_toolkit() == "qt"
+    monkeypatch.setenv("PYWEBVIEW_GUI", "gtk")
     assert app.window_toolkit() == "gtk"
 
 
 def test_the_other_one_where_the_first_does_not_load(monkeypatch):
-    monkeypatch.setattr(app, "_load_qt", fails(ImportError("no Qt")))
-    assert app.window_toolkit() == "gtk"
-    monkeypatch.setattr(app, "_load_qt", lambda: None)
     monkeypatch.setattr(app, "_load_gtk", fails(ValueError("no WebKit2")))
-    monkeypatch.setenv("PYWEBVIEW_GUI", "gtk")
     assert app.window_toolkit() == "qt"
+    monkeypatch.setattr(app, "_load_gtk", lambda: None)
+    monkeypatch.setattr(app, "_load_qt", fails(ImportError("no Qt")))
+    monkeypatch.setenv("PYWEBVIEW_GUI", "qt")
+    assert app.window_toolkit() == "gtk"
 
 
 def test_neither_ends_with_the_reasons_and_what_to_install(monkeypatch):
