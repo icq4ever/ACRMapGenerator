@@ -734,6 +734,25 @@ the MIC writer, or with the texture missing, the section is drawn in the flat co
 `objects."facade:<texture>"` says which, with the cells and vertices. Collision is the template's shapes as for any
 template.
 
+#### objects.templates.*.acr_textures (fork extension)
+
+A template with `acr_textures` (ACRMapGenerator's houses built from their real outlines) is drawn as its mesh in
+`render/objects.glb` is, with its own UVs and textures of the Stage IR (`VisualObjects.Textured.cs`):
+
+```json
+"acrmg_outline_house_0": {
+  "acr_textures": { "house_walls_1": "render/house_walls_1.dds", "house_roof_tile_2": "render/house_roof_tile_2.dds" },
+  ...
+}
+```
+
+Each key is a material of the glb's primitives of that mesh, each value a DDS with mips in the Stage IR folder (at most
+2048 a side: `max_size` drops larger mips). A material without a texture stops the build. The triangles of every template
+that names a texture share one section, `objects:facade:<texture>`, drawn as the façades' are (a generated MIC, or the
+flat concrete colour without the MIC writer). Such a mesh may be larger than the 80 m the other objects are checked
+against; the checks on the road's corridor and the 4000 triangles an instance are as for any object. Collision is the
+template's shapes, which may be turned (a box a piece of the building).
+
 ### pacenotes for non-DR2 IRs
 
 `stage-build --pacenote-map` reads only `pacenotes.tokens`, one object per call, in driving order:

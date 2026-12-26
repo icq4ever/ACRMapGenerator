@@ -110,6 +110,8 @@ src/acr_map_generator/
                      replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own
                      too, round its own ([[variants]] replay)
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
+    houses.py        the houses as they stand ([scenery] houses) as meshes and objects, from process/houses.py's plans;
+                     house_textures.py their walls and roofs (render/house_*.dds, procedural)
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
   pipeline.py      ordered build steps with fingerprints (the API for the CLI and a future web UI)
@@ -164,8 +166,8 @@ interchangeable **providers**, usually one per national open-data service.
 
 To add a provider:
 1. Create `sources/<kind>/<id>.py` with a class exposing `info` (`SourceInfo`: id, kind, title, coverage,
-   licence, attribution, and for a national service `country` (or a state's `region`, ISO 3166-2), WGS84
-   `envelope` and the `crs` it serves; `hosts` where its servers answer only from some countries: it is then
+   licence, attribution, and for a national service `country` (or a state's `region`, ISO 3166-2; `without`: the parts
+   it has nothing of), WGS84 `envelope` and the `crs` it serves; `hosts` where its servers answer only from some countries: it is then
    selected only where they answer, see `core/reach.py`),
    `covers(area)` (cheap, no network; usually `self.info.covers(area)`) and `fetch(area, out_dir)`, then what its
    kind's protocol in `core/registry.py` asks for:

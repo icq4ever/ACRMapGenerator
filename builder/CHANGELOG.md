@@ -20,6 +20,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Objects with textures of the Stage IR (fork extension, `VisualObjects.Textured.cs`): a template with `acr_textures`
+  {glb material: DDS in the Stage IR folder} is drawn with its own mesh and UVs, each material in the section of its
+  texture (a generated MIC, as the façades'). For ACRMapGenerator's houses built from their outlines. Seen in
+  the game on one stage.
 - A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build
   copy Hafren's forward gameplay `DataLayerAsset` below the level under each name, add a `DataLayerInstanceWithAsset`
   for it to `WorldDataLayers` after Hafren's four, and move the listed cells to it; spec `DataLayers` [{`Row`, `Asset`}]
@@ -152,6 +156,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A seam a point wide in the drawn ground no longer keeps the vista's triangle under it (fork extension,
+  `Visuals.VistaCover.cs`): one of 98 m crossed the road and stopped the build ("visuals road corridor: vista").
+  `stage-selftest` covers it.
 - A variant's `DataLayers` in the spec is written in the game's layout (a set of `DT_DataLayers` refs and an empty
   `RaceEventTypes` map, checked first on the template's own value); it was an array, a guess no spec used.
 - Registry (fork extension): a new location's `Discipline` is Rally whatever it is cloned from. A Snow location, cloned

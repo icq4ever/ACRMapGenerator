@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from .copc import Points
 
-KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse")
+KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse", "buildings")
 
 USER_AGENT = "acr-map-generator/0.1"
 
@@ -87,6 +87,9 @@ class SourceInfo:
     # Its border (core/borders.py) where it is not the country's: an ISO 3166-2 state, e.g. "CA-QC". Inside the
     # envelope, a point or a stage is served only inside the border (the envelope is a quick first check).
     region: str = ""
+    # Parts of it the provider has nothing of, by the same keys (Spain's cadastre: "ES-PV", "ES-NA", which have their
+    # own): a stage there is not served.
+    without: tuple[str, ...] = ()
     crs: str = ""  # the only working CRS the provider serves, e.g. "EPSG:2154"; empty: any
     # Point cloud: points per m² (all returns; e.g. 10 for IGN LiDAR HD). It sets the grid the point cloud is read
     # into (process/pointcloud.cell_size). 0: unknown, taken as dense.
@@ -122,7 +125,13 @@ class SourceInfo:
         if self.envelope is None:
             return True
         w, s, e, n = self.envelope
-        return w <= lon <= e and s <= lat <= n and borders.contains(self.border, lon, lat)
+        return w <= lon <= e and s <= lat <= n and self._inside(lon, lat)
+
+    def _inside(self, lon: float, lat: float) -> bool:
+        """Inside its border and in none of the parts it has nothing of."""
+        return borders.contains(self.border, lon, lat) and not any(
+            borders.has(k) and borders.contains(k, lon, lat) for k in self.without
+        )
 
     def covers(self, area: Area) -> bool:
         """Envelope, border and CRS check, the usual `covers()` of a national provider: the area inside the envelope,
@@ -134,7 +143,7 @@ class SourceInfo:
             return True
         w, s, e, n = self.envelope
         inside = w <= area.west and area.east <= e and s <= area.south and area.north <= n
-        return inside and borders.contains(self.border, (area.west + area.east) / 2, (area.south + area.north) / 2)
+        return inside and self._inside((area.west + area.east) / 2, (area.south + area.north) / 2)
 
 
 class Provider(Protocol):
@@ -194,6 +203,17 @@ class ImageryProvider(Provider, Protocol):
 
     def fetch_jpeg(self, bbox: tuple[float, float, float, float], px: int, crs: str) -> bytes:
         """A JPEG of bbox in `crs`, px x px."""
+        ...
+
+
+class BuildingsProvider(Provider, Protocol):
+    """buildings: the outlines of buildings and their storeys (process/houses.py, [scenery] houses)."""
+
+    def outlines(self, boxes: list[tuple[float, float, float, float]], crs: str, cache: Path) -> list[dict]:
+        """What stands in or reaches into any of the boxes, each once: {"id", "building" (parts of one building share
+        it), "floors" (above the ground, or None: not stated), "rings" (the outline, then its holes; in `crs`), "use"
+        ("residential", "industrial", "agriculture", "office", "retail", "publicServices"; None: not stated), "year"
+        (built, or None)}. Not what is known not to be a house (a dam)."""
         ...
 
 

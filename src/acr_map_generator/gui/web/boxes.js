@@ -160,7 +160,7 @@ boxes.label3d = function () {
   const on = state.stage && onBoxStep();
   const v = terrain.sceneryView;
   const nt = ((v && v.trees && v.trees.length) || 0) + planting.count(),
-    nb = (v && v.buildings && v.buildings.length) || 0;
+    nb = terrain.buildingCount(v);
   text("v3-scenery", on && nt + nb && terrain.sceneryFor === state.stage ? t("map.box.scenery", { trees: nt, buildings: nb }) : t("map.v3.scenery"));
   const { runs } = on ? boxes.propRuns() : { runs: [] };
   const metres = Math.round(runs.reduce((a, r) => a + (r.to_m - r.from_m), 0));

@@ -1,5 +1,5 @@
 """Write src/acr_map_generator/core/borders.geojson: the borders of every country and state a provider serves
-(SourceInfo.region, else its country), from Natural Earth 1:10m (public domain, naturalearthdata.com).
+(SourceInfo.region, else its country; and SourceInfo.without), from Natural Earth 1:10m (public domain, naturalearthdata.com).
 
     uv run --with shapely python scripts/make_borders.py [folder with the Natural Earth GeoJSON files]
 
@@ -78,7 +78,8 @@ def main() -> None:
             regions.setdefault(region, set()).add(code)
     states = {k: unary_union(v) for k, v in states.items()}
 
-    wanted = sorted({p.info.region or p.info.country for p in registry.providers() if p.info.country})
+    infos = [p.info for p in registry.providers() if p.info.country]
+    wanted = sorted({i.border for i in infos} | {k for i in infos for k in i.without})
     features = []
     for key in wanted:
         if "-" in key:

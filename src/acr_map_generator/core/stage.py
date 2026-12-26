@@ -532,12 +532,14 @@ SCENERY_CLEARANCE_M = 0.30  # the least room between the road's edge and any tre
 SCENERY_PALETTES: tuple[str, ...] = ("auto", "mediterranean", "temperate", "boreal")
 # the app's choices for [scenery] cover_band_m (m beyond the road's edge the grass reaches; the verge's 4 m always)
 SCENERY_COVER_BANDS: tuple[int, ...] = (6, 12, 25, 50)
+SCENERY_HOUSES: tuple[str, ...] = ("game", "plaster", "stone")
 SCENERY_GRASS_DENSITIES: tuple[str, ...] = ("sparse", "normal", "dense")
 
 
 class SceneryConfig(_Strict):
     """Trees and buildings beside the road, detected in a classified LiDAR point cloud (process/scenery.py) and placed
-    as objects in the Stage IR: trees as the game's own foliage meshes, buildings as boxes. Off unless enabled; built
+    as objects in the Stage IR: trees as the game's own foliage meshes, buildings as the game's houses or boxes, or as
+    they stand (`houses`). Off unless enabled; built
     only where the data is good enough (process/scenery.data_support: a classified point cloud with vegetation and
     building classes); otherwise the build says why and places none."""
 
@@ -556,6 +558,9 @@ class SceneryConfig(_Strict):
     # the game's trees, grasses and houses to draw them with (export/scenery.PALETTES, HOUSE_STYLES, GRASS_MIX); auto:
     # by the stage's country
     palette: Literal["auto", "mediterranean", "temperate", "boreal"] = "auto"
+    # the houses: "game", the game's own (the nearest in size to what the point cloud finds), or as they stand, from a
+    # country's map of its buildings where there is one (process/houses.py: Spain), with walls of "plaster" or "stone"
+    houses: Literal["game", "plaster", "stone"] = "game"
     # grass clumps, bushes and stones beside the road (decoration, driven through) and bare rock on the ground
     ground_cover: bool = True
     cover_band_m: float = Field(default=12.0, ge=2.0, le=50.0)  # m beyond the road's edge the grass and stones reach

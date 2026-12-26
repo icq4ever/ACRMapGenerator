@@ -63,7 +63,27 @@ def data_support(stage: Stage) -> dict:
     and what the last build found on the points themselves ("checked", None before one).
 
     {"ok", "trees", "buildings", "pointcloud", "pointcloud_title", "density", "classes", "landcover", "notes",
-     "checked"}"""
+     "checked", "outlines"}. outlines: the title of the provider that has the buildings' outlines here, for the houses as
+    they stand ([scenery] houses), else None."""
+    out = _points_support(stage)
+    try:
+        out["outlines"] = registry.select("buildings", stage.area).info.title
+    except LookupError:
+        out["outlines"] = None
+    if out["outlines"] and not out["buildings"]:
+        out.update(ok=True, buildings=True)
+        out["notes"].append(f"buildings only as they stand (Houses: plaster or stone), from {out['outlines']}")
+    return out
+
+
+def as_they_stand(stage: Stage) -> bool:
+    """Whether the stage's houses are built from their outlines ([scenery] houses, where a provider has them)."""
+    cfg = stage.config.scenery
+    return cfg.buildings and cfg.houses != "game" and data_support(stage)["outlines"] is not None
+
+
+def _points_support(stage: Stage) -> dict:
+    """data_support, of the point cloud and the land cover alone."""
     out = {"ok": False, "trees": False, "buildings": False, "pointcloud": None, "pointcloud_title": None,
            "density": None, "classes": None, "landcover": None, "notes": [], "checked": None}  # fmt: skip
     try:
@@ -74,7 +94,7 @@ def data_support(stage: Stage) -> dict:
     try:
         pc = registry.select("pointcloud", stage.area)
     except LookupError:
-        out["notes"].append("no classified LiDAR point cloud covers this stage: no trees or buildings are placed")
+        out["notes"].append("no classified LiDAR point cloud covers this stage: no trees or buildings are found in one")
         return out
     info = pc.info
     out.update(pointcloud=info.id, pointcloud_title=info.title, density=info.density or None,
@@ -125,6 +145,7 @@ BLD_SHARE = 0.4  # of the points above the ground (classes 3-6): building points
 BLD_FLAT = 0.2  # m: a roof's surface bends less than this (Laplacian, 3 x 3 cells), where the building class is missing
 BLD_FLAT_VEG = 0.3  # ... and at most this share of vegetation points among those off the ground
 BLD_MIN_AREA = 20.0  # m²
+OUTLINE_STEP = 100.0  # m along the line a buildings provider is asked for its outlines
 RECT_FILL = 0.75  # a footprint filling less of its rectangle than this is split in two (along its long side) ...
 RECT_SPLIT_MIN = 8.0  # m ... when that side is longer than this
 RECT_DEPTH = 3  # times at most
@@ -597,6 +618,36 @@ def _detect_far(accs: dict, far_accs: dict, lcv: _LandCover) -> list[list]:
     return trees
 
 
+def _outlined(stage: Stage, edge: EdgeDistance, line: np.ndarray, reach: float, found: list[dict]):
+    """The houses as they stand within `reach` m of the line, from the stage's buildings provider ([scenery] houses):
+    (process/houses.plans, the provider's answer as recorded for its credit, None). found: the point cloud's pieces.
+    A server that does not answer stops nothing: no houses, and the provider's title last."""
+    import requests
+
+    from ..core.raster import Raster
+    from .houses import plans
+
+    area = stage.area
+    provider = registry.select("buildings", area)
+    s = arc_length(line)
+    at = np.arange(0.0, s[-1] + OUTLINE_STEP, OUTLINE_STEP)
+    x, y = np.interp(at, s, line[:, 0]), np.interp(at, s, line[:, 1])
+    r = reach + OUTLINE_STEP / 2
+    d = area.kind_dir("buildings")
+    try:
+        parts = provider.outlines([(a - r, b - r, a + r, b + r) for a, b in zip(x, y)], area.crs, d / "cache")
+    except (requests.RequestException, ValueError, SyntaxError) as e:  # SyntaxError: XML that does not parse
+        print(f"  WARNING: {provider.info.title}: {e}")
+        return [], None, provider.info.title
+    out = d / "outlines.json"
+    out.write_text(json.dumps({"crs": area.crs, "parts": len(parts)}), encoding="utf-8")
+    manifest.record(area, provider, out)
+    ground = Raster(manifest.layer_path(area, "terrain")).sample
+    houses = plans(parts, ground, found, lambda p: edge(p) <= stage.config.scenery.max_distance_m)
+    print(f"  {provider.info.title}: {len(parts)} parts of buildings read, {len(houses)} buildings beside the road")
+    return houses, out, None
+
+
 def _within_reach(edge: EdgeDistance, trees: list, buildings: list, max_m: float, far_m: float):
     """The trees (out to far_trees_m) and buildings within reach of the road's edge, with how far from it, how far
     along and on which side."""
@@ -670,7 +721,11 @@ def build_scenery(stage: Stage) -> Path:
     area = stage.area
     out_dir = area.kind_dir("scenery")
     sup = data_support(stage)
-    provider = registry.select("pointcloud", area)  # data_support said there is one (the step is optional)
+    try:
+        provider = registry.select("pointcloud", area)
+    except LookupError:  # no point cloud: the houses from their outlines alone (data_support's "outlines")
+        provider = None
+    points = provider is not None and needs_points(_points_support(stage), cfg)
     res = _cell(stage)
     ci = _road(stage)
     line = ci["cl"][:, :2]
@@ -688,11 +743,12 @@ def build_scenery(stage: Stage) -> Path:
     cache = pointcloud_cache(area)
     lo, hi = line.min(0) - band, line.max(0) + band
     hist: dict[int, int] = {}
-    if needs_points(sup, cfg):
+    if points:
         files = provider.tiles((lo[0], lo[1], hi[0], hi[1]), cache)
     else:  # nothing to find in it: written empty, as for a stage the point cloud does not reach
         files = []
-        print("  scenery: the point cloud is not read: " + "; ".join(sup["notes"]) + "; no ground cover asked")
+        if provider:
+            print("  scenery: the point cloud is not read: " + "; ".join(sup["notes"]) + "; no ground cover asked")
     print(f"  scenery: {len(keys)} tiles of {TILE:.0f} m at {res} m, {reach:.0f} m from the line, {len(files)} point "
           f"cloud files" + (f"; trees out to {far_m:.0f} m on {len(far_accs)} tiles at {FAR_RES:g} m" if far_m else ""))  # fmt: skip
     for k, f in enumerate(files, 1):
@@ -703,9 +759,10 @@ def build_scenery(stage: Stage) -> Path:
         print(f"  {f['name']} ({k}/{len(files)}): {len(p.x):,} points", flush=True)
         del p
 
-    check = _data_check(hist, accs, res, min_density(provider.info))
-    if not needs_points(sup, cfg):  # said as it is, not as "no points were read along the road"
-        check["notes"] = ["the point cloud was not read: nothing it can give here, and no ground cover asked"]
+    check = _data_check(hist, accs, res, min_density(provider.info if provider else None))
+    if not points:  # said as it is, not as "no points were read along the road"
+        check["notes"] = ["the point cloud was not read: nothing it can give here, and no ground cover asked"
+                          if provider else "no point cloud covers this stage"]  # fmt: skip
     for f in out_dir.glob("rock_*.npz"):
         f.unlink()
     lcv = _LandCover(area, out_dir, res, check["trees"])
@@ -714,10 +771,20 @@ def build_scenery(stage: Stage) -> Path:
     del accs, far_accs
 
     edge = EdgeDistance(ci["cl"], ci["hw"], ci["s"])
-    out_trees, out_bld = _within_reach(edge, trees, near["buildings"], cfg.max_distance_m, far_m)
+    blds, houses, credited, failed = near["buildings"], [], None, None
+    if as_they_stand(stage):
+        from .houses import pieces
+
+        houses, credited, failed = _outlined(stage, edge, line, reach, blds)
+        if failed:
+            check["notes"].append(f"{failed} did not answer: the game's houses instead. Fetch again to ask it again")
+        else:
+            blds = pieces(houses)
+    out_trees, out_bld = _within_reach(edge, trees, blds, cfg.max_distance_m, far_m)
     out_cover = _cover_within_reach(stage, edge, near["cover"], near["verge_far"])
     (out_dir / "cover.json").write_text(json.dumps({"crs": area.crs, **out_cover}), encoding="utf-8")
     (out_dir / "trees.json").write_text(json.dumps({"crs": area.crs, "trees": out_trees}), encoding="utf-8")
+    (out_dir / "houses.json").write_text(json.dumps({"crs": area.crs, "houses": houses}), encoding="utf-8")
     (out_dir / "buildings.json").write_text(json.dumps({"crs": area.crs, "buildings": out_bld}), encoding="utf-8")
     kinds_n: dict[str, int] = {}
     for t in out_trees:
@@ -728,7 +795,10 @@ def build_scenery(stage: Stage) -> Path:
         "res": res,
         "tile_m": TILE,
         "max_distance_m": cfg.max_distance_m,
-        "pointcloud": provider.info.id,
+        "pointcloud": provider.info.id if provider else None,
+        "outlines": sup["outlines"] if credited else None,
+        "houses": len(houses),
+        "houses_failed": failed,
         "landcover": lc.info.id if lc else None,
         "check": check,
         "support": {k: sup[k] for k in ("trees", "buildings", "classes", "density")},
@@ -747,7 +817,9 @@ def build_scenery(stage: Stage) -> Path:
     }
     idx = out_dir / "index.json"
     idx.write_text(json.dumps(index, indent=1), encoding="utf-8")
-    manifest.record_derived(area, "scenery", idx, inputs=["pointcloud", "centreline"] + (["landcover"] if lc else []),
+    inputs = [*(["pointcloud"] if provider else []), "centreline", *(["landcover"] if lc else []),
+              *(["buildings"] if credited else [])]  # fmt: skip
+    manifest.record_derived(area, "scenery", idx, inputs=inputs,
                             osm_derived=False, stats={k: index[k] for k in ("trees", "buildings")})  # fmt: skip
     print(f"  scenery: {len(out_trees)} trees {kinds_n}, {len(out_bld)} building pieces, {index['seconds']} s")
     for n in check["notes"]:
@@ -755,9 +827,18 @@ def build_scenery(stage: Stage) -> Path:
     return idx
 
 
+def houses_failed(stage: Stage) -> str | None:
+    """The buildings provider that did not answer when the scenery step last ran, else None (pipeline: "waiting")."""
+    try:
+        return json.loads(_scenery_index(stage).read_text(encoding="utf-8")).get("houses_failed")
+    except (OSError, ValueError):
+        return None
+
+
 def scenery_view(stage: Stage) -> dict:
-    """The app's map: the trees ([lon, lat, height, kind]) and building pieces (rings of [lon, lat]) of the last
-    build, and its statistics; empty before one."""
+    """The app's map: the trees ([lon, lat, height, kind]) and building pieces (rings of [lon, lat]; of the houses as
+    they stand, their outlines) of the last build, how many buildings ("houses": as they stand, else 0) and its
+    statistics; empty before one."""
     from pyproj import Transformer
 
     d = stage.area.data_dir / "scenery"
@@ -773,7 +854,14 @@ def scenery_view(stage: Stage) -> dict:
         lon, lat = inv.transform([t["x"] for t in trees], [t["y"] for t in trees])
         out_t = [[round(a, 7), round(b, 7), t["height"], t["kind"]] for a, b, t in zip(lon, lat, trees)]
     out_b = []
-    for b in blds:
+    try:
+        real = json.loads((d / "houses.json").read_text(encoding="utf-8"))["houses"]
+    except (OSError, ValueError, KeyError):
+        real = []
+    for p in (p for b in real for p in b["parts"]):
+        lon, lat = inv.transform(*np.asarray(p["ring"]).T)
+        out_b.append([[round(a, 7), round(b_, 7)] for a, b_ in zip(lon, lat)])
+    for b in (b for b in blds if "of" not in b):  # those with "of" are the same houses, as rectangles
         u = np.array([np.cos(b["angle"]), np.sin(b["angle"])])
         v = np.array([-u[1], u[0]])
         c = np.array([b["x"], b["y"]])
@@ -782,7 +870,7 @@ def scenery_view(stage: Stage) -> dict:
         ]
         lon, lat = inv.transform([p[0] for p in ring], [p[1] for p in ring])
         out_b.append([[round(a, 7), round(b_, 7)] for a, b_ in zip(lon, lat)])
-    return {"trees": out_t, "buildings": out_b, "stats": stats}
+    return {"trees": out_t, "buildings": out_b, "houses": len(real), "stats": stats}
 
 
 def town_lookup(stage: Stage):

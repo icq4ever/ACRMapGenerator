@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Houses as they stand, in Spain** (2 · Terrain, Trees and buildings: Houses): each building beside the road with its
+  real outline, storeys and roof, from the Catastro, instead of the game's house nearest in size: rows of houses that
+  share their walls, courtyards, tiled or flat roofs by the aerial photo, factories and farm sheds as sheds. Plastered
+  or stone walls, chosen for the stage; their colours, windows and doors are made up. In all of Spain but the Basque
+  Country and Navarre, also where there is no point cloud. Off (The game's own) unless chosen; then Fetch, which asks
+  the Catastro for them, and build. Seen in the game on one stage; frame rate not measured.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

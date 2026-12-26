@@ -19,6 +19,7 @@ TREE_TEMPLATE = "acrmg_tree"  # the IR's scenery templates: trees, and the build
 
 
 BUILDING_TEMPLATES = ("acrmg_house", "acrmg_building")
+OUTLINE_TEMPLATE = "acrmg_outline_house"  # export/houses.py TEMPLATE
 
 
 def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
@@ -54,9 +55,17 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
             if (x, z) in placed:
                 out_t.append([x, round(placed[x, z], 2), z, t["height"], t["crown_r"], t["kind"] == "conifer"])
     houses = {house_template(n): v for n, v in HOUSES.items()}
+    shapes = ir.get("objects", {}).get("templates", {})
     out_b = []
     for i in inst:
         tpl = i["template"]
+        if tpl.startswith(OUTLINE_TEMPLATE):  # a house as it stands: its colliders, a box a piece
+            px, py, pz = i["transform"]["position"]
+            for s in shapes[tpl]["bodies"][0]["shapes"]:
+                (x, y, z), d, q = s["transform"]["position"], s["dimensions"], s["transform"]["rotation"]
+                out_b.append([round(px + x, 3), round(py + y - d["height"] / 2, 3), round(pz + z, 3), d["width"],
+                              d["length"], round(2 * float(np.arctan2(q[1], q[3])), 5), d["height"]])  # fmt: skip
+            continue
         if not tpl.startswith(BUILDING_TEMPLATES):
             continue
         tr = i["transform"]

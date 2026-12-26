@@ -1544,10 +1544,11 @@ addEventListener("keydown", (e) => {
 // --- trees and buildings from the LiDAR ([scenery]): the choices into the stage file at once (set_scenery), turned on
 // only where the stage's data can place them (scenery().support) ---
 const SCENERY_INPUTS = ["scenery-enabled", "scenery-trees", "scenery-buildings", "scenery-cover", "scenery-distance", "scenery-clearance",
-  "scenery-palette", "scenery-cover-band", "scenery-grass-density"];
+  "scenery-palette", "scenery-cover-band", "scenery-grass-density", "scenery-houses"];
 // a palette's and a grass density's name in the language chosen (its value when the app has no name for it)
 const paletteName = (p) => t(`terrain.palette.${p}`, { defaultValue: p });
 const densityName = (d) => t(`terrain.density.${d}`, { defaultValue: d });
+const housesName = (h) => t(`terrain.houses.${h}`, { defaultValue: h });
 const sceneryCanvas = L.canvas({ padding: 0.5 }); // many trees: drawn on one canvas
 terrain.loadScenery = async function (o) {
   planting.load(o); // those planted by hand: its own call
@@ -1574,11 +1575,11 @@ terrain.loadScenery = async function (o) {
 terrain.renderScenery = function () {
   const s = terrain.scenery;
   const box = $("scenery-support");
-  const [enabled, trees, buildings, cover, dist, clear, pal, band, dens] = SCENERY_INPUTS.map($);
+  const [enabled, trees, buildings, cover, dist, clear, pal, band, dens, houses] = SCENERY_INPUTS.map($);
   if (!s) {
     box.replaceChildren(el("div", { className: "muted", textContent: t("terrain.scenery.reading") }));
     enabled.parentElement.title = t("terrain.scenery.enabled.title");
-    for (const i of [enabled, trees, buildings, cover, dist, clear, pal, band, dens]) i.disabled = true;
+    for (const i of [enabled, trees, buildings, cover, dist, clear, pal, band, dens, houses]) i.disabled = true;
     $("scenery-data").hidden = true;
     return;
   }
@@ -1588,7 +1589,7 @@ terrain.renderScenery = function () {
   if (sup.ok) {
     const density = sup.density ? ` (${t("terrain.scenery.points", { n: sup.density })})` : "";
     box.replaceChildren(
-      el("div", { className: "ok", textContent: t("terrain.scenery.ok", { data: `${sup.pointcloud_title || sup.pointcloud}${density}` }) }),
+      el("div", { className: "ok", textContent: t("terrain.scenery.ok", { data: `${sup.pointcloud_title || sup.pointcloud || sup.outlines}${density}` }) }),
       ...notes.map((n) => el("div", { className: "muted small", textContent: n }))
     );
   } else
@@ -1626,6 +1627,10 @@ terrain.renderScenery = function () {
     el("option", { value: p, textContent: p === "auto" ? terrain.autoPaletteLabel(s) : paletteName(p) })));
   pal.value = c.palette;
   pal.disabled = !c.enabled;
+  houses.replaceChildren(...s.houses.map((h) => el("option", { value: h, textContent: housesName(h) })));
+  houses.value = c.houses;
+  houses.disabled = !c.enabled || !c.buildings || (!sup.outlines && c.houses === "game"); // chosen where there is no map: it can be put back
+  houses.parentElement.title = sup.outlines ? t("terrain.scenery.houses.title") : t("terrain.scenery.houses.none");
   const bs = [...s.cover_bands];
   if (!bs.includes(c.cover_band_m)) bs.push(c.cover_band_m); // one set in the stage file by hand
   band.replaceChildren(...bs.sort((a, b) => a - b).map((d) => el("option", { value: String(d), textContent: `${d} m` })));
@@ -1677,6 +1682,8 @@ $("scenery-cover").onchange = (e) => terrain.setScenery({ ground_cover: e.target
 $("scenery-buildings").onchange = (e) => terrain.setScenery({ buildings: e.target.checked }, sceneryOnOff("buildings", e.target.checked));
 $("scenery-palette").onchange = (e) =>
   terrain.setScenery({ palette: e.target.value }, t("terrain.scenery.palette.set", { name: e.target.selectedOptions[0]?.textContent || e.target.value }));
+$("scenery-houses").onchange = (e) =>
+  terrain.setScenery({ houses: e.target.value }, t("terrain.scenery.houses.set", { name: housesName(e.target.value) }));
 $("scenery-cover-band").onchange = (e) => terrain.setScenery({ cover_band_m: Number(e.target.value) }, t("terrain.scenery.band.set", { m: e.target.value }));
 $("scenery-grass-density").onchange = (e) =>
   terrain.setScenery({ grass_density: e.target.value }, t("terrain.scenery.density.set", { name: e.target.selectedOptions[0]?.textContent || e.target.value }));
@@ -1705,6 +1712,8 @@ $("scenery-clearance").onchange = (e) => {
   terrain.setScenery({ clearance_m: v }, t("terrain.scenery.clearance.set", { m: v.toFixed(2) }));
 };
 
+// how many buildings a scenery_view() has: of the houses as they stand, the buildings, not their parts drawn
+terrain.buildingCount = (v) => (v && (v.houses || (v.buildings || []).length)) || 0;
 // what the last build placed (scenery_view), on the map when Show on the map is ticked: trees as dots, buildings as
 // their footprints
 terrain.drawScenery = function () {
@@ -1712,7 +1721,7 @@ terrain.drawScenery = function () {
   g.clearLayers();
   const v = terrain.sceneryView;
   const nt = v && v.trees ? v.trees.length : 0;
-  const nb = v && v.buildings ? v.buildings.length : 0;
+  const nb = terrain.buildingCount(v);
   const on = !!(terrain.scenery && terrain.scenery.config && terrain.scenery.config.enabled);
   $("scenery-stats").textContent = nt + nb
     ? t("terrain.scenery.stats", { trees: t("terrain.scenery.trees.n", { count: nt }), buildings: t("terrain.scenery.buildings.n", { count: nb }) })
@@ -1735,7 +1744,7 @@ terrain.drawScenery = function () {
 terrain.sceneryLegend = function () {
   const v = terrain.sceneryView;
   const nt = (v && v.trees ? v.trees.length : 0) + planting.count();
-  const nb = v && v.buildings ? v.buildings.length : 0;
+  const nb = terrain.buildingCount(v);
   if (!(nt + nb) || terrain.sceneryFor !== state.stage) return null;
   return boxRow("scenery", boxSwatch("background:#43a047"), t("map.box.scenery", { trees: nt, buildings: nb }), t("map.box.scenery.title"));
 };

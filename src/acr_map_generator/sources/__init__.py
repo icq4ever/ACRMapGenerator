@@ -6,4 +6,4 @@ module in sources/<kind>/__init__.py. Automatic selection tries providers with a
 worldwide ones, each group in import order (core/registry.providers).
 """
 
-from . import canopy, imagery, landcover, landuse, pointcloud, roads, terrain  # noqa: F401
+from . import buildings, canopy, imagery, landcover, landuse, pointcloud, roads, terrain  # noqa: F401

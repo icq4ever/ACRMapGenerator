@@ -839,14 +839,16 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
             lon, lat = inv.transform(seg[:, 0], seg[:, 1])
             missing.append([[round(float(x), 7), round(float(y), 7)] for x, y in zip(lon, lat)])
             a = None
-    # the trees and buildings: to fetch when never found; out of date (the road's edges drawn since), the build does it
-    todo = [k for k, v in rows.items() if v != "ok" and (k != "scenery" or v == "missing")]
+    # the trees and buildings: to fetch when never found; out of date (the road's edges drawn since), the build does it.
+    # The houses' server did not answer: Fetch asks it again
+    again = {r["step"] for r in steps if r.get("waiting")}
+    todo = [k for k, v in rows.items() if v != "ok" and (k != "scenery" or v == "missing" or k in again)]
     fb = _imagery_fallback_view(st)
     if fb and "imagery" in todo:
         fb["answers"] = (answers or {}).get(fb["failed"])
         if not fb["answers"]:
             todo.remove("imagery")
-    down = _landuse_failed_view(st) if any(r.get("waiting") for r in steps) else None
+    down = _landuse_failed_view(st) if "landuse" in again else None
     if down:
         down["answers"] = (answers or {}).get(down["failed"])
         if not down["answers"] or down.get("again"):

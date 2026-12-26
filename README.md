@@ -105,7 +105,7 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
 This tool exists because public bodies and communities open their data to everyone. Our thanks to the European
 Union and ESA for Copernicus; to the national and regional mapping agencies that publish their LiDAR and aerial
 imagery: IGN (France), the Welsh Government, Maa- ja Ruumiamet (Estonia), ICGC (Catalonia), swisstopo, basemap.at,
-IGN / CNIG and FEGA (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
+IGN / CNIG, FEGA and the Catastro (Spain), ČÚZK (Czechia), USGS, GSI (Japan) and the Government of Québec; and to the OpenStreetMap
 contributors. Please respect their work: credit each source as its licence requires, and go easy on their free
 services (see [Disclaimer](#disclaimer)).
 

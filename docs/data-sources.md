@@ -26,6 +26,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Land cover in Spain (fields, orchards and vineyards, meadows, forest, scrub, yards, wetland) | SIOSE AR, reference year 2017 (IGN and the regions), and the crops farmers declare in SIGPAC (FEGA) | CC BY 4.0, both |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
+| Houses as they stand in Spain, but the Basque Country and Navarre (outline, storeys, use and year; `[scenery] houses`) | Dirección General del Catastro, INSPIRE buildings (WFS) | Catastro INSPIRE licence v1.0: only transformed data may be passed on, naming the source (commercial use allowed) |
 | Ground colour (20 cm) | IGN BD ORTHO aerial imagery | Etalab Licence Ouverte 2.0 |
 | Ground colour, map background (10–50 cm, Switzerland, Austria, Spain, Czechia, Estonia, USA, Japan, Québec) | The countries' own aerial imagery ([below](#aerial-imagery)) | each its own (commercial use allowed, with attribution) |
 | Ground colour, map background (10 m, elsewhere) | Copernicus Sentinel-2 satellite imagery (Earth Search on AWS) | Copernicus Sentinel data (commercial use allowed, with attribution) |
@@ -87,7 +88,7 @@ puts them, names unchanged, in the project's `_cache/terrain/` and `_cache/lidar
   are in the folder. A stage whose file names its own terrain (`sources = { terrain = "es_ign_mdt05" }` or
   `"copernicus_dem30"` in its `[terrain]` table) is fetched without them.
 - **LiDAR, 3rd coverage** (LAZ per 1 x 1 km tile, 40-90 MB): the point cloud, for the road's surface, trees and buildings. Fetch works
-  without it, but where a tile is missing there are no trees or buildings, so a finished stage needs it.
+  without it, but where a tile is missing there are no trees or buildings (only the houses as they stand, if chosen), so a finished stage needs it.
 
 1 · Route says how many of a stage's files are there (for the terrain in the Canaries, whose sheets the app does not know,
 how much of the road has them); **Files to download…** there lists what is missing, the tiles with the most of the road first, and opens the site's search at it, by

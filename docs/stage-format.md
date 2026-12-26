@@ -583,7 +583,7 @@ points/m² or more (`process/scenery.py` `data_support`, and checked again on th
 `build/scenery/index.json` under `check`). Fetch finds them, where this is on (or the build, if it was not fetched
 since); the rally day's rules wait for them, to keep the spectators out of the woods and buildings. Today: Catalonia (ICGC), France (IGN LiDAR HD) and Estonia (Maa- ja
 Ruumiamet; its building class comes from the topographic map's outlines). Elsewhere the app says why not, and the
-build places nothing.
+build places nothing; in Spain outside Catalonia, the houses alone (`houses`, below).
 
 The app's Terrain step (2) sets it per stage (the data's status, trees, buildings, ground cover, the distance, the
 clearance, the look, how far out and how dense the grass), each change kept until Save. It also shows what they
@@ -605,6 +605,8 @@ enabled = true
 # clearance_m = 0.3        # nothing comes closer to the road's edge (at least 0.30)
 # palette = "auto"         # the game's trees, grasses and houses they are drawn with: mediterranean, temperate,
                            # boreal; auto: by country (mediterranean where the country has none yet, the app says so)
+# houses = "game"          # the game's own houses, or the real ones as they stand, with walls of "plaster" or
+                           # "stone" (Spain: from the Catastro)
 # ground_cover = true      # grass, shrubs, stones and rock ground found in the points
 # cover_band_m = 12        # grass within this of the road's edge (2-50; the app: 6, 12, 25, 50)
 # grass_density = "normal" # sparse (about 1 clump per 5 m² of grass), normal (1 per 2.2 m²), dense (1 per m²);
@@ -650,6 +652,19 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
   the land cover has towns (Catalonia), only in a town (old town, Eixample, residential areas: not farms or
   industrial estates) and up to 30 m high; elsewhere 6-25 m deep, up to 19 m high and not a tower. The atlas is drawn
   by the export (`render/facades.dds`, about 0.7 MB in the installed stage; no game pixels).
+- **Houses as they stand** (`houses = "plaster"` or `"stone"`; the app: Houses): each building within
+  `max_distance_m` built from its real outline, storeys and use, where a country's map of its buildings has them
+  (today Spain, the Catastro; not the Basque Country nor Navarre, which have their own), with or without a point
+  cloud. They take the place of the houses found in the points. Walls stand on the outline, with nothing where a
+  neighbour that is placed too hides them; one front with the door, windows, balconies; a tiled roof with its ridge along the street, or
+  one that rises from the open walls where the plan is irregular; flat where the aerial photo shows no tiles. A storey
+  is 2.9 m. Factories and farm buildings over 250 m² are sheds of metal panels, as high as the point cloud says
+  (6.5 m without one). Eaves, chimneys and awnings stand out within
+  50 m of the road, balconies within 25 m; past that they are painted. What is real is the plan,
+  the storeys and the roof's colour; the walls' colour, the windows and the doors are made up. A building that reaches
+  into the clearance is cut back along the road. What the map gives no use for (a dam) is left out. Fetch (or
+  Build) asks the Catastro for them: a square of 500 m takes about 20 s the first time, then it is kept in the stage's build folder;
+  when it does not answer, the game's houses are placed, the app says so and the next Fetch asks again.
 - **Ground cover** (`ground_cover`): where the ground is free of trees and buildings, low vegetation points (under
   0.6 m, or the land cover's grassland) are grass, those 0.6-3 m shrubs, and bare, steep, rough ground rock. Grass
   is drawn within `cover_band_m` of the road, as dense as `grass_density`, and on the open verge (4 m, not across

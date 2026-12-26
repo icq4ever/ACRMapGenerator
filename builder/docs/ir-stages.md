@@ -110,7 +110,8 @@ that game texture as a new MIC, box-mapped every `object_<class>_tile_m`; a temp
 and that game material, the transform placing it in the template's frame: see `acr-ref mesh-uv <mesh> --out f.obj`; with
 `material` null each mesh section in its own material, e.g. trees: [stage-ir.md](stage-ir.md#objectstemplatesacr_render-fork-extension);
 a template with `acr_facade` is drawn as a box with façades from the IR's own atlas:
-[stage-ir.md](stage-ir.md#objectstemplatesacr_facade-fork-extension)), and the spec's own `Sky` as a `[stage]` section added to a copy of `config/sky.toml` when it has no `SkySection`.
+[stage-ir.md](stage-ir.md#objectstemplatesacr_facade-fork-extension); one with `acr_textures` as its own mesh with the
+IR's textures: [stage-ir.md](stage-ir.md#objectstemplatesacr_textures-fork-extension)), and the spec's own `Sky` as a `[stage]` section added to a copy of `config/sky.toml` when it has no `SkySection`.
 With a spec `ServicePark` (fork extension), that vanilla park level is streamed in (an always-loaded streaming level of the stage's
 persistent level, relocated to `/Game/<ContentRoot>/Stages/<Id>/<Id>ServicePark`) at the first place within 1 km of the
 first gate whose pad keeps 50 m from the road, its target points (start, refuel, music) moved with it and the host's own

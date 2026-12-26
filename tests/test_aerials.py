@@ -40,7 +40,8 @@ def test_borders_leave_out_what_a_provider_may_not_serve():
 def test_every_provider_with_a_country_has_its_border():
     for p in registry.providers():
         if p.info.country:
-            assert borders.has(p.info.border), f"{p.info.id}: run scripts/make_borders.py"
+            for key in (p.info.border, *p.info.without):
+                assert borders.has(key), f"{p.info.id}: run scripts/make_borders.py"
 
 
 def test_a_stage_gets_the_imagery_of_its_country():

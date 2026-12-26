@@ -10,6 +10,8 @@
   One of at least two storeys (FACADE_MIN_H m high) and FACADE_DEPTH m deep, a block of flats rather than
   a shed, is drawn with façades instead (export/facades.py: windows, balconies and a ground floor, in one of
   FACADE_COLOURS plasters picked by its place, every piece of a split building alike).
+- **Houses as they stand** ([scenery] houses = "plaster" or "stone", where a buildings provider has their outlines)
+  take the place of those: export/houses.py.
 
 What is placed: whatever reaches within [scenery] max_distance_m of the road's edge, and nothing whose plan footprint
 comes closer than [scenery] clearance_m (at least SCENERY_CLEARANCE_M = 0.30 m) to it: a tree's footprint is its
@@ -31,11 +33,12 @@ from pathlib import Path
 
 import numpy as np
 
-from ..core import paths
+from ..core import manifest, paths
 from ..core.planting import planted
 from ..core.raster import Ground
 from ..core.stage import SCENERY_CLEARANCE_M, Stage
 from ..process.scenery import EDGE_STEP, SHRUB_MIN_H, EdgeDistance, town_lookup
+from . import houses
 from .facades import FACADE_COLOURS, facade_field, facade_template
 from .game_assets import HOUSE_STYLES, HOUSES, MORE_PALETTES, MORE_TREES, CoverMesh, TreeMesh
 from .ir_objects import box, collider, game_mesh, template, yaw_quat, yaw_quats
@@ -742,11 +745,13 @@ def place(
     along: tuple[float, float],
     by_ref: bool = False,
     town=None,
+    real: list[dict] = (),
 ) -> dict:
     """Which trees and buildings go in, where and how big (plan, working CRS): {"trees": [{x, y, ground, mesh,
     scale, yaw}], "buildings": [{x, y, length, width, angle, top, ground, house, facade}], "left_out": {reason: n}}.
     by_ref: the builder places them by reference (caps). town: process/scenery.town_lookup's answer, or None. A tree
-    planted by hand ("planted": True) goes in as it is, wherever it stands along the stage."""
+    planted by hand ("planted": True) goes in as it is, wherever it stands along the stage. real: the houses placed as
+    they stand (houses.place), which the trees keep out of as well."""
     cfg = stage.config.scenery
     need = max(cfg.clearance_m, SCENERY_CLEARANCE_M) + SAFETY
     kinds = palette(stage)
@@ -825,8 +830,9 @@ def place(
                 )
                 out_b.append({**p, "top": b["ground"] + b["height"], "house": house,
                               "facade": facade if house is None else None})  # fmt: skip
-    if out_t and out_b:  # no tree's crown within HOUSE_GAP of a building
-        near = _near_buildings(out_t, out_b, HOUSE_GAP) & np.array([not t.get("planted") for t in out_t])
+    standing = [*out_b, *(q for b in real for q in b["boxes"])]
+    if out_t and standing:  # no tree's crown within HOUSE_GAP of a building
+        near = _near_buildings(out_t, standing, HOUSE_GAP) & np.array([not t.get("planted") for t in out_t])
         left["near a building"] = int(near.sum())
         out_t = [t for t, n in zip(out_t, near) if not n]
     return {"trees": out_t, "buildings": out_b, "left_out": left}
@@ -896,13 +902,15 @@ def _near_buildings(trees: list[dict], blds: list[dict], gap: float) -> np.ndarr
     return out
 
 
-def mod_bytes(placed_counts: dict[str, dict[str, int]], by_ref: bool = False) -> dict[str, int]:
+def mod_bytes(placed_counts: dict[str, dict[str, int]], by_ref: bool = False, outlines: int = 0) -> dict[str, int]:
     """About how many bytes the trees, houses and ground cover add to the installed stage: {"trees", "houses",
     "ground_cover", "total"}, from how many of each mesh ({"trees" | "houses" | "ground_cover": {mesh name: n}}). The
     builder copies each instance's triangles into the stage's visuals (BYTES_PER_TRIANGLE), or with by_ref places it by
-    reference (BYTES_PER_INSTANCE)."""
+    reference (BYTES_PER_INSTANCE). outlines: the triangles of the houses as they stand, copied either way."""
     if by_ref:
         out = {k: int(sum(v.values()) * BYTES_PER_INSTANCE) for k, v in placed_counts.items()}
+        if outlines:
+            out["houses"] = out.get("houses", 0) + outlines * BYTES_PER_TRIANGLE
         out["total"] = sum(out.values())
         return out
     st = stones()
@@ -917,6 +925,8 @@ def mod_bytes(placed_counts: dict[str, dict[str, int]], by_ref: bool = False) ->
         return MESH_TRIS.get(name, 4000)
 
     out = {k: int(sum(tris(k, n) * c for n, c in v.items()) * BYTES_PER_TRIANGLE) for k, v in placed_counts.items()}
+    if outlines:
+        out["houses"] = out.get("houses", 0) + outlines * BYTES_PER_TRIANGLE
     out["total"] = sum(out.values())
     return out
 
@@ -1247,9 +1257,22 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
         trees = trees + [{**t, "ground": float(z)} for t, z in zip(by_hand, g) if np.isfinite(z)]
     cfg = stage.config.scenery
     edge = EdgeDistance(cl, hw)
+
+    def height_at(x, y, fallback):
+        g = ground.sample(np.atleast_1d(x), np.atleast_1d(y))
+        g = np.where(np.isnan(g), fallback, g)
+        return g
+
     along = (s0 - cfg.max_distance_m, s1 + cfg.max_distance_m)
     by_ref = by_reference()
-    placed = place(stage, trees, blds, edge, along, by_ref, town_lookup(stage) if blds else None)
+    need = max(cfg.clearance_m, SCENERY_CLEARANCE_M) + SAFETY
+    planned = houses.load(stage.area.data_dir / "scenery") if on and cfg.buildings and cfg.houses != "game" else []
+    real, real_left = houses.place(planned, edge, along, need, cfg.max_distance_m, height_at)
+    if planned:  # the pieces found are the same buildings: the outlines take their place
+        blds = []
+    placed = place(stage, trees, blds, edge, along, by_ref, town_lookup(stage) if blds else None, real)
+    for k, v in real_left.items():
+        placed["left_out"][k] += v
     placed["found"] = found
     on_road = _road_areas(stage) if road_mesh is None else _drawn_roads(road_mesh, edge)
     cover = place_cover(stage, cover_pts, edge, along, by_ref, _ditch_keep_out(roadside), on_road,
@@ -1260,12 +1283,6 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
         placed["left_out"][f"ground cover {k}"] = v
     ox, oy = origin
     instances, used, meshes = [], set(), {}
-
-    def height_at(x, y, fallback):
-        g = ground.sample(np.atleast_1d(x), np.atleast_1d(y))
-        g = np.where(np.isnan(g), fallback, g)
-        return g
-
     decor_paths = {}
     ts = placed["trees"]
     if ts:  # the ground under them all and their turns at once
@@ -1375,6 +1392,13 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
         if house_template(n) in used:  # the builder draws the game's; this box is for the previews
             pos, nrm, tri = _unit_box()
             meshes[house_template(n)] = (pos * np.array([m.ex, m.top, m.ey], np.float32), nrm, tri, "building")
+    own, textures, triangles = {}, set(), 0
+    if real:
+        photo = manifest.layer_path(stage.area, "imagery")
+        own, more, drawn, textures, triangles = houses.objects(real, edge, need, cfg.houses, origin, photo)
+        instances += more
+        meshes.update(drawn)
+    placed["houses"], placed["house_textures"] = real, textures
     if not instances:
         return None, {}, placed
     obj = {
@@ -1386,16 +1410,17 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
             "file": "render/objects.glb",
             "materials": None,
             "prototypes": len(meshes),
-            "triangles": int(sum(len(m[2]) for m in meshes.values())),
+            "triangles": int(sum(len(m[2]) for m in meshes.values() if not isinstance(m, list))) + triangles,
         },  # fmt: skip
-        "templates": {**templates(used), **decor_templates(decor_paths)},
+        "templates": {**templates(used), **decor_templates(decor_paths), **own},
         "instances": instances,
         "scenery": {
             "trees": len(placed["trees"]),
             "far_trees": sum(bool(t.get("far")) for t in placed["trees"]),
             "distant_trees": sum(bool(t.get("distant")) for t in placed["trees"]),
             "tree_colliders": sum(not t.get("far") and t.get("collider") is not False for t in placed["trees"]),
-            "buildings": len(placed["buildings"]),
+            "buildings": len(placed["buildings"]) + len(real),
+            **({"outline_houses": len(real), "outline_triangles": triangles} if real else {}),
             "game_houses": sum(b.get("house") is not None for b in placed["buildings"]),
             "facades": sum(b.get("facade") is not None for b in placed["buildings"]),
             "grass": len(cover["grass"]),
@@ -1409,6 +1434,7 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
                     "ground_cover": Counter(c["mesh"] for k in ("grass", "shrub", "stone") for c in cover[k]),
                 },
                 by_ref,
+                triangles,
             ),
             "by_reference": by_ref,
             "clearance_m": cfg.clearance_m,
