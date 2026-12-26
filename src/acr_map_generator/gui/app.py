@@ -32,6 +32,7 @@ def main() -> None:
         import webview
     except ImportError:
         sys.exit("the GUI needs pywebview: uv run --extra gui acr-map-generator-gui")
+    gui = window_toolkit()
     from ..cli import migrate_old_work
     from . import handover
     from .api import Api
@@ -56,6 +57,7 @@ def main() -> None:
     tile_cache.prune_in_background()  # the map's tile cache under its size
     wait_for_port(webview.settings["DEFAULT_HTTP_PORT"])
     webview.start(
+        gui=gui,
         http_server=True,
         icon=str(ICON),
         debug=os.environ.get("ACRMG_GUI_DEBUG") == "1",
@@ -63,6 +65,48 @@ def main() -> None:
         storage_path=str(storage_dir()),  # the app's own browser data: not shared with other WebView2 windows
     )
     clean_play()  # closed in the seconds the game was opening
+
+
+def window_toolkit() -> str | None:
+    """Linux: what pywebview draws the window with, "gtk" or "qt" (what `--extra gui` installs), in pywebview's own order:
+    GTK first, Qt first on KDE; PYWEBVIEW_GUI asks for one first. Tried here because pywebview logs a traceback for the
+    one that is missing. Ends the app, saying what to install, where neither loads. None elsewhere: pywebview's own
+    choice."""
+    if not sys.platform.startswith("linux"):
+        return None
+    probes = {"qt": _load_qt, "gtk": _load_gtk}
+    first = os.environ.get("PYWEBVIEW_GUI", "").lower()
+    if first not in probes:
+        first = "qt" if "KDE_FULL_SESSION" in os.environ else "gtk"
+    order = sorted(probes, key=lambda name: name != first)
+    why = []
+    for name in order:
+        try:
+            probes[name]()
+            return name
+        except (ImportError, ValueError) as e:  # ValueError: gi without the library asked for
+            why.append(f"  {name}: {e}")
+    sys.exit(
+        "the GUI needs Qt WebEngine or GTK 3 with WebKit2, and neither could be loaded:\n"
+        + "\n".join(why)
+        + "\nTo install Qt WebEngine: uv run --extra gui acr-map-generator-gui"
+    )
+
+
+# Not webview.platforms.qt / .gtk: those read the storage folder as they are imported, before webview.start sets it.
+def _load_qt() -> None:
+    import qtpy.QtWebEngineWidgets  # noqa: F401
+
+
+def _load_gtk() -> None:
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    try:
+        gi.require_version("WebKit2", "4.1")
+    except ValueError:
+        gi.require_version("WebKit2", "4.0")
+    from gi.repository import Gtk, WebKit2  # noqa: F401
 
 
 def clean_play() -> None:
