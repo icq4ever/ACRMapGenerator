@@ -119,7 +119,7 @@ def test_snow_is_offered_where_the_region_has_it():
 
 
 def test_the_page_has_a_word_for_every_car_group_drive_and_weather():
-    for lang in ("en", "es", "ko"):
+    for lang in ("en", "es", "fr", "ko"):
         words = json.loads((WEB / "locales" / lang / "play.json").read_text(encoding="utf-8"))
         for c in play.CARS:
             assert f"play.group.{c['group']}" in words
