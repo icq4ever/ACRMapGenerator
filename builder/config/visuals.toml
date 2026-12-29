@@ -656,6 +656,12 @@ mic_template = "/Game/Environments/MonteCarloS2Sisteron/TileableMaterials/MI_Sis
 mic_base_texture = "T_ConcreteWalkway_C"      # the template's Simple_BaseColor_Texture
 mic_orm_texture = "T_ConcreteWalkway_L"       #   Simple_OcclRoughMet_Texture -> flat orm
 mic_normal_texture = "T_ConcreteWalkway_N"    #   Simple_Normal_Texture -> flat (BC5 128, 128)
+# fork extension (Visuals.VistaPhoto.cs): the vista in the Stage IR's own photo from above (render/vista_photo.dds), in the material
+# the game draws Hafren's background terrain with; that one's shader reads the mesh's UVs, not the world position
+vista_photo_mic_template = "/Game/Environments/WalesS4HafrenSouth/Backgrounds/M_HafrenSouthBGSatMapSimpleBG"
+vista_photo_mic_base_texture = "T_S4HafrenSouthBG_B"
+vista_photo_mic_normal_texture = "T_S4HafrenSouthBG_N"
+vista_photo_max_size = 4096     # as the game's own (Loutraki, Munster)
 orm = [255, 217, 0]             # occlusion 1, roughness 0.85, metal 0 (ACR _L textures: R occlusion, G roughness, B metal)
 # fork extension (the native ground's relief, NativeGround.Relief.cs): MICs with the game's own ORM (_L) and normal (_N)
 # take this template, an M_Simple child with Simple_Metallic 0. The terrain textures' _L carry no metal in B (it is

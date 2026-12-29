@@ -1,4 +1,4 @@
-"""BC1 (DXT1) DDS writer with a full mip chain, numpy only.
+"""BC1 (DXT1) and BC5 DDS writers with a full mip chain, numpy only.
 
 The encoder fits each 4x4 block's colours to a line (principal axis), takes the extreme projections as the two
 endpoints, quantises them to RGB565 and picks the nearest of the four palette colours per pixel. Good enough for
@@ -83,11 +83,35 @@ def decode_bc1(data: bytes, w: int, h: int) -> np.ndarray:
     return np.clip(np.rint(img[:h, :w]), 0, 255).astype(np.uint8)
 
 
+def encode_bc4(img: np.ndarray) -> np.ndarray:
+    """BC4 blocks (row-major, n x 8 bytes) of an H x W uint8 channel; sides below 4 are padded by edge repetition."""
+    h, w = img.shape
+    img = np.pad(img, ((0, -h % 4), (0, -w % 4)), mode="edge")
+    bh, bw = img.shape[0] // 4, img.shape[1] // 4
+    px = img.reshape(bh, 4, bw, 4).transpose(0, 2, 1, 3).reshape(-1, 16).astype(np.float32)
+    hi, lo = px.max(1), px.min(1)
+    # eight values from hi (0) to lo (1), the six between them 2..7
+    step = np.rint((hi[:, None] - px) * 7 / np.maximum(hi - lo, 1)[:, None]).astype(np.uint64)
+    idx = np.where(step == 0, 0, np.where(step == 7, 1, step + 1)).astype(np.uint64)
+    idx[hi == lo] = 0
+    bits = (idx << (3 * np.arange(16, dtype=np.uint64))).sum(axis=1, dtype=np.uint64)
+    out = (bits << np.uint64(16)) | (lo.astype(np.uint64) << np.uint64(8)) | hi.astype(np.uint64)
+    return out.astype("<u8").view(np.uint8).reshape(-1, 8)
+
+
+def write_bc5_dds(path: Path, xy: np.ndarray) -> int:
+    """BC5 DDS (FourCC ATI2) of a normal map's x and y (H x W x 2, -1..1) with its mips. Returns the size in bytes."""
+    img = np.clip(np.rint(np.dstack([xy, np.zeros(xy.shape[:2])]) * 127.5 + 127.5), 0, 255).astype(np.uint8)
+    blobs = [np.hstack([encode_bc4(m[..., k]) for k in (0, 1)]).tobytes() for m in mip_chain(img)]
+    return _write_dds(path, b"ATI2", xy.shape[0], xy.shape[1], blobs)
+
+
 def write_bc1_dds(path: Path, img: np.ndarray) -> int:
     """BC1 DDS with the full mip chain (legacy header, FourCC DXT1). Returns the file size in bytes."""
-    mips = mip_chain(img)
-    blobs = [encode_bc1(m) for m in mips]
-    h, w = img.shape[:2]
+    return _write_dds(path, b"DXT1", img.shape[0], img.shape[1], [encode_bc1(m) for m in mip_chain(img)])
+
+
+def _write_dds(path: Path, four_cc: bytes, h: int, w: int, blobs: list[bytes]) -> int:
     flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000  # caps, height, width, pixelformat, mipmapcount, linearsize
     header = struct.pack(
         "<4s7I44x8I5I",
@@ -98,10 +122,10 @@ def write_bc1_dds(path: Path, img: np.ndarray) -> int:
         w,
         len(blobs[0]),
         0,
-        len(mips),
+        len(blobs),
         32,  # pixel format: size
         0x4,  # DDPF_FOURCC
-        int.from_bytes(b"DXT1", "little"),
+        int.from_bytes(four_cc, "little"),
         0,
         0,
         0,

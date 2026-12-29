@@ -145,6 +145,8 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
             '--visuals', (Join-Path $root 'config\visuals.toml'), '--visuals-host', 'start', '--visuals-retarget', '1',
             '--visuals-vegetation', 'none', '--visuals-textured', '1', '--visuals-terrain-uv', 'box')
         if (Test-Path (Join-Path $ir 'render\vista.glb')) { $sbArgs += @('--visuals-vista', '1') }
+        # fork extension: the vista in a photo from above (Visuals.VistaPhoto.cs)
+        if (Test-Path (Join-Path $ir 'render\vista_photo.dds')) { Confirm-ReliefTemplate $stageLegacy $Retoc $paks 'vista_photo_mic_template' }
         # fork extension: the spec's ServicePark (a vanilla /Game/Levels/<Loc>ServicePark level, gen-ir-spec.ps1): streamed in beside the
         # start of the road on a flattened pad (docs/ir-stages.md)
         if ($s.ServicePark) { $sbArgs += @('--service-park', $s.ServicePark, '--service-park-legacy', $legacy) }

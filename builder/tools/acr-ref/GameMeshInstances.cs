@@ -48,6 +48,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
     {
         public required string Path;
         public int Lod0Vertices, Lod0Triangles, LodCount;
+        public int[] LodVertices = [];   // fork extension: GameMeshInstances.Background.cs
         public double[] Origin = [0, 0, 0], Extent = [0, 0, 0];
         public double Radius;
         public string?[] Slots = [];   // StaticMaterials paths (null: none)
@@ -57,7 +58,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
     readonly Func<DefaultFileProvider> _game;
     readonly Dictionary<string, MeshInfo> _meshes = new();
     readonly Dictionary<string, (bool ok, string cls, string why)> _materials = new();
-    readonly SortedDictionary<(string mesh, string material), List<Instance>> _groups = new();
+    readonly SortedDictionary<(string mesh, string material, Look look), List<Instance>> _groups = new();
     readonly SortedDictionary<string, int> _refused = new();
     public double MaxVertexDeviationCm;   // VisualObjects: copied vertices vs matrix x mesh vertices
     public int Count => _groups.Values.Sum(g => g.Count);
@@ -84,12 +85,12 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
 
     /// Takes an instance by reference, or says why not (the caller then copies it into the visuals mesh as before).
-    public bool TryAdd(string mesh, string? material, string template, string id, double[] m, out string why)
+    public bool TryAdd(string mesh, string? material, string template, string id, double[] m, out string why, Look look = default)   // fork extension: look
     {
         why = Refusal(mesh, material, m);
         if (why.Length > 0) { _refused[why] = _refused.GetValueOrDefault(why) + 1; return false; }
         if (TakeKnockOver(mesh, material, template, id, m)) return true;   // fork extension: GameMeshInstances.KnockOver.cs
-        var key = (mesh, material ?? "");
+        var key = (mesh, material ?? "", look);
         if (!_groups.TryGetValue(key, out var list)) _groups[key] = list = new();
         list.Add(new Instance(template, id, m));
         return true;
@@ -118,6 +119,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         {
             Path = path, LodCount = lods.Length,
             Lod0Vertices = l0.PositionVertexBuffer?.Verts.Length ?? 0, Lod0Triangles = (l0.IndexBuffer?.Length ?? 0) / 3,
+            LodVertices = lods.Select(l => l.PositionVertexBuffer?.Verts.Length ?? 0).ToArray(),
             Origin = [b!.Origin.X, b.Origin.Y, b.Origin.Z], Extent = [b.BoxExtent.X, b.BoxExtent.Y, b.BoxExtent.Z], Radius = b.SphereRadius,
             Slots = (mesh.StaticMaterials ?? []).Select(s => s.MaterialInterface?.ResolvedObject?.GetPathName()?.Split('.')[0]).ToArray(),
         };
@@ -187,7 +189,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         var names = new Dictionary<string, int>();
         var taken = Enumerable.Range(0, cell.ExportCount).Where(e => cell.ExportOuter(e) == actor + 1).Select(cell.ExportName).ToHashSet();   // fork extension
         long totalBytes = 0;
-        foreach (var ((mesh, matKey), inst) in _groups)
+        foreach (var ((mesh, matKey, look), inst) in _groups)
         {
             var info = Info(mesh);
             string? mat = matKey.Length > 0 ? matKey : null;
@@ -213,12 +215,18 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                 bytes += data.Length;
                 return idx;
             }
-            if (instanced)
+            if (instanced && look.Plain)   // fork extension: GameMeshInstances.Background.cs
             {
-                int perLeaf = Math.Clamp(16384 / info.Lod0Vertices, 1, 1024);
+                var data = props.Ism(meshImp, over, root + 1, inst.ConvertAll(i => i.M), Seed(mesh + matKey), Cull(mesh), CustomRows(inst.ConvertAll(i => _custom.GetValueOrDefault(i.Id))), look);
+                int idx = Add(IsmClass, IsmPrefix, data);
+                made.Add((cell.ExportName(idx - 1), IsmClass, inst.Count, data.Length, inst.ConvertAll(i => i.Id)));
+            }
+            else if (instanced)
+            {
+                int perLeaf = Math.Clamp(16384 / DrawnVertices(info, look), 1, 1024);
                 var tree = Tree.Build(inst.Select(i => i.M).ToList(), info, perLeaf);
                 var ordered = tree.Order.Select(k => inst[k]).ToList();
-                var data = props.Hism(meshImp, over, root + 1, ordered.Select(i => i.M).ToList(), tree, info, Seed(mesh + matKey), Cull(mesh), custom: CustomRows(ordered.ConvertAll(i => _custom.GetValueOrDefault(i.Id))));   // fork extension: Cull, CustomRows
+                var data = props.Hism(meshImp, over, root + 1, ordered.Select(i => i.M).ToList(), tree, info, Seed(mesh + matKey), Cull(mesh), custom: CustomRows(ordered.ConvertAll(i => _custom.GetValueOrDefault(i.Id))), look: look);   // fork extension: Cull, CustomRows
                 int idx = Add(HismClass, HismPrefix, data);
                 made.Add((cell.ExportName(idx - 1), HismClass, ordered.Count, data.Length, ordered.Select(i => i.Id).ToList()));
             }
@@ -237,8 +245,8 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                     ["templates"] = new JsonArray(inst.Where(x => ids.Count > 1 || x.Id == ids[0]).Select(x => x.Template).Distinct().Select(t => (JsonNode)t).ToArray()),
                     ["ids"] = new JsonArray(ids.Select(x => (JsonNode)x).ToArray()),
                 });
-            perMesh[mesh + (mat is null ? "" : $" ({mat})")] = $"{inst.Count} instances, {bytes} bytes ({bytes / Math.Max(1, inst.Count)} per instance) in "
-                + (instanced ? $"one {HismClass} (LOD0 {info.Lod0Vertices} vertices / {info.Lod0Triangles} triangles, {info.LodCount} LODs)"
+            perMesh[mesh + (mat is null ? "" : $" ({mat})") + (look == default ? "" : $" [{look}]")] = $"{inst.Count} instances, {bytes} bytes ({bytes / Math.Max(1, inst.Count)} per instance) in "
+                + (instanced ? $"one {(look.Plain ? IsmClass : HismClass)} (LOD0 {info.Lod0Vertices} vertices / {info.Lod0Triangles} triangles, {info.LodCount} LODs)"
                              : $"{inst.Count} {SmcClass}s (no instancing: {why})") + (instanced && Cull(mesh) is { } cull ? $", fading out {cull.start / 100}-{cull.end / 100} m away" : "");   // fork extension
         }
         // the actor lists its new components (InstanceComponents) and creates them before it is serialized (CBS)
@@ -478,7 +486,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         static byte[] Ints(IEnumerable<int> v) { var a = v.ToArray(); return [.. I32(a.Length), .. a.SelectMany(BitConverter.GetBytes)]; }
         static byte[] Doubles(params double[] v) => v.SelectMany(BitConverter.GetBytes).ToArray();
 
-        public byte[] Hism(int mesh, int[]? over, int attach, List<double[]> m, Tree tree, MeshInfo info, int seed, (int start, int end)? cull = null, bool solid = false, uint[]? custom = null)   // fork extension: cull, solid, custom
+        public byte[] Hism(int mesh, int[]? over, int attach, List<double[]> m, Tree tree, MeshInfo info, int seed, (int start, int end)? cull = null, bool solid = false, uint[]? custom = null, Look look = default)   // fork extension: cull, solid, custom
         {
             int n = m.Count;
             var root = tree.Nodes[0];
@@ -496,18 +504,10 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                 .Set("StaticMesh", "ObjectProperty", I32(mesh))
                 .Set("AttachParent", "ObjectProperty", I32(attach))
                 .Set("CreationMethod", "EnumProperty", [3]);   // EComponentCreationMethod::Instance
-            if (cull is { } c) { b.Set("InstanceStartCullDistance", "IntProperty", I32(c.start)).Set("InstanceEndCullDistance", "IntProperty", I32(c.end)); }   // fork extension: GameMeshInstances.Cull.cs
             if (solid) b.Set("bDisableCollision", "BoolProperty", null).Set("bVisible", "BoolProperty", null).Set("Mobility", "EnumProperty", null);   // fork extension: GameMeshInstances.KnockOver.cs (the ground under them: collision, not drawn, static)
-            if (custom is { Length: > 0 }) b.Set("NumCustomDataFloats", "IntProperty", I32(custom.Length / n));   // fork extension: GameMeshInstances.CustomData.cs
-            if (over is not null) b.Set("OverrideMaterials", "ArrayProperty", Ints(over));
             using var ms = new MemoryStream();
             using var w = new BinaryWriter(ms);
-            w.Write(b.Bytes());
-            w.Write(IsmNative);
-            w.Write(128); w.Write(n);
-            foreach (var x in m) foreach (var v in x) w.Write(v);
-            WriteCustom(w, custom ?? []);   // fork extension: GameMeshInstances.CustomData.cs (none: an empty array)
-            w.Write(0);
+            Finish(b, w, m, over, cull, custom ?? [], look);   // fork extension: GameMeshInstances.Background.cs
             w.Write(64); w.Write(tree.Nodes.Count);
             foreach (var nd in tree.Nodes)
             {
@@ -646,10 +646,11 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                 parsed++;
                 instances += ids.Count;
                 var info = infos.Info(mesh);
-                if (cls == HismClass)
+                if (cls is HismClass or IsmClass)   // fork extension: IsmClass
                 {
-                    if (TreeProblem(r, info) is { } tp) problems.Add($"{name}: {tp}"); else treeOk++;
+                    if (cls == HismClass) { if (TreeProblem(r, info) is { } tp) problems.Add($"{name}: {tp}"); else treeOk++; }
                     if (CullProblem(r, mesh, cullWant) is { } cp) problems.Add($"{name}: {cp}"); else { cullOk++; if (r.CullEnd > 0) culled++; }   // fork extension
+                    if (LookProblem(r, cls, ids.Select(id => byId.GetValueOrDefault(id)?["template"]?.GetValue<string>()).OfType<string>().Distinct().Select(t => templates[t])) is { } lp) problems.Add($"{name}: {lp}");   // fork extension: GameMeshInstances.Background.cs
                     if (CustomProblem(r, ids.ConvertAll(id => CustomOf(byId.GetValueOrDefault(id)))) is { } up) problems.Add($"{name}: {up}"); else { customOk++; if (r.CustomFloats > 0) customised += ids.Count; }   // fork extension: GameMeshInstances.CustomData.cs
                 }
                 if (!lod0.TryGetValue(mesh, out var d)) lod0[mesh] = d = GameMesh.Load(game, mesh, 0);
@@ -657,7 +658,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                 {
                     var m = r.Matrices[k];
                     if (Det(m) <= 0) mirrored++;
-                    if (!inPhysicsBounds(new V3(m[12] / 100, m[14] / 100, m[13] / 100))) outside++;   // UE cm -> physics metres (x, y up, z)
+                    if (!inPhysicsBounds(new V3(m[12] / 100, m[14] / 100, m[13] / 100)) && !Background(templates[byId.GetValueOrDefault(ids[k])?["template"]?.GetValue<string>() ?? ""])) outside++;   // UE cm -> physics metres (x, y up, z)
                     // the start / finish gantries (Visuals.GameGates.cs): placed on the IR's gates, not stage.json; they
                     // span the road by design, so no corridor test
                     if (ids[k].StartsWith(Visuals.GatePrefix))
@@ -712,13 +713,13 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                     }
                 }
             }
-            int hismCount = listed.Count(c => c!["class"]!.GetValue<string>() == HismClass);
+            int hismCount = listed.Count(c => c!["class"]!.GetValue<string>() == HismClass), instanced = hismCount + listed.Count(c => c!["class"]!.GetValue<string>() == IsmClass);   // fork extension: instanced
             C(found == listed.Count && owned == found && parsed == found,
               $"game meshes by reference: {found} of {listed.Count} reported components in the cell, {owned} owned by {cell.ExportName(actor)} (InstanceComponents, created before it), " +
               $"{parsed} parse to their end with their mesh, attached to its Root, CreationMethod Instance" + (problems.Count > 0 ? $"; {string.Join("; ", problems.Take(5))}" : ""));
             C(treeOk == hismCount, $"game meshes by reference: {treeOk} of {hismCount} instanced components' cluster trees cover every instance once and bound each placed mesh");
-            C(cullOk == hismCount, $"game meshes by reference: {cullOk} of {hismCount} instanced components with the cull distances [objects] cover_cull_m gives their mesh ({culled} fading out)");   // fork extension
-            C(customOk == hismCount, $"game meshes by reference: {customOk} of {hismCount} instanced components with the custom data the IR gives their instances ({customised} instances with some, of the IR's {byId.Values.Count(i => i["custom_data"] is not null)})");   // fork extension
+            C(cullOk == instanced, $"game meshes by reference: {cullOk} of {instanced} instanced components with the cull distances [objects] cover_cull_m gives their mesh ({culled} fading out)");   // fork extension
+            C(customOk == instanced, $"game meshes by reference: {customOk} of {instanced} instanced components with the custom data the IR gives their instances ({customised} instances with some, of the IR's {byId.Values.Count(i => i["custom_data"] is not null)})");   // fork extension
             C(irOk == instances && mirrored == 0,
               $"game meshes by reference: {irOk} of {instances} instance matrices as the IR places them (max {worstIr:0.###} cm at the mesh bounds corners), {mirrored} mirrored");
             C(worstVert <= 1, $"game meshes by reference: LOD0 vertices placed by the matrices vs copied into the merged mesh: max {worstVert:0.###} cm apart (handedness)");
@@ -754,6 +755,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         public int Mesh, Attach, Creation, Built, ToRender, CullStart, CullEnd;   // fork extension: CullStart, CullEnd
         public int[] Sorted = [], Reorder = [];
         public double[] BuiltBounds = [];
+        public int ForcedLod; public bool NoShadow;   // fork extension: GameMeshInstances.Background.cs
         public int CustomFloats;   // fork extension: GameMeshInstances.CustomData.cs
         public uint[] Custom = [];   // fork extension
         public List<double[]> Matrices = new();
@@ -773,7 +775,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             string Name(int slot) => SlotName(props, cls, slot);
             foreach (var s in slots)
             {
-                if (s.Zero) continue;
+                if (s.Zero) { if (Name(s.Index) == "CastShadow") r.NoShadow = true; continue; }   // fork extension: CastShadow
                 switch (Name(s.Index))
                 {
                     case "StaticMesh": r.Mesh = BitConverter.ToInt32(d, p); p += 4; break;
@@ -785,6 +787,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
                     case "InstancingRandomSeed": p += 4; break;
                     case "InstanceStartCullDistance": r.CullStart = BitConverter.ToInt32(d, p); p += 4; break;   // fork extension
                     case "InstanceEndCullDistance": r.CullEnd = BitConverter.ToInt32(d, p); p += 4; break;   // fork extension
+                    case "ForcedLodModel": r.ForcedLod = BitConverter.ToInt32(d, p); p += 4; break;   // fork extension
                     case "NumCustomDataFloats": r.CustomFloats = BitConverter.ToInt32(d, p); p += 4; break;   // fork extension
                     case "SortedInstances": r.Sorted = IntArray(d, ref p); break;
                     case "InstanceReorderTable": r.Reorder = IntArray(d, ref p); break;
@@ -828,6 +831,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             r.Custom = ReadCustom(d, ref p);   // fork extension: GameMeshInstances.CustomData.cs
             if (BitConverter.ToInt32(d, p) != 0) throw new InvalidDataException("flag after the custom data");
             p += 4;
+            if (cls == IsmClass) return p == d.Length ? r : throw new InvalidDataException($"{d.Length - p} bytes after the instances");   // fork extension: no tree
             if (BitConverter.ToInt32(d, p) != 64) throw new InvalidDataException("tree node size");
             int nn = BitConverter.ToInt32(d, p + 4); p += 8;
             for (int k = 0; k < nn; k++, p += 64)
@@ -888,7 +892,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         foreach (var name in new[] { "StaticMesh", "AttachParent", "CreationMethod", "Mobility", "bDisableCollision", "NumBuiltInstances", "InstanceCountToRender",
                                      "InstancingRandomSeed", "InstanceStartCullDistance", "InstanceEndCullDistance",   /* fork extension: the cull distances */ "SortedInstances", "InstanceReorderTable", "OverrideMaterials", "BuiltInstanceBounds",
                                      "CacheMeshExtendedBounds", "BodyInstance", "RelativeLocation", "RelativeRotation", "RelativeScale3D",
-                                     "Origin", "BoxExtent", "SphereRadius", "CollisionProfileName", "CollisionEnabled", "MassInKgOverride", "bOverrideMass", "NumCustomDataFloats" /* fork extension: GameMeshInstances.KnockOver.cs, CustomData.cs */ })
+                                     "Origin", "BoxExtent", "SphereRadius", "CollisionProfileName", "CollisionEnabled", "MassInKgOverride", "bOverrideMass", "NumCustomDataFloats", "ForcedLodModel", "CastShadow" /* fork extension: GameMeshInstances.KnockOver.cs, CustomData.cs */ })
         {
             if (props.SlotAny(cls, name) == slot) return name;
         }
@@ -973,7 +977,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         int failures = 0;
         void C(bool ok, string what) { w.WriteLine($"{(ok ? "PASS" : "FAIL")} {what}"); if (!ok) failures++; }
         var exports = p.LoadPackage(cellPath).GetExports().ToList();
-        var comps = exports.Where(e => e.Name.StartsWith(HismPrefix) || e.Name.StartsWith(SmcPrefix)).ToList();
+        var comps = exports.Where(e => e.Name.StartsWith(HismPrefix) || e.Name.StartsWith(SmcPrefix) || e.Name.StartsWith(IsmPrefix)).ToList();   // fork extension: IsmPrefix
         if (comps.Count == 0) { w.WriteLine($"     no game-mesh components (by reference) in {cellPath}"); return 0; }
         int hism = 0, smc = 0, meshOk = 0, matOk = 0, attachOk = 0, instances = 0, treeOk = 0, customOk = 0;   // fork extension: customOk
         var meshes = new SortedDictionary<string, int>();
@@ -989,21 +993,22 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
             if (over.All(o => o?.Load<UMaterialInterface>() is not null)) matOk++; else bad.Add($"{c.Name}: an override material does not resolve");
             var parent = c.GetOrDefault<CUE4Parse.UE4.Objects.UObject.FPackageIndex>("AttachParent")?.ResolvedObject;
             if (parent?.Name.Text == "Root" && parent.Outer?.Name.Text.StartsWith("SplinesActor") == true) attachOk++;
-            if (c is CUE4Parse.UE4.Assets.Exports.Component.StaticMesh.UHierarchicalInstancedStaticMeshComponent h)
+            if (c is CUE4Parse.UE4.Assets.Exports.Component.StaticMesh.UInstancedStaticMeshComponent h)   // fork extension: the plain ones too
             {
+                var tree = (h as CUE4Parse.UE4.Assets.Exports.Component.StaticMesh.UHierarchicalInstancedStaticMeshComponent)?.ClusterTree;
                 hism++;
                 int n = h.PerInstanceSMData?.Length ?? 0;
                 instances += n;
                 if (mesh is not null) meshes[mesh.GetPathName().Split('.')[0]] += n;
                 int floats = h.GetOrDefault<int>("NumCustomDataFloats"), values = h.PerInstanceSMCustomData?.Length ?? 0;   // fork extension: GameMeshInstances.CustomData.cs
                 if (values == n * floats) customOk++; else bad.Add($"{c.Name}: {values} custom data values for {n} instances of {floats}");   // fork extension
-                if (n > 0 && h.ClusterTree is { Length: > 0 } && h.GetOrDefault<int>("NumBuiltInstances") == n) treeOk++;
-                else bad.Add($"{c.Name}: {n} instances, {h.ClusterTree?.Length ?? 0} tree nodes, NumBuiltInstances {h.GetOrDefault<int>("NumBuiltInstances")}");
+                if (n > 0 && (c.Name.StartsWith(IsmPrefix) ? tree is null : tree is { Length: > 0 } && h.GetOrDefault<int>("NumBuiltInstances") == n)) treeOk++;
+                else bad.Add($"{c.Name}: {n} instances, {tree?.Length ?? 0} tree nodes, NumBuiltInstances {h.GetOrDefault<int>("NumBuiltInstances")}");
             }
             else if (sm is not null) { smc++; instances++; if (mesh is not null) meshes[mesh.GetPathName().Split('.')[0]]++; }
         }
         C(meshOk == comps.Count && matOk == comps.Count && attachOk == comps.Count && treeOk == hism && customOk == hism && hism + smc == comps.Count,
-          $"game meshes by reference via CUE4Parse: {comps.Count} components ({hism} HierarchicalInstancedStaticMeshComponent, {smc} StaticMeshComponent), {instances} instances; " +
+          $"game meshes by reference via CUE4Parse: {comps.Count} components ({hism} instanced, {smc} StaticMeshComponent), {instances} instances; " +
           $"{meshOk} meshes and {matOk} override material lists resolve in the game's containers, {attachOk} attached to SplinesActor.Root, {treeOk} trees and {customOk} custom data read" +
           (bad.Count > 0 ? $"; {string.Join("; ", bad.Take(5))}" : ""));
         foreach (var (k, v) in meshes) w.WriteLine($"     {k}: {v} instances");

@@ -23,6 +23,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Background as the game's own stages have it (fork extension, `GameMeshInstances.Background.cs`, `Visuals.VistaPhoto.cs`),
+  only for an IR that asks for it: `acr_render` takes `forced_lod`, `cast_shadow` and `hierarchical`, a decor template
+  `background: true` may stand outside the physics bounds, and `render/vista_photo.dds` (with `render/vista_normal.dds`)
+  draws the vista in a copy of Hafren's background terrain material. `stage-check` reads all of it back.
 - A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build
   copy Hafren's forward gameplay `DataLayerAsset` below the level under each name, add a `DataLayerInstanceWithAsset`
   for it to `WorldDataLayers` after Hafren's four, and move the listed cells to it; spec `DataLayers` [{`Row`, `Asset`}]

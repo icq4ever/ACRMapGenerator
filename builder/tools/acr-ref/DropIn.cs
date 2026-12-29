@@ -49,11 +49,11 @@ internal sealed partial class Dr2Materials   // fork extension: partial (DropIn.
     };
 
     /// A new Texture2D package (path returned) from BCn mips (mip 0 first); mips wider or taller than max_size are dropped.
-    public string Texture(string name, Dds.Fmt fmt, bool linear, int w, int h, IReadOnlyList<byte[]> mips)
+    public string Texture(string name, Dds.Fmt fmt, bool linear, int w, int h, IReadOnlyList<byte[]> mips, int? maxSize = null)   // fork extension: maxSize
     {
         if (_textures.TryGetValue(name, out var known)) return known;
         int first = 0;
-        while (first < mips.Count - 1 && Math.Max(w >> first, h >> first) > _maxSize) first++;
+        while (first < mips.Count - 1 && Math.Max(w >> first, h >> first) > (maxSize ?? _maxSize)) first++;
         int mw = Math.Max(1, w >> first), mh = Math.Max(1, h >> first);
         var path = $"{_root}/Tex/T_{Clean(name)}";
         var tpl = _cfg.Str("dr2_textures", linear ? "linear_template" : "texture_template");

@@ -375,7 +375,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
         }
         // fork extension: the vista is made before the objects (added after them as before), so the room the visuals export
         // has left for the decor is known (ExportRoom: the cell's exports together under 2 GiB)
-        (ProcMesh.Section, JsonObject)? vistaBuilt = opt.Vista ? BuildVista(ir, pl, cfg, [terrain, road, .. bakeSections.Select(b => b.s), .. styledRoads.Select(x => x.Section), .. edgeStrips.Select(x => x.Section)], colourMapUv: opt.Dr2On("vista")) : null;   // fork extension: the road looks' sections too
+        (ProcMesh.Section, JsonObject)? vistaBuilt = opt.Vista ? BuildVista(ir, pl, cfg, [terrain, road, .. bakeSections.Select(b => b.s), .. styledRoads.Select(x => x.Section), .. edgeStrips.Select(x => x.Section)], colourMapUv: opt.Dr2On("vista") || HasVistaPhoto(ir, opt)) : null;   // fork extension: the road looks' sections too
         UvWrap.Apply(ir.FromProducer, cfg, sections, sectionNames);   // fork extension: tiling UVs near zero (UvWrap.cs); before the objects, whose room counts the vertices copied
         if (objects is not null && cfg.Num("objects", "enabled") != 0)
         {
@@ -432,6 +432,10 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                 vista.Uv = vista.Uv1; vista.Uv1 = new();
                 vistaMat = MatPath(dr2!.VistaMic());
                 dr2Rep["vista"] = $"baked {cfg.Str("dr2_textures", "vista_colour_map")} x layers, plan-projected over the vista bounds";
+            }
+            else if (HasVistaPhoto(ir, opt) && dr2 is not null)   // fork extension: Visuals.VistaPhoto.cs
+            {
+                vistaMat = MatPath(DrawVistaPhoto(vista, vr, ir, dr2));
             }
             else
             {
@@ -802,6 +806,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
             int vt = vr?["triangles"]?.GetValue<int>() ?? 0;
             C(vr is not null && secs[^1].Idx.Count / 3 == vt && near >= min,
               $"visuals: vista section last, {vt} triangles, nearest vertex {near} m from the centreline (min {min} m)");
+            CheckVistaRelief(vr, secs[^1], C);   // fork extension: Visuals.VistaPhoto.cs
         }
 
         // posts: 20 vertices each, centred on a gate edge point

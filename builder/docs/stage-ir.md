@@ -391,6 +391,8 @@ ACRMapGenerator): which keys the build reads, which it ignores, and what it expe
 | `sources.attribution[]` | the location's info-box text ("<location.name>. Built from <attribution>.") | `location.name` |
 | `sources.credit` | appended to the info-box text ("... <credit>."), e.g. the producer tool's credit line | nothing appended |
 | the file `render/vista.glb` (listed in `render[]` as `kind: "vista"`) | distant terrain ring (`--visuals-vista 1`) | no vista |
+| the file `render/vista_photo.dds` (BC1, with mips; **fork extension**) | the vista's photo from above over the bounds of `render/vista.glb`, north up, drawn in the game's own background terrain material (`Visuals.VistaPhoto.cs`) | the vista in the `[textured]` vista material |
+| the file `render/vista_normal.dds` (BC5, with mips; **fork extension**) | with the photo and over the same bounds: the relief finer than the vista's mesh, in the frame of the mesh's own normals, x to the east and y to the south | the vista's own normals |
 | the file `render/ground_bake/manifest.json` (schema `ground_bake/1`, as in "ground_bake" above; **fork extension** for IRs) | ground colour: one BC1 texture and M_Simple MIC per tile on the collision ground, tile UVs; ground over no tile keeps the `[textured]` terrain material. Any top-down colour source works (ACRMapGenerator: aerial imagery) | `[textured]` terrain material everywhere |
 | the file `render/land_cover/manifest.json` (schema `land_cover/1`, "land_cover" below; **fork extension**) | native ground with `land_cover` on: what grows on the ground, a class per cell, each drawn in its own texture. Not read otherwise | the native ground's default class everywhere (with `land_cover` on: and a warning) |
 | the file `replay/cameras.json` (schema `replay_cameras/1`, "replay cameras" below; **fork extension**) | with the spec's `ReplayCameras`: where the replay's TV cameras stand and from where on the road each is in use | placed by the ground alone (docs/ir-stages.md) |
@@ -467,6 +469,9 @@ instead of the template's mesh in `render/objects.glb`. The colliders still come
 | `materials` | optional, without `material`: a list of material paths, one per slot of the mesh (`StaticMaterials`), `null` or past its end the slot's own; for what the game draws in several liveries or poses (its crowd, its vans) |
 | `lod` | optional, default 0: which LOD of the mesh is read; past the last LOD the last one, a LOD stripped from the cooked package the nearest one with data. If nothing is left to draw (a LOD of impostor cards only) the template is drawn as without `acr_render` |
 | `transform` | places the mesh in the template frame (the IR's: x along, y up, z across, metres); no mirroring |
+| `forced_lod` | optional, read in an instanced component only (below): UE's `ForcedLodModel`, the LOD drawn at any distance (1 = LOD0, 3 = the trees' billboards); 0 or absent: by distance |
+| `cast_shadow` | optional, read in an instanced component only (below): `false`, no shadow |
+| `hierarchical` | optional, read in an instanced component only (below): `false`, a plain `InstancedStaticMeshComponent` (`AcrMgISM_<mesh>`) without a cluster tree, as the game's treeline cards are |
 
 Instances are drawn with the mesh if it has at most `[objects] max_game_mesh_triangles` (10000) triangles (other render
 meshes: `max_mesh_triangles`, 4000) and, placed, reaches no further into the road corridor than the colliders may (as
@@ -544,6 +549,13 @@ clump ~21 KB, the 3222-triangle `SM_Boxthorn01` ~870 KB) and `decor_export_share
 per template in `decor_templates`. `decor: true` on a template that has shapes is ignored (`decor_ignored_with_shapes`):
 it is drawn and collides as any other template. Ground cover meshes have one LOD; their `M_GrassNew` materials sway
 with the wind in the game's foliage, which in one procedural mesh is not checked.
+
+#### background (fork extension)
+
+A decor template with `"background": true` may have instances outside the physics bounds, as the vista is, where nothing
+solid is built (`background_outside_physics_bounds` in the report; any other instance there is left out). On a
+template with shapes, or without `decor`, one stops the build. For trees and treeline cards far from the road
+(`GameMeshInstances.Background.cs`).
 
 #### game meshes by reference (fork extension, on by default)
 

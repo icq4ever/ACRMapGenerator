@@ -24,6 +24,7 @@ internal static partial class VisualObjects
         public Matrix4x4 Place { get; init; } = Matrix4x4.Identity;
         public Vector3[] Raw { get; init; } = [];
         public uint[] Used { get; init; } = [];
+        public GameMeshInstances.Look Look { get; init; }   // GameMeshInstances.Background.cs
         // acr_render.lod above 0: LOD0's vertices and triangles in the template frame, which the game draws for an
         // instance placed by reference (the corridor is checked on it before one is)
         public (Vector3[] Pos, uint[] Idx, Vector3 Min, Vector3 Max)? Lod0 { get; init; }
@@ -47,7 +48,7 @@ internal static partial class VisualObjects
     /// of the mesh in its own (sections matching skipMats left out; nothing left: the template keeps its glb mesh / trunk
     /// shapes). `materials` instead gives each slot its own (GameMeshInstances.Slots.cs).
     static void AddGameMesh(string tname, JsonObject ar, Func<string, int, GameMesh.Data> gameMesh, Regex[] skipMats,
-                            Dictionary<string, Mesh> meshes, Dictionary<string, ProcMesh.Section> sec, JsonObject report)
+                            Dictionary<string, Mesh> meshes, Dictionary<string, ProcMesh.Section> sec, JsonObject report, GameMeshInstances.Look look = default)
     {
         var path = ar["mesh"]!.GetValue<string>();
         var mat = ar["material"] is JsonValue mv ? mv.GetValue<string>() : null;   // null / absent = the mesh's own
@@ -104,7 +105,7 @@ internal static partial class VisualObjects
         }
         meshes[tname] = new Mesh(pos, idx, mn, mx, d.Uv, triMat)
         {
-            Game = true, Own = own, GamePath = path, GameMaterial = mat ?? slots, Place = place, Raw = d.Pos, Used = idx.Distinct().ToArray(), Lod0 = lod0,
+            Game = true, Own = own, GamePath = path, GameMaterial = mat ?? slots, Place = place, Raw = d.Pos, Used = idx.Distinct().ToArray(), Lod0 = lod0, Look = look,
         };
         foreach (var key in triMat.Distinct()) sec.TryAdd(key, new ProcMesh.Section());
         report[tname] = $"{path} ({idx.Length / 3} triangles, {mx.X - mn.X:0.00} x {mx.Y - mn.Y:0.00} x {mx.Z - mn.Z:0.00} m in the template frame) with {with}";
@@ -128,7 +129,7 @@ internal static partial class VisualObjects
             tried = true;
             if (mesh.Lod0 is not null && !lod0Clear(mesh, m)) { lod0OnRoad++; return false; }
             var M = GameMeshInstances.UeMatrix(mesh.Place * m, ue);
-            if (!placer.TryAdd(mesh.GamePath, mesh.GameMaterial, tname, id, M, out _)) return false;
+            if (!placer.TryAdd(mesh.GamePath, mesh.GameMaterial, tname, id, M, out _, mesh.Look)) return false;
             foreach (var i in mesh.Used)
             {
                 var r = mesh.Raw[i];

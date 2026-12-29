@@ -99,11 +99,12 @@ internal static partial class VisualObjects
         {
             if (strips.Has(tname)) continue;   // fork extension
             if (decor.SkipTemplate(tname, tpl)) continue;   // fork extension: decor while decor is off, its game mesh not read
-            if (gameMesh is not null && tpl?["acr_render"] is JsonObject ar) AddGameMesh(tname, ar, gameMesh, skipMats, meshes, sec, gameMeshes);   // fork extension
+            if (gameMesh is not null && tpl?["acr_render"] is JsonObject ar) AddGameMesh(tname, ar, gameMesh, skipMats, meshes, sec, gameMeshes, GameMeshInstances.LookOf(tpl));   // fork extension
         }
         MarkOnRoad(templates, meshes);   // fork extension: OnRoad.cs
         MarkOnSurface(templates, meshes);   // fork extension: OnSurface.cs
         var treeClasses = cfg.Arr("objects", "tree_shape_classes").Cast<string>().ToHashSet();
+        int background = 0;   // fork extension: GameMeshInstances.Background.cs
         int instances = 0, outside = 0, noMesh = 0, meshInstances = 0, proxyInstances = 0, notSolid = 0, treeInstances = 0;
         int alignChecked = 0, misaligned = 0, crownsDrawn = 0, crownsDropped = 0;
         int gameTrees = 0, gameTreesTooHeavy = 0, gameTreesOnRoad = 0, gameTreesOverRoad = 0;   // fork extension
@@ -149,7 +150,7 @@ internal static partial class VisualObjects
             var m = ObjectColliders.Trs(inst["transform"]);
             if (!ServiceParkObjects.Settle(ServiceParkObjects.Pad, ref m, Ue, count: true)) continue;   // fork extension: ServiceParkObjects.cs
             var origin = Vector3.Transform(Vector3.Zero, m);
-            if (!inPhysicsBounds(pl.ToPhysics(origin.X, origin.Y, origin.Z))) { outside++; continue; }
+            if (!inPhysicsBounds(pl.ToPhysics(origin.X, origin.Y, origin.Z))) { if (GameMeshInstances.Background(templates[tname])) background++; else { outside++; continue; } }   // fork extension: GameMeshInstances.Background.cs
             if (strips.Draw(tname, m, sec, Ue)) { perTemplate.TryAdd(tname, "strip"); continue; }   // fork extension: VisualObjects.Strips.cs
             meshes.TryGetValue(tname, out var mesh);
             // fork extension: decor is collected here and drawn after the loop, within its byte budget
@@ -304,7 +305,7 @@ internal static partial class VisualObjects
             for (int i = 0; i < s.Nrm.Count; i++) s.Nrm[i] = s.Nrm[i] == Vector3.Zero ? Vector3.UnitZ : Vector3.Normalize(s.Nrm[i]);
         var r = new JsonObject
         {
-            ["instances"] = instances, ["outside_physics_bounds"] = outside, ["trees"] = treeInstances,
+            ["instances"] = instances, ["outside_physics_bounds"] = outside, ["background_outside_physics_bounds"] = background, ["trees"] = treeInstances,
             // fork extension: trees drawn with their acr_render game mesh (not counted in "trees", which are trunk shapes),
             // and those that fell back to trunk shapes
             ["trees_game_mesh"] = gameTrees, ["trees_game_mesh_too_heavy"] = gameTreesTooHeavy, ["trees_game_mesh_on_road"] = gameTreesOnRoad, ["trees_game_mesh_over_road"] = gameTreesOverRoad,
