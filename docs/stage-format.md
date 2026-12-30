@@ -366,8 +366,8 @@ start or finish (By rules places them again). No rule places a chicane: Copy, on
 puts the full stage's beside the variant's road in place of its own, a reversed one's turned round and pointing left for
 right (a bale or board pointing left becomes one pointing right), so that it still points the way through; they are the
 variant's then, changed or removed with it only. The rest stands once, in `[rally] objects`, for every drive, and is
-changed with the full stage chosen: the tape, the barriers and the no-public signs, the parked vehicles and the
-spectators; and the service park. The game's own marshals
+changed with the full stage chosen: the tape, the barriers and the no-public signs, the parked vehicles, the floodlights
+and fireworks and the spectators; and the service park. The game's own marshals
 (`[rally] marshals`) stand at each drive's own start and finish: only the ones of the drive chosen in the menu are there.
 
 ### The road's edges: measured, or drawn in the route file (optional, written by the app)
@@ -745,6 +745,8 @@ each. The build takes no notice of it.
 | canopy_tent | with the control signs (they are placed together): the white canopy tent of a control, the game's 3 m tent drawn 1.3 times as big (4.2 m square and 3.9 m high), upright: one over the STOP's desk (the builder stands the game's desk and marshals on the right edge just after the STOP), its legs 0.4 m before the STOP and 3.6 m after it, the desk and a marshal between them, square with the road, its legs on the road's side at the edge; none at the start, where the game has its own start and the service park beside it. Spectators keep 3 m from it; more by hand, anywhere. The car hits its four legs and goes under its roof |
 | spectator | 25 m from the edge at the road's level, 10 m when 1 m above it, 3 m when 2 m above; never below the road, outside a bend under 120 m of radius, within 100 m after a crest, in a side road, in a wood or a clearing in one (a group's place has at most one tree within 10 m, and none in the way to the road), on ground steeper than 1 in 2, or in a building `[scenery]` draws or within 1 m of its walls |
 | crowd_barrier | by hand only: along the line drawn (Props, Free props, Rally lines), anywhere, on the road too. The one that follows the road is `crowd_barrier_line` in [`[roadside]`](#roadside-optional-off-unless-enabled-prototype) |
+| floodlight | by hand only: the game's portable floodlight, on a trailer or on a mast (its `model`, below), 8 m high and solid. It lights the road or ground in front of it, where its `heading` looks (best 5-9 m from the lamp; up to 40 m), much brighter than the game's own, which light only what is under them; on from 19:00 to 7:00 |
+| fireworks | by hand only: the game's fireworks, by `model` (below); nothing is seen on the ground. The car sets them off on the road some way before them: at the point of the road beside them less 300 m (the comet 20 m), not nearer the start than 20 m; on a reversed variant that is after them. The game itself decides at what time of day they go up |
 | bale_left, bale_right, chevron_left, chevron_right, cone, hay_bale, hay_bale_standing, straw_bale, straw_bale_standing | by hand only: chicanes and bales, anywhere, on the road too. The chicane bales' arrows point left or right as a driver sees them. `hay_bale` is the game's wrapped (silage) bale from Wales, dark grey; `straw_bale` its straw one, as in Alsace. Each lies on its side, or stands on end with `_standing` (the game has no standing wrapped bale: the lying one is stood up) |
 
 A `model` and `color` are ones the game has; without them the first listed. The app writes them when one is put on the
@@ -759,6 +761,8 @@ map, a vehicle's picked by chance.
 | junction_arrow | left, right, straight (as the drivers see it): orange, yellow |
 | distance_sign | "50", "100", "150", "200": white (50 is red), yellow |
 | jump_measure | "5", "10", "15", "20", "25", "30", "40", "50", "60": white |
+| floodlight | trailer, mast: no color |
+| fireworks | show (20 shells of three kinds, one every 3 s), chrysanthemum (15 big ones, one every 4 s), comet (a single one): no color |
 
 The signs along the road stand beside it where the ground is level with it (within 0.15 m of its edge, no ditch), at
 most 10 m from where they belong; where it is not, just beyond the edge (the sign's middle 0.45 m out, behind a
@@ -766,7 +770,7 @@ guardrail there is), and on the asphalt at its edge only where there is no room 
 placed by the rules or by hand, stands on the ground as built (the collision mesh: ditches, verges and road included),
 and what has a flat foot lies on its slope.
 
-As in the game's own stages, the bales, crowd barriers and vehicles are solid; signs, cones, plastic barriers and the tape's poles are
+As in the game's own stages, the bales, crowd barriers, vehicles and floodlights are solid; signs, cones, plastic barriers and the tape's poles are
 loose, so the car knocks them over, and the tape between the poles waves and breaks. The car goes through people. What
 the rules had no room for is in the app's panel and the build's log. They are a help to dress a stage for the game, not
 a safety plan.

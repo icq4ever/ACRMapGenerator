@@ -322,11 +322,11 @@ const RALLY_BADGE = 20; // px: a badge's size; one bigger than this on the map i
 // a kind's picture for its badge: a board's without the board (view.js SIGN_ART), the others' as on the tools
 // the number one reads, or the way an arrow points, shows as such (rally_kinds.js RALLY_WAYS)
 const rallyGlyph = (kind, model) =>
-  RALLY_CARS.includes(kind) || !model
-    ? rallyPicture(kind)
-    : RALLY_WAYS[model]
-      ? `<svg viewBox="0 0 20 20" fill="currentColor">${RALLY_WAYS[model]}</svg>`
-      : `<svg viewBox="0 0 20 20"><text x="10" y="${model.length > 2 ? 14 : 15.5}" text-anchor="middle" font-size="${model.length > 2 ? 11.5 : 15}" font-weight="800" fill="currentColor">${model}</text></svg>`;
+  RALLY_WAYS[model]
+    ? `<svg viewBox="0 0 20 20" fill="currentColor">${RALLY_WAYS[model]}</svg>`
+    : /^\d/.test(model)
+      ? `<svg viewBox="0 0 20 20"><text x="10" y="${model.length > 2 ? 14 : 15.5}" text-anchor="middle" font-size="${model.length > 2 ? 11.5 : 15}" font-weight="800" fill="currentColor">${model}</text></svg>`
+      : rallyPicture(kind);
 const rallyPicture = (kind) =>
   SIGN_ART[kind]
     ? `<svg viewBox="2 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SIGN_ART[kind]}</svg>`
@@ -349,7 +349,7 @@ rally.icon = function (o, picked) {
   const d = RALLY[o.kind];
   const cat = RALLY_CATEGORIES[rallyCategory(o.kind)] || { color: d.color, ink: "#fff" };
   const sel = picked ? " sel" : "";
-  const nose = ["cone", "hay_bale", "hay_bale_standing", "straw_bale", "straw_bale_standing", "corner_cut", "canopy_tent"].includes(o.kind) ? "" : "<i></i>";
+  const nose = ["cone", "hay_bale", "hay_bale_standing", "straw_bale", "straw_bale_standing", "corner_cut", "canopy_tent", "fireworks"].includes(o.kind) ? "" : "<i></i>";
   const turn = `rotate(${o.heading || 0}deg)`;
   if (map.getZoom() < RALLY_FAR) return L.divIcon({ className: `rally-mk rk-dot${sel}`, iconSize: [20, 20], html: `<b style="background:${cat.color}"></b>` });
   const px = 1 / metresPerPixel();
@@ -687,8 +687,8 @@ rally.onRoad = function (o) {
   return variants.insideAt(L_, lon, lat);
 };
 
-// the way one looks when put at a place: signs and the chicane at the cars, vehicles along the road, people at the
-// road, a no-public sign away from it. There: the road at that place, where it is known already
+// the way one looks when put at a place: signs and the chicane at the cars, vehicles along the road, people and
+// floodlights at the road, a no-public sign away from it. There: the road at that place, where it is known already
 rally.facing = function (kind, at, there = terrain.at(at)) {
   const { i, side } = there;
   const L_ = terrain.view.line;
@@ -698,7 +698,7 @@ rally.facing = function (kind, at, there = terrain.at(at)) {
   const back = !!(rally.driveShown() || {}).reverse; // a variant driven the other way: its drivers come from the end
   if (back) go += 180;
   const out = go + ((side === "left") !== back ? -90 : 90); // away from the road, either way
-  const h = RALLY_CARS.includes(kind) ? go : kind === "spectator" ? out + 180 : kind === "no_public" ? out : go + 180;
+  const h = RALLY_CARS.includes(kind) ? go : ["spectator", "floodlight"].includes(kind) ? out + 180 : kind === "no_public" ? out : go + 180;
   return (Math.round(h) + 720) % 360;
 };
 

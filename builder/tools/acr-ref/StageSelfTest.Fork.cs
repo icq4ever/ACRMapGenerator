@@ -38,6 +38,21 @@ internal static partial class StageSelfTest
         check(barbed is null, "barbed wire: the game's tapes written again from their values are their bytes" + (barbed is null ? "" : $": {barbed}"));
     }
 
+    /// The floodlights' lights: the host's own written again are their bytes; with --fireworks-cell <a legacy cell of
+    /// Bollene's>, its fireworks too (GameMeshInstances.Night.cs).
+    static void NightTest(Options o, string root, Action<bool, string> check)
+    {
+        var level = Path.Combine(root, Scenery.Persistent + ".umap");
+        if (File.Exists(level))   // not in a root of the stage's own packages only (WheelEffectsTest)
+        {
+            var lamps = GameMeshInstances.SelfTestLamps(new LegacyPackage(level), o.Usmap);
+            check(lamps is null, "floodlights: the host's lights written again from their values are their bytes" + (lamps is null ? "" : $": {lamps}"));
+        }
+        if (o.Named.GetValueOrDefault("fireworks-cell") is not { } cell) return;
+        var fire = GameMeshInstances.SelfTestFireworks(cell, o.Usmap);
+        check(fire is null, "fireworks: the game's written again from their values are their bytes" + (fire is null ? "" : $": {fire}"));
+    }
+
     /// A mesh in a texture of its own (VisualObjects.OwnTexture.cs).
     static void OwnTextureTest(Action<bool, string> check)
     {

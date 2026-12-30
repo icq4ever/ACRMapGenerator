@@ -630,6 +630,8 @@ const ROADSIDE_COLOURS = {
   rally_wrapped: 0x4a4d50, // the wrapped bale's
   rally_cone: 0xff6d2e,
   rally_person: 0x4f6fb5,
+  rally_floodlight: 0xe8b82b,
+  rally_fireworks: 0x7e57c2,
   // the parked vehicles' (rally_kinds.js RALLY_PAINT)
   rally_paint_white: 0xf2f2f2,
   rally_paint_gray: 0x757f81,

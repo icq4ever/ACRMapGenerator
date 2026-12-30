@@ -26,6 +26,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Floodlights with their light and fireworks (fork extension, `GameMeshInstances.Night.cs`): an object template's
+  `acr_light` makes each instance a `StaticMeshActor` with a `RectLight` (along `aim`, else straight down), switched with
+  the game's rally lights (19:00 to 7:00); `acr_fireworks` makes it the game's `BC_Fireworks_C`, set off at the
+  instance's `trigger` on the road. `stage-check` reads both back, `stage-selftest` compares them with the game's own
+  bytes (`--fireworks-cell`). Both work in the game; not tried there on a stage with variants.
 - An object template's render mesh in a texture of its own (fork extension, `VisualObjects.OwnTexture.cs`): `acr_texture`, a
   DDS in the Stage IR folder, drawn with the mesh's own UVs (ACRMapGenerator's concrete blocks, #601).
 - A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build

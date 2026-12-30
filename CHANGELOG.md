@@ -32,6 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   row with the button held down, one every 1.5 m at first, for a hedge right beside the road. From 1.2 m up they are
   solid; the car drives through lower ones. On the map they are olive squares standing on a corner. A row, of trees too,
   now keeps its distance however fast the mouse moves.
+- **Floodlights and fireworks** (3 · Props, Free props, Night), placed by hand. The game's portable floodlights, on a
+  trailer or on a mast, light the road they face from 19:00 to 7:00, much brighter than in the game's service parks, and
+  are solid. The fireworks go up when the car comes: a show of 20 shells or 15 big chrysanthemums, set off 300 m before
+  them, or a single comet; the game decides at what hours.
 - **Concrete blocks along the road** (3 · Props, Road lines; #601): the white blocks of Spain's mountain passes (malecones),
   1.5 m long with gaps of 0.5 m, worn: the paint peeling, some corners broken off. Placed by hand, solid as a wall.
 

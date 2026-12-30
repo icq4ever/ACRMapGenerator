@@ -1121,14 +1121,15 @@ internal static class StageBuild
             var opt = Visuals.Options.FromReport(vo);
             RoadProbe? probe = vo["objects"]?.GetValue<string>() is { } objCfg
                 ? NewProbe(ir, pl, objCfg) : null;
-            string drawn = ir.Drives is null ? HostPaths.Cell : Variants.SharedLevel;   // fork extension: Variants.cs
-            failures += Visuals.Check(new LegacyPackage(HostPaths.Resolve(root, drawn)), ir, pl, opt.LoadConfig(visualsCfg), opt, w,
+            var drawn = new LegacyPackage(HostPaths.Resolve(root, ir.Drives is null ? HostPaths.Cell : Variants.SharedLevel));   // fork extension: Variants.cs; read once, the checks below only read it
+            failures += Visuals.Check(drawn, ir, pl, opt.LoadConfig(visualsCfg), opt, w,
                                       report["cell"]?["visuals"], probe, root, report["options"]?["package_root"]?.GetValue<string>());
             // fork extension: game meshes placed by reference ([objects] game_mesh_by_reference; reads the meshes' LOD0 from the game)
             if (report["cell"]?["visuals"]?["objects"]?["by_reference"] is JsonObject byRef && byRef["component_list"] is not null)
-                failures += GameMeshInstances.Check(new LegacyPackage(HostPaths.Resolve(root, drawn)), ir, pl, opt.LoadConfig(visualsCfg), probe, byRef,
+                failures += GameMeshInstances.Check(drawn, ir, pl, opt.LoadConfig(visualsCfg), probe, byRef,
                                                     InPhysicsBounds, () => Program.Open(new Options()), w);
-            failures += GameMeshInstances.CheckKnockOver(new LegacyPackage(HostPaths.Resolve(root, drawn)), ir, pl, report["cell"]?["visuals"]?["objects"]?["knock_over"], () => Program.Open(new Options()), w);   // fork extension: GameMeshInstances.KnockOver.cs
+            failures += GameMeshInstances.CheckKnockOver(drawn, ir, pl, report["cell"]?["visuals"]?["objects"]?["knock_over"], () => Program.Open(new Options()), w);   // fork extension: GameMeshInstances.KnockOver.cs
+            failures += GameMeshInstances.CheckNight(drawn, ir, pl, report["cell"]?["visuals"]?["objects"]?["night"], new Options().Usmap, w);   // fork extension: GameMeshInstances.Night.cs
         }
 
         if (report["options"]?["scenery"]?.GetValue<string>() is { } sceneryCfg)

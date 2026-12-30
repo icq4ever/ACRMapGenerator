@@ -22,6 +22,7 @@ internal static partial class StageSelfTest   // fork extension: partial (StageS
         Visuals.VistaCoverTest(Check);   // fork extension (Visuals.VistaCover.cs)
         KnockGroundTest(Check);   // fork extension
         TapeTest(o, Check);   // fork extension (StageSelfTest.Fork.cs)
+        NightTest(o, root, Check);   // fork extension (StageSelfTest.Fork.cs)
         CustomDataTest(Check);   // fork extension
         PadLightTest(Check);   // fork extension
         RoadSoilTest(root, o, Check);   // fork extension (StageSelfTest.Fork.cs)

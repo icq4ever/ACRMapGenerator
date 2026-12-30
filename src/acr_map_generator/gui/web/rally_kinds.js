@@ -45,6 +45,8 @@ const RALLY = {
   chevron_left: { name: "Chevron board ◄", plural: "Chevron boards ◄", color: "#e53935", size: [0.9, 0.1], other: "chevron_right" },
   chevron_right: { name: "Chevron board ►", plural: "Chevron boards ►", color: "#e53935", size: [0.9, 0.1], other: "chevron_left" },
   cone: { name: "Cone", plural: "Cones", color: "#ff7043", size: [0.34, 0.34] },
+  floodlight: { name: "Floodlight", plural: "Floodlights", color: "#fff3c4", size: [3.3, 3.15] },
+  fireworks: { name: "Fireworks", plural: "Fireworks", color: "#7e57c2", size: [0.6, 0.6] },
   spectator: { name: "Spectator", plural: "Spectators", color: "#ffd54f", size: [0.5, 0.3] },
   spectator_group: { name: "Spectator group", plural: "Spectator groups", color: "#ffd54f" }, // the tool's only: spectators and a tape (rally_groups.js)
 };
@@ -72,6 +74,7 @@ const RALLY_CATEGORIES = {
   course: { color: "#8e24aa", kinds: ["junction_arrow", "distance_sign", "jump_measure", "corner_cut", "no_public", "plastic_barrier"] },
   chicane: { color: "#fb8c00", kinds: ["bale_left", "bale_right", "chevron_left", "chevron_right", "cone", "hay_bale", "hay_bale_standing", "straw_bale", "straw_bale_standing"] },
   vehicles: { color: "#546e7a", kinds: ["ambulance", "intervention_car", "service_car", "parked_car", "crew_van", "recovery_tractor"] },
+  night: { color: "#00796b", kinds: ["floodlight", "fireworks"] },
   spectators: { color: "#fbc02d", ink: "#212121", kinds: ["spectator_group", "spectator"] },
   lines: { color: "#c62828", kinds: ["tape", "crowd_barrier"] },
   trees: { color: "#2e7d32", kinds: ["tree_broadleaf", "tree_conifer", "tree_shrub"] }, // not the rally day's: planting.js
@@ -97,8 +100,8 @@ const rallyCategory = (kind) => Object.keys(RALLY_CATEGORIES).find((c) => RALLY_
 const TAPE_COLORS = { "": "#d50000", red: "#b71c1c", green: "#2e7d32" };
 // drawn as a line, point by point (core/rally.py LINES); the others are put at a place
 const RALLY_LINES = RALLY_CATEGORIES.lines.kinds;
-const RALLY_BY_HAND = ["chicane", "crowd_barriers", "parked"]; // the groups no rule places (core/rally.py BY_HAND)
-const RALLY_ROUND = ["bale_left", "bale_right", "cone", "spectator", "corner_cut", "hay_bale_standing", "straw_bale_standing"];
+const RALLY_BY_HAND = ["chicane", "crowd_barriers", "parked", "night"]; // the groups no rule places (core/rally.py BY_HAND)
+const RALLY_ROUND = ["bale_left", "bale_right", "cone", "spectator", "corner_cut", "hay_bale_standing", "straw_bale_standing", "fireworks"];
 const RALLY_CARS = RALLY_CATEGORIES.vehicles.kinds;
 // the vehicles from above, in a box of 24 x 60 stretched to their size, the nose up: a car's body, its windows all
 // round (cabin) and the roof in them
@@ -133,6 +136,8 @@ const RALLY_MODELS = {
   cargo: { size: [2.48, 6.08], top: "van" },
   passenger: { size: [2.48, 6.08], top: "van" },
   tractor: { size: [2.72, 5.44], top: "tractor" },
+  trailer: { size: [3.3, 3.15] }, // the floodlights
+  mast: { size: [6, 6] },
 };
 const RALLY_PAINT = { white: "#f2f2f2", gray: "#757f81", black: "#26282a", blue: "#1f5f99", red: "#a82020", beige: "#b5a78f", brown: "#5d3b17", yellow: "#e8b82b", green: "#1b6b2a", orange: "#f4793a" };
 // the junction arrow's ways (core/rally.py MODELS), as a badge shows them
@@ -150,6 +155,7 @@ const RALLY_GROUPS = {
   vehicles: "ambulance",
   parked: "parked_car",
   chicane: "bale_left",
+  night: "floodlight",
   public: "spectator",
 };
 
@@ -284,6 +290,17 @@ const RALLY_PICTURE = {
   chevron_left: ["A board with chevrons pointing left, 0.9 m wide", RP_GROUND + rpChevrons(91, 42, 19, 14, true) + RP_FEET],
   chevron_right: ["A board with chevrons pointing right, 0.9 m wide", RP_GROUND + rpChevrons(91, 42, 19, 14, false) + RP_FEET],
   cone: ["An orange and white cone, 0.7 m high: the car knocks it over", RP_GROUND + '<path d="M96 61l3-13h2l3 13z" fill="#ff7043"/><path d="M97.7 55h4.6l.7 3h-6z" fill="#fff"/><path d="M93 61h14v1.5H93z" fill="#333"/>'],
+  floodlight: [
+    "A portable floodlight, on a trailer or on a mast (on its card), 8 m high: it lights what it faces from 19:00 to 7:00. Solid",
+    RP_GROUND + '<path d="M86 10L66 62h68L114 10z" fill="#fff3c4" opacity=".55"/><path d="M100 10v44" stroke="#546e7a" stroke-width="2"/><path d="M84 6h32v5H84z" fill="#fffde7" stroke="#263238"/><path d="M88 46h24v11H88z" fill="#fbc02d" stroke="#263238"/><circle cx="100" cy="57.5" r="4.5" fill="#263238"/>',
+  ],
+  fireworks: [
+    "Fireworks, which the car sets off: a show of 20 or 15 big chrysanthemums, 300 m of road before them, or a single comet, 20 m before (on its card). Nothing is seen on the ground, and the game decides at what hours they go up",
+    RP_GROUND +
+      '<path d="M100 62V26" stroke="#ffb74d" stroke-width="1.2" stroke-dasharray="2 3"/><g transform="translate(100 20)" stroke-width="1.8" stroke-linecap="round">' +
+      Array.from({ length: 12 }, (_, i) => `<path d="M0-6V-15" stroke="${["#ec407a", "#ffca28", "#66bb6a"][i % 3]}" transform="rotate(${i * 30})"/>`).join("") +
+      "</g>",
+  ],
   tree_broadleaf: [
     "A tree of the stage's country, planted by hand: a click for one, hold the button down and move for a row",
     RP_GROUND + '<path d="M106 62V34" stroke="#6d4c41" stroke-width="4"/><circle cx="106" cy="22" r="16" fill="#9ccc3c"/><circle cx="95" cy="30" r="10" fill="#84b02c"/><circle cx="118" cy="29" r="10" fill="#84b02c"/>',

@@ -89,6 +89,7 @@ internal sealed partial class GameMeshInstances   // partial: GameMeshInstances.
         why = Refusal(mesh, material, m);
         if (why.Length > 0) { _refused[why] = _refused.GetValueOrDefault(why) + 1; return false; }
         if (TakeKnockOver(mesh, material, template, id, m)) return true;   // fork extension: GameMeshInstances.KnockOver.cs
+        if (TakeLamp(mesh, material, template, id, m)) return true;   // fork extension: GameMeshInstances.Night.cs
         var key = (mesh, material ?? "");
         if (!_groups.TryGetValue(key, out var list)) _groups[key] = list = new();
         list.Add(new Instance(template, id, m));

@@ -373,6 +373,25 @@ function plain(name, box) {
   }
   if (name === "cone") return p.box(-0.17, 0.17, 0, 0.04, -0.17, 0.17, DARK).post(0, 0, 0.04, 0.3, 0.12, 0.085, PAINT.orange).post(0, 0, 0.3, 0.46, 0.085, 0.06, WHITE).post(0, 0, 0.46, y1, 0.06, 0.02, PAINT.orange);
   if (name === "corner_cut") return p.box(-0.14, 0.14, 0, 0.5, -0.14, 0.14, RED).box(-0.11, 0.11, 0.5, 0.51, -0.11, 0.11, METAL).post(0, 0, 0.5, y1, 0.03, 0.03, RED, 6).post(0, 0, y1 - 0.2, y1 - 0.12, 0.032, 0.032, WHITE, 6);
+  // the floodlights: the trailer with its feet, its mast and its lamps, the lattice mast on its cross of beams
+  if (name === "floodlight_trailer") {
+    p.box(-0.65, 0.65, 0.45, 1.6, -1.1, 0.5, PAINT.yellow).box(-0.05, 0.05, 0.45, 0.55, z0, -1.1, DARK);
+    for (const s of [-1, 1]) p.box(s * 0.72 - 0.1, s * 0.72 + 0.1, 0, 0.8, -0.75, 0.05, DARK).box(s * 1.5 - 0.1, s * 1.5 + 0.1, 0, 0.6, -1.35, -1.15, METAL);
+    p.box(-1.5, 1.5, 0.45, 0.55, -1.3, -1.2, METAL).post(0, -0.8, 1.6, 7.35, 0.09, 0.05, METAL);
+    return p.box(-0.6, 0.6, 7.35, y1, -1.4, -0.1, LAMP);
+  }
+  if (name === "floodlight_mast") {
+    p.box(x0, x1, 0.25, 0.65, -0.2, 0.2, METAL).box(-0.2, 0.2, 0.25, 0.65, z0, z1, METAL);
+    for (const [x, z] of [[x0 + 0.1, 0], [x1 - 0.1, 0], [0, z0 + 0.1], [0, z1 - 0.1]]) p.post(x, z, 0, 0.8, 0.08, 0.05, DARK, 6);
+    for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]]) p.post(x, z, 0.65, 7.9, 0.03, 0.03, METAL, 5);
+    for (let y = 1.1; y < 7.9; y += 0.55) p.box(-0.2, 0.2, y, y + 0.04, -0.2, 0.2, METAL);
+    return p.box(-1.3, 1.3, 7.7, 7.8, -0.05, 0.05, METAL).box(-1.2, 1.2, 7.9, y1, -0.6, 0.6, LAMP);
+  }
+  // the fireworks: three tubes, where they go up from (the game has nothing there)
+  if (name.startsWith("fireworks_")) {
+    for (const [i, x] of [-0.18, 0, 0.18].entries()) p.post(x, 0, 0, y1, 0.08, 0.08, [0xec407a, 0xffca28, 0x66bb6a][i], 10);
+    return p;
+  }
   if (name === "stake") return p.box(x0 * 0.7, x1 * 0.7, y0 - 0.2, y1, z0 * 0.7, z1 * 0.7, WOOD);
   // the barbed wire's branches and posts (barbed_branch_110 ...; its wires, barbed_<i>, are the Stage IR's own mesh)
   if (/^barbed_(branch_\d+|post)$/.test(name)) return p.box(x0 * 0.7, x1 * 0.7, y0, y1, z0 * 0.7, z1 * 0.7, WOOD);

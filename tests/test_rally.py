@@ -83,8 +83,12 @@ def test_what_does_not_read_is_refused(bad):
 
 def test_every_kind_has_a_group_and_a_piece():
     assert sorted(k for g in GROUPS.values() for k in g) == sorted(KINDS)
-    several = {f"{k}_{m}_{c}" for k, v in rally.MODELS.items() for m, cs in v.items() for c in cs if cs}
-    several |= {f"ambulance_{m}" for m in rally.MODELS["ambulance"]}
+    several = {
+        ro.name({"kind": k, "model": m, "color": c})
+        for k, v in rally.MODELS.items()
+        for m, cs in v.items()
+        for c in cs or (None,)
+    }
     assert set(KINDS) - {"tape", "spectator"} - set(rally.MODELS) | several == set(ro.PIECES)
 
 
@@ -102,6 +106,8 @@ def test_each_drive_has_the_signs_points_vehicles_course_marking_and_chicanes_of
         "crew_van",
         "recovery_tractor",
         "spectator",
+        "floodlight",
+        "fireworks",
     }
     assert not set(rally.GROUPED) & set(rally.DRIVE_KINDS)  # a group of spectators and its tape: shared
 
@@ -943,3 +949,41 @@ def test_the_rules_place_a_variants_own_along_it_as_it_is_driven(example_locatio
     assert notes == ["1 of the full stage's not copied: not beside this variant's road"]
     stage.config.rally = RallyConfig(objects=[])
     assert ro.copied_drive(stage, "reverse", GROUPS["chicane"]) == ([], ["the full stage has none to copy"])
+
+
+def test_a_floodlight_is_solid_and_has_the_games_light_in_its_lamp():
+    assert "night" in rally.BY_HAND and not set(GROUPS["night"]) & set(rally.DRIVE_KINDS)  # every drive's
+    for model in rally.MODELS["floodlight"]:
+        key = f"floodlight_{model}"
+        tpl = ro.templates({key}, ())[f"acrmg_rally_{key}"]
+        light, (x0, x1, _, y1, z0, z1) = tpl["acr_light"], ro.PIECES[key].size
+        x, across, up = light["at"]  # the mesh's frame: its y is the template's z
+        assert x0 < x < x1 and z0 < across < z1 and y1 - 1 < up < y1
+        side, front, down = light["aim"]  # towards where it faces, and it reaches the road there
+        assert side == 0 and front > 0 > down and 4 < up * front / -down < 9 and light["radius_m"] > 2 * up
+        assert tpl["bodies"][0]["shapes"] and "decor" not in tpl and "knock_over" not in tpl
+        for c in tpl["bodies"][0]["shapes"]:  # nothing solid beyond what is drawn
+            at, d = c["transform"]["position"], c["dimensions"]
+            half = [d["radius"]] * 2 if c["kind"] == "cylinder" else [d["width"] / 2, d["length"] / 2]
+            assert abs(at[0]) + half[0] <= x1 + 0.01 and z0 - 0.01 <= at[2] - half[1] <= at[2] + half[1] <= z1 + 0.01
+            assert -0.01 <= at[1] - d["height"] / 2 and at[1] + d["height"] / 2 <= y1
+
+
+def test_fireworks_are_set_off_on_the_road_before_them():
+    t = road(3000.0)
+
+    def one(x, model=None, span=(100.0, 2700.0)):
+        o = {"kind": "fireworks", "xy": (x, 60.0), "heading": 0.0, "model": model, "color": None}
+        block, meshes = ro.build([o], t, (0.0, 0.0), span=span)
+        assert set(block["templates"]) == set(meshes)
+        return block["instances"][0], block["templates"][block["instances"][0]["template"]]
+
+    inst, tpl = one(1500.0)
+    assert inst["trigger"] == [1200.0, 100.0, 0.0] and inst["transform"]["position"] == [1500.0, 100.0, -60.0]
+    show = tpl["acr_fireworks"]
+    assert show["count"] == 20 and show["interval_s"] == 3.0 and len(show["systems"]) == 3
+    assert "acr_render" not in tpl and tpl["decor"] and not tpl["bodies"][0]["shapes"]  # nothing on the ground
+    assert one(1500.0, "comet")[0]["trigger"][0] == 1480.0 and one(1500.0, "comet")[1]["acr_fireworks"]["count"] == 1
+    assert one(250.0)[0]["trigger"][0] == 120.0  # after the start, where the car already goes
+    assert one(2990.0, "comet")[0]["trigger"][0] == 2700.0  # and not beyond the finish
+    assert set(ro.FIREWORKS) == set(rally.MODELS["fireworks"])

@@ -35,6 +35,7 @@ internal static partial class Visuals
         if (byRef is not null) byRef.Cull = GameMeshInstances.CoverCull(cfg);   // fork extension: GameMeshInstances.Cull.cs
         byRef?.KnockOver(ir.Objects);   // fork extension: GameMeshInstances.KnockOver.cs
         byRef?.CustomData(ir.Objects);   // fork extension: GameMeshInstances.CustomData.cs
+        byRef?.Night(ir.Objects);   // fork extension: GameMeshInstances.Night.cs
         try
         {
             VisualObjects.RoadRefusal? road = null;   // fork extension: Visuals.DriveObjects.cs
@@ -58,6 +59,7 @@ internal static partial class Visuals
             if (byRef is { Count: > 0 } && objRep["by_reference"] is JsonObject brep)
                 foreach (var (k, v) in byRef.Write(cell, Game().MappingsForGame!)) brep[k] = v?.DeepClone();
             if (byRef?.WriteKnockOver(cell, Game().MappingsForGame!, sections.Where((_, i) => i is 1 or 2 or >= 5).ToList()) is { } knocked) objRep["knock_over"] = knocked;   // fork extension: GameMeshInstances.KnockOver.cs
+            if (byRef?.WriteNight(cell, Game().MappingsForGame!, ir.Objects, v => pl.ToUe([v.X, v.Y, v.Z]), v => inPhysicsBounds(pl.ToPhysics(v.X, v.Y, v.Z))) is { } night) objRep["night"] = night;   // fork extension: GameMeshInstances.Night.cs
             ServiceParkObjects.Report(objRep);   // fork extension: ServiceParkObjects.cs
             return (objSecs, objRep, acrMatClass, gameGates);
         }

@@ -637,6 +637,46 @@ template are placed by reference in its cell, their colliders keyed by its layer
 `StaticMeshComponent`'s `BodyInstance` has `bOverrideMass` and `MassInKgOverride`, as Munster's branches that hold the
 barbed wire.
 
+#### objects.templates.*.acr_light (fork extension)
+
+```json
+"acrmg_rally_floodlight_trailer": {
+  "on_road": true, "bodies": [ ... ],
+  "acr_render": { "mesh": "/Game/Props/RallyProps/PortableLightA/SM_PortableLightA", ... },
+  "acr_light": { "at": [0.03, -0.76, 7.26], "aim": [0.0, 1.0, -1.2], "candela": 50.0, "radius_m": 40.0, "temperature_k": 5500.0, "size_m": 1.0 }
+}
+```
+
+A floodlight with its light, as Hafren South's own: each instance is a `StaticMeshActor` of the `acr_render` mesh
+(`AcrMgFloodlight_<n>`) and a `RectLight` (`AcrMgFloodlightLight_<n>`) at `at` (metres, the mesh's own frame, z up),
+`size_m` square, looking along `aim` (a direction in the same frame; without it straight down, as the game's), movable.
+Both have an `EnvLitEntityControllerBase` of the type Rally, so the level's `BC_EnvironmentLightsManager_C`, the host's,
+switches them on from 19:00 to 7:00: the light, and the lamp's glass in its material. It needs what placing by reference
+needs (`game_mesh_by_reference`, no shear); an instance without it is drawn as before, with no light. Its colliders are
+the template's `bodies`, as any other's.
+
+#### objects.templates.*.acr_fireworks (fork extension)
+
+```json
+"acrmg_rally_fireworks_show": {
+  "decor": true, "on_road": true, "bodies": [ { "shapes": [] } ],
+  "acr_fireworks": { "systems": ["/Game/Effects/Fireworks/Res/FX/NS_GreenBees", ...], "count": 20, "interval_s": 3.0 }
+}
+```
+
+The game's fireworks, with nothing drawn on the ground: each instance is a `BC_Fireworks_C` actor (`AcrMgFireworks_<n>`)
+that sends up `count` shells, one of the `systems` each by chance, `interval_s` apart, once the car goes by its trigger. Its
+instances have a `trigger` (x, y, z, the Stage IR's frame, a point on the road): where the `SplineEventTrigger` of its
+`SpawnTrigger` stands. The game finds that place along the road by itself. One whose place, or trigger, is outside
+the physics bounds, or that stands on the service park's pad, is left out. `bUseManualSpawnRange` is not set, as in the
+game's own fireworks: at what time of day they go up is the game's choice. Without `game_mesh_by_reference` there are none.
+
+The report's `night` lists both, with what was left out and why, and `stage-check` reads them back: the places, the
+light, its controllers, the shells and the triggers (`GameMeshInstances.Night.cs`). `stage-selftest` writes the host's
+own floodlights' lights again from their values, and with `--fireworks-cell <a legacy cell of Bollene's>` the game's
+fireworks too, and compares the bytes (without the actors' guids). Both work in the game; not tried there on a stage
+with variants.
+
 #### objects.templates.*.acr_strip (fork extension)
 
 ```json

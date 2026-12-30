@@ -9,7 +9,8 @@ placed there by hand. The tape is the game's own, stretched by the builder from 
 it draws a band along a line instead (`acr_strip`) with the generator's texture (TAPE_TEXTURE). The barbed wire
 ([roadside] barbed_wire) is the game's barbed wire tape the same way, on branches or wooden posts; drawn as a band, one
 wire (BARBED_TEXTURE). The safety netting ([roadside] safety_net) is the game's orange netting the same way, on the
-tape's wooden stakes; drawn as a band of netting (NET_TEXTURE).
+tape's wooden stakes; drawn as a band of netting (NET_TEXTURE). For the night, floodlights that light the road they face
+(`acr_light`) and fireworks (`acr_fireworks`), actors of the game's that the builder adds.
 
 Measured with the game's files (acr-ref mesh-uv): the signs' front is the mesh's +Y, the vehicles' nose +X. A template's
 frame is x = mesh X, y = mesh Z, z = mesh Y; unturned, its z points south.
@@ -84,12 +85,16 @@ class Piece:
     place: tuple | None = None  # the mesh's (position, rotation, scale) in the template's frame, when it is not as made
     mass: float | None = None  # kg, when loose: in place of what the game makes of its size
     shapes: tuple = ()  # colliders ((kind, dims, centre), solid's class and wall) in place of the one over its size
+    extra: dict | None = None  # more of its template: acr_light, acr_fireworks (no mesh: the builder's own actor)
 
 
 def _sign(name: str, half: float = 0.38, top: float = 0.73, look: str = "rally_sign", bottom: float = 0.0) -> Piece:
     # one on feet lies on the ground as it is, one on a stick driven into it (bottom) stands upright
     return Piece(SIGNS + name, (-half, half, bottom, top, -0.04, 0.04), look, tilt=bottom == 0, loose=True)
 
+
+# a floodlight's light; aim, in the mesh's frame (y: where it faces, z: up): 50 degrees down, the middle of a road 7 m away
+FLOODLIGHT = {"aim": [0.0, 1.0, -1.2], "candela": 50.0, "radius_m": 40.0, "size_m": 1.0}
 
 PIECES: dict[str, Piece] = {
     "start": _sign("SM_RaceStart"),
@@ -168,7 +173,47 @@ PIECES: dict[str, Piece] = {
         BARRIER.mesh, (0.0, BARRIER.seg, 0.0, BARRIER.height, -BARRIER.thick / 2, BARRIER.thick / 2), "barrier_metal",
         "x", solid=(BARRIER.shape_class, BARRIER.wall),
     ),
+    # the service park's portable floodlights, each with its light, on with the rally's lights, from 19:00 to 7:00. The
+    # game's own light the ground under them only (0.5 and 2.5 cd, 15 and 25 m, straight down); these light the road they
+    # face, FLOODLIGHT: as strong as the game's brightest spotlights beside a road (Bollene's, 50 cd). The trailer's mast
+    # is up and its feet out; the other one's lattice mast stands on a cross of beams 6 m long
+    "floodlight_trailer": Piece(
+        PROPS + "PortableLightA/SM_PortableLightA", (-1.65, 1.65, 0.0, 7.7, -2.3, 0.85), "rally_floodlight", lod=1,
+        solid=("sMetalCar", BODY),
+        shapes=(
+            ("box", {"width": 1.3, "height": 1.65, "length": 2.0}, (0.0, 0.825, -0.45)),
+            ("cylinder", {"radius": 0.1, "height": 6.0}, (0.0, 4.6, -0.8)),
+        ),
+        extra={"acr_light": {"at": [0.03, -0.76, 7.26], "temperature_k": 5500.0, **FLOODLIGHT}},
+    ),
+    "floodlight_mast": Piece(
+        PROPS + "PortableLightB/SM_PortableLightB", (-3.0, 3.0, 0.0, 8.3, -3.0, 3.0), "rally_floodlight",
+        solid=("sMetalHollowSmall", "PM_WallMetalPole"),
+        shapes=(
+            ("box", {"width": 6.0, "height": 0.8, "length": 0.5}, (0.0, 0.4, 0.0)),
+            ("box", {"width": 0.5, "height": 0.8, "length": 6.0}, (0.0, 0.4, 0.0)),
+            ("box", {"width": 0.5, "height": 7.4, "length": 0.5}, (0.0, 4.5, 0.0)),
+        ),
+        extra={"acr_light": {"at": [0.0, 0.0, 7.92], "temperature_k": 7000.0, **FLOODLIGHT}},
+    ),
 }  # fmt: skip
+
+# the fireworks, by model: the game's shells (each time one of these by chance), how many and how far apart, and how far
+# before them along the road the car sets them off. As the game's stages have them: Bollene's and Sisteron's shows, seen
+# from the car on its way to them, and Vargasen's single comet as it goes by
+SHELLS = "/Game/Effects/Fireworks/Res/FX/NS_"
+FIREWORKS = {
+    "show": (("GreenBees", "Dahlia", "Glitter"), 20, 3.0, 300.0),
+    "chrysanthemum": (("Chrysanthemum",), 15, 4.0, 300.0),
+    "comet": (("Comet",), 1, 3.0, 20.0),
+}
+AFTER_START = 20.0  # m: not set off nearer the start than this, where the car stands before it goes
+FIREWORK = (-0.3, 0.3, 0.0, 0.6, -0.3, 0.3)  # the preview's box; nothing is seen on the ground in the game
+for _m, (_shells, _n, _every, _) in FIREWORKS.items():
+    PIECES[f"fireworks_{_m}"] = Piece(
+        "", FIREWORK, "rally_fireworks",
+        extra={"acr_fireworks": {"systems": [SHELLS + s for s in _shells], "count": _n, "interval_s": _every}},
+    )  # fmt: skip
 
 
 def _vehicles() -> dict[str, Piece]:
@@ -396,7 +441,7 @@ def _dress(clothes: int, skin: int) -> list[int]:
     return [0, shirt << 8 | skin, trousers << 8]
 
 
-def _template(key: str, p: Piece, game: dict) -> dict:
+def _template(key: str, p: Piece, game: dict | None) -> dict:
     x0, x1, y0, y1, z0, z1 = p.size
     shapes = []
     if p.solid and p.shapes:
@@ -412,7 +457,12 @@ def _template(key: str, p: Piece, game: dict) -> dict:
         )
         shapes.append(collider(key, kind, dims, [round(v, 3) for v in c], *p.solid))
     loose = {"knock_over": True, **({"mass_kg": p.mass} if p.mass else {})} if p.loose else {}
-    return {"on_road": True, **loose, **template(key, "acr-map-generator rally day", shapes, game, decor=not p.solid)}
+    return {
+        "on_road": True,
+        **loose,
+        **(p.extra or {}),
+        **template(key, "acr-map-generator rally day", shapes, game, decor=not p.solid),
+    }
 
 
 def templates(kinds, people) -> dict[str, dict]:
@@ -420,7 +470,7 @@ def templates(kinds, people) -> dict[str, dict]:
     out = {}
     for k in sorted(kinds):
         p = PIECES.get(k) or POLES.get(k) or LIGHTS[k]
-        g = game_mesh(p.mesh, p.lod)
+        g = game_mesh(p.mesh, p.lod) if p.mesh else None
         if p.place:
             at, rot, k_ = p.place
             g["transform"] |= {"position": list(at), "rotation": list(rot), "scale": [k_, k_, k_]}
@@ -473,6 +523,15 @@ def _spaced(line: np.ndarray, gap: float) -> np.ndarray:
     d = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
     t = np.linspace(0.0, d[-1], max(1, int(np.ceil(d[-1] / gap))) + 1)
     return np.column_stack([np.interp(t, d, line[:, 0]), np.interp(t, d, line[:, 1])])
+
+
+def _trigger(xy, lead: float, track: Track, span) -> np.ndarray:
+    """E, N, height on the road where the car sets off the fireworks at xy: `lead` m before the road beside them, not
+    nearer the start than AFTER_START nor beyond the finish (span: the two, m along the road; None: its ends)."""
+    start, finish = span or (track.s[0], track.s[-1])
+    m = float(track.locate(np.array([xy], float))[0][0]) - lead
+    m = min(max(m, start + AFTER_START), finish)
+    return np.array([np.interp(m, track.s, track.cl[:, k]) for k in range(3)])
 
 
 def _joints(line: np.ndarray) -> np.ndarray:
@@ -575,10 +634,11 @@ def _net(key: str, ties: np.ndarray, at: np.ndarray, ids: list[str]) -> tuple[di
 
 
 def build(objects: list[dict], track: Track, origin, livery: str = "spain", winter: bool = False, seed: int = 1,
-          side_roads=(), stand=None) -> tuple[dict | None, dict]:  # fmt: skip
+          side_roads=(), stand=None, span=None) -> tuple[dict | None, dict]:  # fmt: skip
     """The IR `objects` block (None: nothing) and the preview meshes {template: (positions, normals, triangles,
     material)} of the rally day's objects (E, N: rally.place's, or the stage file's). stand(points) -> heights: the
-    ground as built (None: the track's). livery: an ambulance's without a model."""
+    ground as built (None: the track's). livery: an ambulance's without a model. span: the start and the finish, m along
+    the road (None: its ends), for the fireworks."""
     if not objects:
         return None, {}
     stand = stand or track.height
@@ -593,11 +653,13 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
     strips: dict[str, dict] = {}
     meshes: dict[str, tuple] = {}
 
+    def spot(e: float, n: float, z: float) -> list[float]:
+        return [round(float(e - ox), 3), round(float(z), 3), round(float(oy - n), 3)]
+
     def add(i: str, tpl: str, e: float, n: float, z: float, rot, **extra) -> None:
         instances.append({
             "id": f"rally_{i}", "template": PREFIX + tpl, "kind": "basic", "tag": None,
-            "transform": {"position": [round(float(e - ox), 3), round(float(z), 3), round(float(oy - n), 3)],
-                          "rotation": rot, "scale": None, "matrix": None},
+            "transform": {"position": spot(e, n, z), "rotation": rot, "scale": None, "matrix": None},
             **extra,
         })  # fmt: skip
 
@@ -635,7 +697,11 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
         used.add(piece)
         yaw = _turn(o["heading"], piece_of[piece].front)
         rot = _lying(yaw, *g) if t else yaw_quat(yaw)
-        add(f"{kind}_{i}", piece, e, n, h, rot)
+        extra = {}
+        if kind == "fireworks":
+            lead = FIREWORKS[piece.removeprefix("fireworks_")][3]
+            extra["trigger"] = spot(*_trigger((e, n), lead, track, span))
+        add(f"{kind}_{i}", piece, e, n, h, rot, **extra)
         if kind == "ambulance":
             used.add(piece + "_lights")
             add(f"{kind}_{i}_lights", piece + "_lights", e, n, h, rot)
@@ -966,7 +1032,7 @@ def stage_objects(
         on = z if mesh is None else mesh.height(xy, z)
         return np.where(np.isnan(on), z, on)
 
-    obj, meshes = build(objs, track, origin, livery, winter, cfg.seed, roads, stand)
+    obj, meshes = build(objs, track, origin, livery, winter, cfg.seed, roads, stand, (sec.start, sec.finish))
     mine: dict[str, list[dict]] = {}
     if drives and cfg.enabled:
         lists, said = drive_lists(stage, own, track, sec, drives, ground)

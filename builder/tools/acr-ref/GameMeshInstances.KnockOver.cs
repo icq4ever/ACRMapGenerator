@@ -223,12 +223,15 @@ internal sealed partial class GameMeshInstances
 
         /// As every one of Hafren's: made by the blueprint's construction script (CreationMethod 1), then two empty int32.
         public byte[] PhysicsActorComponent() =>
-            [.. new Block(this, "PhysicsActorComponent").Set("UCSSerializationIndex", "IntProperty", null)
-                .Set("bNetAddressable", "BoolProperty", [1]).Set("CreationMethod", "EnumProperty", [1]).Bytes(), .. new byte[8]];
+            [.. Scripted("PhysicsActorComponent").Bytes(), .. new byte[8]];
+
+        /// A component made by its blueprint's construction script.
+        Block Scripted(string cls) => new Block(this, cls).Set("UCSSerializationIndex", "IntProperty", null)
+            .Set("bNetAddressable", "BoolProperty", [1]).Set("CreationMethod", "EnumProperty", [1]);
 
         /// The mesh, its place and turn, its mass if not the mesh's (0: the mesh's); the rest (simulates, asleep, its
-        /// profile) is the template's.
-        public byte[] KnockOverMesh(int mesh, int[]? over, TrsValue t, double mass = 0)
+        /// profile) is the template's. Without a shadow: a floodlight's, whose own light is under it.
+        public byte[] KnockOverMesh(int mesh, int[]? over, TrsValue t, double mass = 0, bool shadow = true)
         {
             var b = new Block(this, SmcClass).Set("StaticMesh", "ObjectProperty", I32(mesh))
                 .Set("RelativeLocation", "StructProperty", Doubles(t.Location.X, t.Location.Y, t.Location.Z))
@@ -236,6 +239,7 @@ internal sealed partial class GameMeshInstances
             if (Math.Max(Math.Abs(t.Scale.X - 1), Math.Max(Math.Abs(t.Scale.Y - 1), Math.Abs(t.Scale.Z - 1))) > 1e-4)
                 b.Set("RelativeScale3D", "StructProperty", Doubles(t.Scale.X, t.Scale.Y, t.Scale.Z));
             if (over is not null) b.Set("OverrideMaterials", "ArrayProperty", Ints(over));
+            if (!shadow) b.Set("CastShadow", "BoolProperty", null);
             // as Munster's branch poles, without the MaxAngularVelocity of 3599.9998 they all have (the editor's 3600
             // deg/s back from radians, every pole of Sisteron's too, with no mass of its own)
             if (mass > 0) b.Set("BodyInstance", "StructProperty", new Block(this, "BodyInstance")
@@ -256,16 +260,16 @@ internal sealed partial class GameMeshInstances
         public byte[] PlainActor(string name, int comp) => ActorData(name, name,
             new(Slot("Actor", "RootComponent", "ObjectProperty").slot, I32(comp)), new(Slot("Actor", "InstanceComponents", "ArrayProperty").slot, Ints([comp])));
 
-        /// An actor's properties, then what Hafren's have after them: no object guid, the label, two guids (the first
-        /// the actor's own; the second empty).
-        static byte[] ActorData(string id, string label, params KeyValuePair<int, byte[]?>[] values)
+        /// An actor's properties, then what Hafren's have after them: no object guid, the label (null: none),
+        /// two guids (the first the actor's own; the second empty).
+        static byte[] ActorData(string id, string? label, params KeyValuePair<int, byte[]?>[] values)
         {
             var v = values.OrderBy(x => x.Key).ToList();
             using var ms = new MemoryStream();
             using var w = new BinaryWriter(ms);
             Unv.WriteHeader(w, v.Select(x => new Unv.Slot(x.Key, x.Value is null)).ToList());
             foreach (var x in v) if (x.Value is not null) w.Write(x.Value);
-            w.Write(0); w.Write(1); w.Write(Str(label));
+            w.Write(0); w.Write(1); w.Write(label is null ? I32(0) : Str(label));
             w.Write(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes("AcrMg:" + id)));
             w.Write(new byte[16]);
             return ms.ToArray();
