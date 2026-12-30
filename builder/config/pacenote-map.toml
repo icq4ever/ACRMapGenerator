@@ -106,7 +106,8 @@ finish = "Finish"
 
 # Row layout.
 # A corner token's "link" (ACRMG: how it follows the corner before it in its call, chosen by hand): the conjunction
-# said, instead of the [layout] into_max_m rule.
+# said, instead of the [layout] into_max_m rule. On the first corner of a call it is said as well (its row not linked to the one
+# before, as 6 in 10 of the host's "Into" / "And" rows on tarmac and gravel), unless a DistNN row comes between.
 [conjunction]
 into = "Into"
 and = "And"

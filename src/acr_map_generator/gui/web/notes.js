@@ -9,7 +9,7 @@
 const notes = {
   layer: L.layerGroup(),
   view: null, // pacenote_view() of the selected stage
-  undo: [], // {label, edits, versions, crests, variant} before each change (Ctrl+Z)
+  undo: [], // {label, edits, versions, rules, variant} before each change (Ctrl+Z)
 };
 // the stage's [[variants]] one whose calls are shown and changed ("": the full stage): the one picked in the list under
 // the stage (variants.js), every step's
@@ -43,6 +43,19 @@ const gradeSide = (c) => {
   const side = !g || g[3] ? (c.direction === "left" ? "L" : "R") : "";
   return `${g ? g[0] : c.severity}${side}${{ plus: "+", minus: "-" }[pmOf(c)] || ""}`;
 };
+// something is offered for the call (an open hairpin, tightens or opens, don't cut, a word for the road there): "?" on the map
+const mayBe = (c) => !!(c.suggest || c.suggest_change || c.suggest_cut || c.suggest_words);
+// the two buttons of what is offered: say it, or no (it is not offered again)
+const offerButtons = (spoken, title, noTitle, yes, no) => [
+  el("button", { className: "one", textContent: `${spoken}?`, title, onclick: yes }),
+  el("button", { className: "one", textContent: t("pacenotes.suggest.no"), title: noTitle, onclick: no }),
+];
+// a word the road's own measures suggest (export/road_hints.py), with what was measured. change(extras): the words after it
+const wordOffers = (c, words, change) =>
+  (c.suggest_words || []).flatMap((h) =>
+    offerButtons(wordLabel(h.word).toLowerCase(), hintText(h), t("pacenotes.suggest.no.title"), () => change([...words, h.word]), () => change(words))
+  );
+const hintText = (h) => t(`pacenotes.suggest.word.${h.word}`, { from: h.from_m, to: h.to_m, slope: h.slope_pct });
 const cutLabel = (c) => {
   const k = cutOf(c);
   return k ? ((notes.view && notes.view.cuts && notes.view.cuts[k]) || [k])[0] : "";
@@ -139,9 +152,10 @@ const noteHTML = (c) => {
   const words = (c.extras || []).map(noteWord).join(" ");
   return `${pre}${len}${esc(noteGradeSide(c))}${pm}${change}${cut}${words ? " " + words : ""}`;
 };
-// a whole call: its corners joined by / (into) and + (and), a distance after a gap
+// a whole call: its corners joined by / (into) and + (and), a distance after a gap; the first has one too when it follows
+// the call before without a straight between them
 const noteLine = (cs) =>
-  cs.map((c, i) => (i ? (c.link === "into" ? " / " : c.link === "and" ? " + " : "&nbsp;&nbsp;") : "") + noteHTML(c)).join("");
+  cs.map((c, i) => (c.link ? (i ? " " : "") + NOTE_CARD.link(c) + " " : i ? "&nbsp;&nbsp;" : "") + noteHTML(c)).join("");
 const noteStyle = () => view.noteStyle !== false;
 // the cards (map and drive) in the notation: text only, the corner with its side (ᴸᵍ4R⁻)
 const noteChange = (c) => {
@@ -179,7 +193,7 @@ const spokenCorner = (c) => {
   ];
   return parts.filter(Boolean).join(", ");
 };
-const spokenLine = (cs) => cs.map((c, i) => (i ? (c.link ? `, ${c.link} ` : ", ") : "") + spokenCorner(c)).join("");
+const spokenLine = (cs) => cs.map((c, i) => (i ? ", " : "") + (c.link ? `${c.link} ` : "") + spokenCorner(c)).join("");
 
 const callText = (c) =>
   c.kind === "corner"
@@ -299,13 +313,13 @@ notes.showSaved = function () {
 notes.version = () => {
   const v = notes.view;
   const { name, at, others } = v.versions;
-  const mine = { name: name || t("pacenotes.versions.first"), edits: notes.plain(v.edits), crests: v.crests };
+  const mine = { name: name || t("pacenotes.versions.first"), edits: notes.plain(v.edits), rules: v.rules };
   return { at, list: [...others.slice(0, at), mine, ...others.slice(at)] };
 };
 // the list as it is to be, the one in use at `at`
 notes.setVersions = (list, at) => {
-  const { name, edits, crests } = list[at];
-  return notes.setEdits(edits, { name, at, others: list.filter((_, i) => i !== at) }, crests);
+  const { name, edits, rules } = list[at];
+  return notes.setEdits(edits, { name, at, others: list.filter((_, i) => i !== at) }, rules);
 };
 notes.freeName = (base, list) => {
   const has = (n) => list.some((x) => x.name === n);
@@ -314,13 +328,35 @@ notes.freeName = (base, list) => {
   while (has(`${base} ${n}`)) n++;
   return `${base} ${n}`;
 };
-notes.addVersion = async function (automatic) {
+// one more version, in use: `make` gives it from the one in use. True once it is there
+notes.putVersion = async function (make) {
   const o = state.stage;
-  if (!o || !notes.view) return;
   const { at, list } = notes.version();
-  const made = automatic ? { name: notes.freeName(t("pacenotes.versions.auto"), list), edits: [], crests: true } : { ...list[at], name: notes.freeName(list[at].name, list) };
+  const made = make(list[at]);
+  made.name = notes.freeName(made.name, list);
   await notes.setVersions([...list, made], list.length);
-  if (state.stage === o && notes.view.versions.name === made.name) setStatus(t("pacenotes.versions.made", { stage: shown(o), name: made.name }));
+  if (state.stage !== o || notes.view.versions.name !== made.name) return false;
+  setStatus(t("pacenotes.versions.made", { stage: shown(o), name: made.name }));
+  return true;
+};
+notes.addVersion = async function (automatic) {
+  if (!state.stage || !notes.view) return;
+  await notes.putVersion((v) => (automatic ? { name: t("pacenotes.versions.auto"), edits: [], rules: null } : { ...v }));
+};
+// the calls as the app finds them now, with the changes by hand made on an earlier app's: a version of its own
+notes.addNewer = async function () {
+  const o = state.stage;
+  const seen = notes.view;
+  if (!o || !seen || !seen.older) return;
+  let r;
+  try {
+    r = await api("pacenote_carried", o.label);
+  } catch (e) {
+    return reportError(e.message);
+  }
+  if (state.stage !== o || notes.view !== seen) return; // another stage or a change meanwhile
+  const made = await notes.putVersion((v) => ({ name: t("pacenotes.older.name", { name: v.name }), edits: r.edits, rules: null }));
+  if (made && r.look.length) alert(t("pacenotes.older.look", { places: r.look.map((m) => along.text(seen, m)).join(", ") }));
 };
 notes.useVersion = async function (i) {
   const o = state.stage;
@@ -394,6 +430,7 @@ variants.onChange(({ picked }) => {
 notes.showVersions = function () {
   const v = notes.view && notes.view.built && !notes.view.error && !notes.view.variant ? notes.view : null;
   $("notes-versions").hidden = !v;
+  $("notes-older").hidden = !(v && v.older);
   if (!v) return $("notes-versions-list").replaceChildren();
   const { at, list } = notes.version();
   $("notes-versions-list").replaceChildren(
@@ -412,6 +449,7 @@ notes.showVersions = function () {
   );
 };
 $("notes-version-auto").onclick = () => notes.addVersion(true);
+$("notes-version-newer").onclick = () => notes.addNewer();
 $("notes-version-copy").onclick = () => notes.addVersion(false);
 // the map's legend: the corners' colours, then the map's boxes (boxes.js)
 notes.legend = function () {
@@ -477,8 +515,8 @@ notes.draw = function () {
         ? noteOnly(c)
         : esc(callText(c))
       : noteStyle()
-      ? `${(c.pre || []).includes("Caution") ? "!" : ""}${lengthOf(c) ? sup(NOTE_LENGTH[lengthOf(c)] || "") : ""}${esc(noteGradeSide(c))}${{ plus: sup("+"), minus: sup("−") }[pmOf(c)] || ""}${changeOf(c) ? NOTE_CHANGE[changeOf(c)] || ">" + (changeOf(c).match(/\d/) || [""])[0] : ""}${c.suggest ? "?" : ""}${cutLabel(c) ? " " + esc(cutLabel(c)) : ""}${more}`
-      : `${gradeSide(c)}${c.suggest ? "?" : ""}${cutLabel(c) ? " " + cutLabel(c) : ""}${more}`;
+      ? `${(c.pre || []).includes("Caution") ? "!" : ""}${lengthOf(c) ? sup(NOTE_LENGTH[lengthOf(c)] || "") : ""}${esc(noteGradeSide(c))}${{ plus: sup("+"), minus: sup("−") }[pmOf(c)] || ""}${changeOf(c) ? NOTE_CHANGE[changeOf(c)] || ">" + (changeOf(c).match(/\d/) || [""])[0] : ""}${mayBe(c) ? "?" : ""}${cutLabel(c) ? " " + esc(cutLabel(c)) : ""}${more}`
+      : `${gradeSide(c)}${mayBe(c) ? "?" : ""}${cutLabel(c) ? " " + cutLabel(c) : ""}${more}`;
     const mark = L.marker(ll(c.mid), {
       draggable: true,
       icon: L.divIcon({ className: `note-label${c.edited ? " edited" : ""}`, html: short, iconSize: null }),
@@ -492,6 +530,17 @@ notes.draw = function () {
         notes.editPopup(c);
       });
     }
+  }
+  // the words offered where there is no call
+  for (const h of v.hints || []) {
+    L.marker(ll(h.at), { icon: L.divIcon({ className: "note-label maybe", html: `${esc(wordLabel(h.word).toLowerCase())}?`, iconSize: null }) })
+      .bindTooltip(`${along.text(v, h.at_m)} · ${hintText(h)}`, { sticky: true })
+      .on("click", (e) => {
+        L.DomEvent.stop(e);
+        if (measure.on) return measure.add(e.latlng);
+        notes.hintPopup(h);
+      })
+      .addTo(notes.layer);
   }
   // the surface tags where each surface starts (a legend checkbox shows or hides them, and the list's surface rows)
   const showSurf = boxOn("surfaces");
@@ -583,14 +632,14 @@ notes.snap = function (latlng) {
 // the stage file's edits as the stage file takes them (no index)
 notes.plain = (eds) => eds.map(({ index, ...e }) => e);
 
-// versions: the list of them (showVersions), crests: crests among the automatic ones; as they are when not given
-notes.setEdits = async function (edits, versions = notes.view && notes.view.versions, crests = notes.view && notes.view.crests) {
+// versions: the list of them (showVersions), rules: of the automatic ones (null: the latest); as they are when not given
+notes.setEdits = async function (edits, versions = notes.view && notes.view.versions, rules = notes.view && notes.view.rules) {
   const o = state.stage;
   if (!o || !notes.view) return;
-  const variant = notes.variant || null; // a variant's own edits (its versions and crests are the full stage's)
-  notes.undo.push({ label: o.label, edits: notes.plain(notes.view.edits), versions: notes.view.versions, crests: notes.view.crests, variant });
+  const variant = notes.variant || null; // a variant's own edits (its versions and rules are the full stage's)
+  notes.undo.push({ label: o.label, edits: notes.plain(notes.view.edits), versions: notes.view.versions, rules: notes.view.rules, variant });
   try {
-    const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, !!crests, null, variant);
+    const v = await api("set_pacenote_edits", o.label, notes.plain(edits), versions || null, rules, null, variant);
     if (state.stage !== o || (notes.variant || null) !== variant) return; // another picked meanwhile: its calls show
     notes.view = v;
     notes.draw();
@@ -611,7 +660,7 @@ notes.undoLast = async function () {
   const [prev] = notes.undo.splice(k, 1);
   const was = notes.variant;
   try {
-    const v = await api("set_pacenote_edits", o.label, prev.edits, prev.versions || null, prev.crests, null, prev.variant || null);
+    const v = await api("set_pacenote_edits", o.label, prev.edits, prev.versions || null, prev.rules, null, prev.variant || null);
     if (state.stage !== o) return;
     notes.view = v;
     variants.pick(prev.variant || null, true); // the change undone may be another variant's: its calls show (here, not asked again)
@@ -691,8 +740,8 @@ notes.editBox = function (c, close, reopen) {
   const sev = sevSelect(c.severity, !!c.added),
     dir = dirSelect(c.direction, c.severity),
     pm = pmSelect(pmOf(c)),
-    len = lengthSelect(mine ? mine.length : lengthOf(c)),
-    chg = changeSelect(mine ? mine.change : changeOf(c)),
+    len = lengthSelect(lengthOf(c)),
+    chg = changeSelect(changeOf(c)),
     cut = cutSelect(cutOf(c));
   const change = async (patch, keep = false) => {
     const ed = mine ? { ...mine, ...patch } : { at: c.mid, ...patch };
@@ -715,19 +764,28 @@ notes.editBox = function (c, close, reopen) {
   }
   dir.onchange = () => change({ direction: dir.value });
   pm.onchange = () => change({ plus_minus: pm.value || null });
-  len.onchange = () => change({ length: len.value || null });
-  chg.onchange = () => change({ change: chg.value || null });
+  len.onchange = () => change({ length: len.value || (c.added ? null : "none") }); // none: not the automatic "long" either
+  chg.onchange = () => change({ change: chg.value || (c.added ? null : "none") }); // none: not the automatic one, nor suggested again
   const next = el("select", { title: t("pacenotes.next.title") });
   for (const [val, text] of nextChoices()) next.append(el("option", { value: val, textContent: text, selected: val === ((mine && mine.link_next) || "") }));
   next.onchange = () => change({ link_next: next.value || null });
-  cut.onchange = () => change({ cut: cut.value || null });
+  cut.onchange = () => change({ cut: cut.value || (c.added ? null : "none") });
   const sides = wordSides(preOf(c, mine), postOf(c, mine), (pre, extras) => change({ pre, extras, no_words: !pre.length && !extras.length }, true));
   // the road's radius says this hairpin may be an open (or acute) one: one click makes it so
-  let suggest = "";
+  const offers = [];
   if (c.suggest) {
-    suggest = el("button", { textContent: `${sevName(c.suggest)}?`, title: t(c.suggest === "open_hairpin" ? "pacenotes.suggest.wider" : "pacenotes.suggest.tighter", { radius: c.min_radius_m, name: sevName(c.suggest) }) });
+    const suggest = el("button", { textContent: `${sevName(c.suggest)}?`, title: t(c.suggest === "open_hairpin" ? "pacenotes.suggest.wider" : "pacenotes.suggest.tighter", { radius: c.min_radius_m, name: sevName(c.suggest) }) });
     suggest.onclick = () => change({ severity: c.suggest, direction: c.direction });
+    offers.push(suggest);
   }
+  // one click says it, the other that it is not so (and it is not offered again)
+  const offer = (key, value, spoken, title, noTitle) =>
+    offers.push(...offerButtons(spoken, title, noTitle, () => change({ [key]: value }), () => change({ [key]: "none" })));
+  // its shape says it may tighten or open; something stands right at its inside edge
+  if (c.suggest_change) offer("change", c.suggest_change, (viewOf("changes")[c.suggest_change] || ["", c.suggest_change])[1], t(`pacenotes.suggest.${c.suggest_change === "opens" ? "opens" : "tightens"}`), t("pacenotes.suggest.no.title"));
+  if (c.suggest_cut) offer("cut", c.suggest_cut, (viewOf("cuts")[c.suggest_cut] || ["", c.suggest_cut])[1], t("pacenotes.suggest.close", { cm: Math.round(c.close_m * 100) }), t("pacenotes.suggest.close.no"));
+  const pre = preOf(c, mine);
+  offers.push(...wordOffers(c, postOf(c, mine), (extras) => change({ pre, extras, no_words: !pre.length && !extras.length })));
   const remove = el("button", { className: "danger", textContent: t(c.added ? "pacenotes.remove.this" : "pacenotes.remove.the") });
   remove.onclick = () => {
     close();
@@ -749,7 +807,7 @@ notes.editBox = function (c, close, reopen) {
       { className: "note-sides" },
       sides.before,
       // the corner in a grid, one width a column: grade, side, ± / length, change, cut / how the next follows
-      el("div", { className: "note-corner" }, sev, dir, pm, len, chg, cut, next, suggest || ""),
+      el("div", { className: "note-corner" }, sev, dir, pm, len, chg, cut, next, ...offers),
       sides.after
     ),
     sides.picker,
@@ -787,7 +845,7 @@ notes.wordsBox = function (c, mine, close, reopen) {
     "div",
     { className: "note-popup" },
     el("div", { className: "muted", textContent: `${t("pacenotes.call.n", { n: callNo(c) })} · ${t("pacenotes.call.wordsAlone")} · ${t(by)}` }),
-    el("div", { className: "row" }, sev, next),
+    el("div", { className: "row" }, sev, next, ...wordOffers(c, wordsOf(c, mine), (extras) => change({ pre: [], extras }))),
     words,
     el("div", { className: "row" }, remove, mine && !c.added ? back : "")
   );
@@ -812,6 +870,18 @@ function keepClicks(box) {
   L.DomEvent.disableClickPropagation(box);
   box.addEventListener("click", (e) => e.stopPropagation());
 }
+
+// a word offered where there is no call: said there, or no (a removal, brought back as any other with a click on the road)
+notes.hintPopup = function (h) {
+  const add = (edit) => () => {
+    map.closePopup();
+    notes.setEdits([...notes.view.edits, { at: h.at, ...edit }]);
+  };
+  const buttons = offerButtons(wordLabel(h.word).toLowerCase(), t("pacenotes.suggest.say"), t("pacenotes.suggest.no.title"), add({ add: true, extras: [h.word] }), add({ delete: true }));
+  const box = el("div", { className: "note-popup" }, el("div", { className: "muted", textContent: hintText(h) }), el("div", { className: "row" }, ...buttons));
+  keepClicks(box);
+  L.popup({ closeButton: true, className: "app-popup" }).setLatLng(ll(h.at)).setContent(box).openOn(map);
+};
 
 notes.editPopup = function (c) {
   const box = notes.editBox(

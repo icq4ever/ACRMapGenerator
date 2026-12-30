@@ -229,7 +229,7 @@ class PacenoteEdit(_Strict):
     at: tuple[float, float]
     severity: str | None = None  # a grade of core/pacenote_words.GRADES ("1".."6", "kink", "hairpin", "kinks", ...)
     direction: Literal["left", "right"] | None = None
-    cut: Literal["dont_cut", "cut", "small_cut", "big_cut", "cut_in"] | None = None
+    cut: Literal["dont_cut", "cut", "small_cut", "big_cut", "cut_in", "none"] | None = None
     plus_minus: Literal["plus", "minus"] | None = None
     length: str | None = None  # the corner's length: core/pacenote_words.LENGTHS ("long")
     change: str | None = None  # how it changes: CHANGES ("tightens", "tighten2_late")
@@ -287,7 +287,7 @@ class PacenoteEdit(_Strict):
     def _known_shape(cls, v, info):
         from .pacenote_words import CHANGES, LENGTHS
 
-        known = LENGTHS if info.field_name == "length" else CHANGES
+        known = (*(LENGTHS if info.field_name == "length" else CHANGES), "none")
         if v is not None and v not in known:
             raise ValueError(f"not a corner {info.field_name}: {v!r} (one of {', '.join(known)})")
         return v
@@ -335,11 +335,20 @@ class PacenotesConfig(_Strict):
     # crests, jumps and the gentlest bends (6s, flats, kinks) among the automatic calls (export/pacenotes.py). Not set: yes when nothing is changed
     # by hand; calls edited before there were any stay as they were until they are generated again
     crests: bool | None = None
+    # the rules of the automatic calls (core/pacenote_words.py RULES), 0 when crests is false. Not set: the latest when
+    # nothing is changed by hand, else those there were when "crests" was all a file said
+    rules: int | None = None
 
     @model_validator(mode="after")
-    def _crests_of_before(self):
+    def _rules_of_before(self):
+        from .pacenote_words import RULES
+
         if self.crests is None:
-            self.crests = not self.edits
+            self.crests = not self.edits if self.rules is None else self.rules > 0
+        if not self.crests:
+            self.rules = 0
+        elif self.rules is None:
+            self.rules = 1 if self.edits else RULES
         return self
 
 
@@ -1906,7 +1915,9 @@ def load_stage(name: str) -> Stage:
         try:
             cfg = cfg.model_copy(
                 update={
-                    "pacenotes": PacenotesConfig.model_validate({k: side[k] for k in ("edits", "crests") if k in side})
+                    "pacenotes": PacenotesConfig.model_validate(
+                        {k: side[k] for k in ("edits", "crests", "rules") if k in side}
+                    )
                 }
             )
         except ValidationError as e:

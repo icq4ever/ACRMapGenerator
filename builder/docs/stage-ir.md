@@ -769,6 +769,7 @@ it is drawn in the flat concrete colour. Collision is the template's shapes as f
 | `severity` | string | corners: `"6"` (fastest) .. `"1"`, `"square"`, `"hairpin"` |
 | `distance_call_m` | number | distances: the spoken distance (20 / 30 become "And"; 40 and more become DistNN rows, see `config/pacenote-map.toml`) |
 | `modifiers` | string[] | optional; only `"dont_cut"` is mapped |
+| `link` | string | **fork extension**, corners, optional: `into` / `and`, said before the corner instead of the `into_max_m` rule; on the first corner of a call too, when no distance row comes before it |
 | `distance_m` | number | optional; metres from the start line, used in the report only |
 | `corner_start_gate`, `corner_end_gate` | number | **fork extension**, corners, optional: the corner's own span on the `gates[].distance` scale |
 

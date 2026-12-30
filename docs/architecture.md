@@ -109,6 +109,10 @@ src/acr_map_generator/
     replay_cameras.py  the replay's cameras beside the road, where they see the car (replay/cameras.json, schema
                      replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own
                      too, round its own ([[variants]] replay)
+    close_objects.py what stands at the road's edge in a Stage IR (guardrails, walls, rocks, trunks), for the "don't cut"
+                     suggestions of 4 · Pacenotes
+    road_hints.py    words of the co-driver that the road itself suggests (narrows, widens, bad camber), offered in
+                     4 · Pacenotes
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
     concrete_blocks.py  the roadside's concrete blocks: their shapes and texture (render/concrete_block.dds, procedural)
     package.py       stage package; images.py menu images; gltf.py minimal glb writer

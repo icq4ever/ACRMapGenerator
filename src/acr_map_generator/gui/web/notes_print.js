@@ -174,7 +174,7 @@ notes.setMemo = async function (text) {
     v = notes.view;
   if (!o || !v || text.trim() === (v.memo || "")) return;
   try {
-    const nv = await api("set_pacenote_edits", o.label, notes.plain(v.edits), v.versions || null, !!v.crests, text, notes.variant || null);
+    const nv = await api("set_pacenote_edits", o.label, notes.plain(v.edits), v.versions || null, v.rules, text, notes.variant || null);
     if (state.stage !== o) return;
     notes.view = nv;
     notes.showSaved();

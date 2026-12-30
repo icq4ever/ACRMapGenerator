@@ -17,6 +17,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A corner token's `link` (fork extension) is said on the first corner of a call too, when no distance row comes before it.
+  Tokens without one, as all of DR2's, are written as before.
 - With `ACRXS_TOOLS_READY` set, `mods/additive/build.ps1`, `mods/stage/build.ps1` and `scripts/play-session.ps1` do not build
   `acr-additive`, `acr-ref` and `acr-play`, and use those in `<work>\bin` (fork extension): for an app that comes with the
   tools finished (ACRMapGenerator #98). Without it nothing changes.

@@ -471,6 +471,7 @@ internal static class Pacenotes
         public List<string> Tokens = new();
         public string? Corner;        // the corner token (null: a row of words alone, ACRMG's "note")
         public string? Conj;          // forced conjunction (from a DR2 distance call)
+        public bool Follows;          // fork extension: the token has ACRMG's "link", said also by the first corner of a call
         public bool Localised;
         public int Call;              // DR2 call (one recorded phrase): rows of the same call are linked
         public int Subcall, Angle, Want;
@@ -588,7 +589,7 @@ internal static class Pacenotes
                     var corner = sev.Replace("{Dir}", dir);
                     // ACRMG's words: "pre" before the corner (the game's "Into-Caution", "Into-Brake"), "extras" after its modifiers;
                     // they are the game's own tokens (DT_PacenoteTokens_EA), written as they are
-                    var p = new Placed { Tokens = { }, Corner = corner, Conj = conjAsked, Call = t.Call, Subcall = t.Subcall,
+                    var p = new Placed { Tokens = { }, Corner = corner, Conj = conjAsked, Follows = t.Link is not null, Call = t.Call, Subcall = t.Subcall,
                                          Angle = t.Angle, Read = read, Want = t.Direction == "right" ? 1 : -1,
                                          PrevInSeq = lastSeq, WishBefore = pendingGap };
                     if (t.CornerStartGate is { } csg && t.CornerEndGate is { } ceg)
@@ -787,6 +788,9 @@ internal static class Pacenotes
             }
             else Straight(cursor, p.Start, wish, false, $"call {p.Call}");
             var toks = new List<string>();
+            // fork extension: the first corner of a call right after another call. The host too has "Into" / "And" on a row
+            // the one before does not link to (6 in 10 of them on its tarmac and gravel stages)
+            if (!linked && i > 0 && p.Follows && p.Conj is not null && !rows[^1].Tokens.Any(x => dTok.Contains(x) || x == longTok)) toks.Add(p.Conj);
             if (linked && !spoken) toks.Add(p.Conj ?? (gap < intoMax ? m.Str("layout", "into") : m.Str("layout", "and")));
             toks.AddRange(p.Tokens);
             Add(p.Start, p.End, toks);

@@ -396,6 +396,9 @@ are words after it (`OverCrest`, `JumpMaybe`, `OverJump`), elsewhere a call of w
 called by hand. The gentlest bends are called too: `6`, `flat`, and `kinks_starting` for gentle bends one way and the
 other, close together. `"crests"` (`true` / `false`, beside `"edits"`) says whether crests, jumps and these bends are
 looked for; a file without it has them only when it has no edits, so calls changed by hand before there were any stay as they were.
+`"rules"` is the number of the rules the automatic calls are made with: `0` without those (`"crests": false`), `1` those
+of 0.10.0, `2` with the grades, crests and long corners set from the game's own tarmac and gravel stages. A file without it
+has the latest when it has no edits, else `1`, so the calls between those changed by hand stay as they were too.
 
 ```json
 {
@@ -415,21 +418,21 @@ looked for; a file without it has them only when it has no edits, so calls chang
 | `severity` | the game's corners: `"6"` (fastest) .. `"1"`, `"flat"`, `"kink"`, `"square"`, `"hairpin"`, `"acute_hairpin"`, `"open_hairpin"`, `"sudden"`; more than one bend: `"kinks"`, `"kinks_starting"`, `"left_right"`, `"right_left"`, `"chicane"`, `"chicane_entry"` (list in `core/pacenote_words.py`, `GRADES`) |
 | `direction` | `left` / `right` (not for `kinks`, `left_right`, `right_left`) |
 | `plus_minus` | `plus` / `minus` on the grade ("three minus") |
-| `length` | the corner's length: `short`, `long`, `very_long` |
-| `change` | how it changes: `tightens`, `tightens_late`, `opens`, `opens_late`, `tighten1`..`tighten5` ("tightens two"), `tighten1_late`..`tighten5_late`. Earlier files' shape words among the `extras` move here |
-| `link_next` | how the next corner follows: `into` / `and` (in the same call, said so), `none` (a call of its own); not set: by the distance between them |
-| `cut` | `dont_cut` (DC), `cut`, `small_cut`, `big_cut`, `cut_in`. Earlier files' `dont_cut: true` reads as `cut: "dont_cut"` |
+| `length` | the corner's length: `short`, `long`, `very_long`; `none`: not even the `long` the app finds |
+| `change` | how it changes: `tightens`, `tightens_late`, `opens`, `opens_late`, `tighten1`..`tighten5` ("tightens two"), `tighten1_late`..`tighten5_late`; `none`: not even the `tightens` or `opens` the app finds, nor suggested. Earlier files' shape words among the `extras` move here |
+| `link_next` | how the next corner follows: `into` / `and` (in the same call, said so), `none` (a call of its own); not set: `into` a tighter corner, `and` to one as fast or faster (snow, and calls with earlier rules: by the distance between them) |
+| `cut` | `dont_cut` (DC), `cut`, `small_cut`, `big_cut`, `cut_in`; `none`: none of them, so the app stops suggesting `dont_cut`. Earlier files' `dont_cut: true` reads as `cut: "dont_cut"` |
 | `pre` | the co-driver's words **before** the corner, in order ("caution, brake, right 4"): rows of the game's `DT_PacenoteTokens_EA` |
 | `extras` | the words **after** the corner, the corner's shape first (`Tightens`, `OverCrest`, `AtJunction`, `OnGravel`, ...; list in `src/acr_map_generator/core/pacenote_words.py`). A warning here (`Brake`, `Caution`) is an early call for the corner after ("right 4, brake, into left 3", as the game's own stages do). Files written before `pre` had every word here: on reading, `Caution`, `Brake`, `HeavyBrake` and `Handbrake` move to `pre`, as they were said. A file keeps `"pre": []` when a warning is put after the corner on purpose |
-| `no_words` | no words at this corner, also where the app finds a crest or a jump. An edit with no `pre`, `extras` or `no_words` leaves the automatic words |
-| `delete` | no call here (a corner, or a crest found on a straight) |
+| `no_words` | no words at this corner, also where the app finds a crest, a jump or a new surface. An edit with no `pre`, `extras` or `no_words` leaves the automatic words |
+| `delete` | no call here (a corner, or a crest or new surface found on a straight), nor a word suggested here |
 | `add` | a call where none was found: a corner (`severity`, and `direction` when the grade has a side; it spans 10 m either side), or words alone with no `severity` (`extras` needed; it spans 4 m either side) |
 
 A call moved in the app is a `delete` where it was found and an `add` where it was dropped. In the app, each change
 goes into `<stage>.pacenotes.~draft.json` (the build does not read it) until the project's Save (Ctrl+S) puts it in
 `<stage>.pacenotes.json`, the edits the build uses; Ctrl+Z undoes a change. The stage's other versions of its calls are in
 the same file: `"name"` is the one in use, whose `"edits"` the build reads, `"others"` the rest (each `{"name": "Automatic",
-"crests": true, "edits": [...]}`), `"at"` the place of the one in use in the app's list. The named versions an earlier
+"crests": true, "rules": 2, "edits": [...]}`), `"at"` the place of the one in use in the app's list. The named versions an earlier
 app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not read, and a project exported as a zip
 leaves them out; to use one, copy its content into `<stage>.pacenotes.json`. A `"based_on"` key an earlier app wrote
 is ignored. `"memo"` is the stage's note before the stage (4 · Pacenotes, at most 600 characters), the same for

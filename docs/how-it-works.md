@@ -230,16 +230,44 @@ as extra corners. Runs with a radius under 400 m over a ±5 m window that turn a
 in calls changed by hand before 0.10.0, which stay as they were): on the game's own stages this finds 98 % of the calls,
 90 % of the 6s instead of 22 %. Gentle bends one way and the other, less than 20 m apart, are called as kinks, and the
 gentlest bends flat; the game's authors call these 6 as often as flat. Severity
-comes from sqrt(turn°) / min radius, with cut points calibrated against stock ACR calls; hairpins and squares are
-detected separately. Corners less than 40 m apart are linked into one call, at most 4 per call, and none more than
+comes from sqrt(turn°) / min radius, with cut points calibrated against stock ACR calls (the tarmac and gravel stages;
+snow keeps the earlier ones); hairpins are
+detected separately: 130° or more under a 17.5 m radius, or 120° under 12 m (snow and earlier calls: 125° under 20 m). Corners less than 22 m apart (40 m on snow) are linked into one call, at most 4 per call, and none more than
 150 m past the read point. The builder walks a call's corners along the built road, so a long chain drifts onto the
-wrong bends. A straight of 40 m or more adds a distance call, and calls are read 90 m before the corner.
+wrong bends. A straight as long or longer adds a distance call, and calls are read 90 m before the corner.
 
 Crests and jumps come from the road's heights: the grade lost over 15 m either side, and a speed estimated from the
 bends and the surface, give the share of its weight the car would lose there (v² · dg / (15 m · g)). From 0.40 it is a
-crest, from 0.55 "jump, maybe", from 0.65 a jump. On the game's own stages this tells the called crests from the others
-better than the shape alone, but the game's authors call few of them and by feel, so it is a first version to look
-through, not a copy of theirs.
+crest, from 0.55 "jump, maybe", from 0.65 a jump. That finds only the sharpest, so on tarmac and gravel the same measure
+over 35 m either side adds the longer ones from 0.11, all "over crest". On the game's own tarmac and gravel stages about
+7 in 10 of the crests found are called, and 4 in 10 of the called ones are found: a first version to look through, not a
+copy of theirs.
+
+A corner on tarmac or gravel that keeps at least half its tightest curvature for 90 m is "long": 7 in 10 of those are
+long or very long on the game's stages. A 1 to 6 whose second half turns 15° more than its first "tightens", and one
+that turns 15° less there "opens": 93 % and 79 % of those are called so by the game, which says it of smaller
+differences too. Its number is then that of the first half, as in the game's "left 4, tighten 2": the word says the
+rest. Where the end is two numbers tighter or more it is told ("left 4, tighten 2"), and a corner that opens by two
+numbers or more is two ("left 2 and left 4"). The halves are those of the corner without its easy way in and out (less
+than 30 % of its tightest curvature). From 10°, or where its shape says so in another way, it is only marked `?` in
+the app, to accept or not: about 7 in 10 of those are called so. "Don't cut" is offered the same way where the last
+build has something solid (a guardrail, a wall, a rock, a trunk) within 30 cm of the road's edge on the inside of a
+hairpin or a 1 to 4.
+
+"On gravel" and "on asphalt" are said where the stage's surface goes from one to the other for 20 m or more, in the
+corner there or alone. Three more words are only offered, with what was measured (export/road_hints.py): "narrows" and
+"widens" where the road loses or gains 2.5 m and its narrow side is 5.5 m or less, and "bad camber" where a corner
+slopes 7 % or more to the outside (not within 50 m of a place where the terrain shows no clear road bed under the
+line). The game's own tarmac and gravel stages have about 80 such places in 187 km and it calls 13 of them so: the
+measure tells where to look, not what to say. They are worked out for the app only, and are not in the Stage IR.
+
+Calls changed by hand under earlier rules keep the rules they were made with ([stage-format.md](stage-format.md), `"rules"`); a new automatic version of the calls uses the latest, and **Update, keep my changes** makes one with the
+changes carried over (export/pacenotes.py `carry_edits`): each stays on its corner, a corner added by hand that is found
+now is not called twice, and where two corners are one now the app says so.
+
+How corners follow each other, on tarmac and gravel: "into" a corner tighter than the one before, "and" to one as fast or
+faster, which is so in 85 % of the game's own; corners 22 m apart or more have their distance said instead, 40 m at least,
+one of those the co-driver has. A corner that starts a call only because the one before was full keeps its word.
 
 SS8 section, checked by the builder against the built road: the first version (10° minimum, unbounded chains) had
 2 of 145 calls on the wrong bend, both in one 8-corner chain. Now there are 60 calls, 70 corners (at most 2 per call)

@@ -181,7 +181,7 @@ Ignored by the build (kept for ACRMG's own use): `structures`, `links`, `validat
 |---|---|
 | `call`, `subcall` | ordering: `call` increases along the route, `subcall` orders the parts of one call (from 1) |
 | `gate_distance` | where the call is read, on the **`gates[].distance` scale** (not from the start line), typically 50–150 m before the corner |
-| `kind` | `corner`, `note`, `distance` or `finish`. A `note` is words alone with no corner (`pre` / `extras`, e.g. "caution, jump", "keep middle"), added by hand or a crest found on a straight; it has the span fields and may carry a `link`, but no `direction`, `severity` or `modifiers`. The builder writes it as a row of its words at its span |
+| `kind` | `corner`, `note`, `distance` or `finish`. A `note` is words alone with no corner (`pre` / `extras`, e.g. "caution, jump", "keep middle"), added by hand, or a crest or a new surface found on a straight; it has the span fields and may carry a `link`, but no `direction`, `severity` or `modifiers`. The builder writes it as a row of its words at its span |
 | `direction`, `severity` | corners: `left` / `right`; `"6"` (fastest) … `"1"`, `"square"`, `"hairpin"` |
 | `distance_call_m` | distances: the spoken distance (20 / 30 become "And", 40+ become DistNN) |
 | `pre` | corners, optional: words the co-driver says before the corner (the edit's `pre`, as chosen; mostly `Caution`, `Brake`, `HeavyBrake`, `Handbrake`, as in the game's own stages); `extras` then holds the words after it, the corner's shape first. The builder writes them before the corner, after the conjunction ("Into Caution Right3") |
@@ -189,7 +189,7 @@ Ignored by the build (kept for ACRMG's own use): `structures`, `links`, `validat
 | `modifiers` | optional, after the corner in this order: `plus` / `minus`, its length (`short`, `long`, `very_long`), how it changes (`tightens`, `tightens_late`, `opens`, `opens_late`, `tighten1`..`tighten5`, then `late` for "tightens two late"), then a cut (`dont_cut`, `cut`, `small_cut`, `big_cut`, `cut_in`); the builder's `config/pacenote-map.toml` maps them |
 | `distance_m` | optional, metres from the start line (report only) |
 | `corner_start_gate`, `corner_end_gate` | corners: the corner's span on the gate scale. The fork places the row there instead of searching the geometry; without them it walks the road from the read point |
-| `extras` | corners, optional: more of the game's co-driver words after the corner (`DT_PacenoteTokens_EA` row names, from `[[pacenotes.edits]] extras`, or a crest or jump found there). The builder writes them as they are, after the corner's modifiers ("Right3 Tightens OverCrest") |
+| `extras` | corners, optional: more of the game's co-driver words after the corner (`DT_PacenoteTokens_EA` row names, from `[[pacenotes.edits]] extras`, or a crest, a jump or a new surface found there). The builder writes them as they are, after the corner's modifiers ("Right3 Tightens OverCrest") |
 | `corner_start_m`, `corner_end_m`, `angle`, `min_radius_m` | corners: the same span from the start line, and the measured turn and radius (report only) |
 
 Without spans, the builder finds each corner by walking the built road from the read point. A corner it doesn't see

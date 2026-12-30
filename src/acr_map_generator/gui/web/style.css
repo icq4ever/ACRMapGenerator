@@ -931,6 +931,7 @@ body.notes-drive #v3-mode-orbit, body.notes-drive #v3-mode-drive { display: none
   font: 700 11px/16px system-ui, "Segoe UI", sans-serif; white-space: nowrap; transform: translate(-50%, -50%);
   width: auto !important; height: auto !important; cursor: pointer; }
 .note-label.edited { border-style: dashed; border-color: #ffd400; }
+.note-label.maybe { opacity: 0.8; border-color: #90a4ae; }
 .note-popup { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .note-popup .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .note-words-box { display: flex; flex-direction: column; gap: 4px; }
@@ -943,6 +944,7 @@ body.notes-drive #v3-mode-orbit, body.notes-drive #v3-mode-drive { display: none
 .note-corner { display: grid; grid-template-columns: repeat(3, 124px); gap: 6px; align-content: start; }
 .note-corner select { width: 100%; }
 .note-corner button { grid-column: span 2; }
+.note-corner button.one { grid-column: span 1; }
 .word-zone { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; padding: 4px; min-height: 64px;
   border: 1px dashed var(--line); }
 .word-zone.over { border-color: var(--accent); background: var(--sel); }
@@ -1205,6 +1207,9 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
   padding: 4px 6px; resize: vertical; }
 #notes-versions { margin: 8px 0; }
 #notes-versions[hidden] { display: none; }
+#notes-older { margin: 0 0 6px; }
+#notes-older[hidden] { display: none; }
+#notes-older button { margin-top: 4px; }
 #notes-versions-list { list-style: none; margin: 4px 0 6px; padding: 0; border: 1px solid var(--line); overflow: hidden; }
 #notes-versions-list li { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
 #notes-versions-list li + li { border-top: 1px solid var(--line); }

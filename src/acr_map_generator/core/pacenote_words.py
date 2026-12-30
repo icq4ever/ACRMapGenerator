@@ -10,6 +10,10 @@ below go after them. Calls are written and read as the game shows and says them:
 
 from __future__ import annotations
 
+# the rules of the automatic calls (export/pacenotes.py): 0 no crests nor gentle bends (before 0.10.0), 1 those of
+# 0.10.0 (crests, gentle bends), 2 grades, crests and long corners from the game's tarmac and gravel stages
+RULES = 2
+
 # The corner grades (the game's Directions): value -> (label, spoken, game token, has a side). {Dir} is Left or
 # Right; a label gets L or R after it ("2R", "KinkL"); "{dir}" in spoken is left or right. Fastest first.
 GRADES: dict[str, tuple[str, str, str, bool]] = {

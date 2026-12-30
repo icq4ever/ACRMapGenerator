@@ -106,6 +106,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   drawn again only when something changes. A graphics card that falls behind draws the view less sharp while it moves,
   and sharp once it rests.
 - **Changes to the rally items are quicker on the map**: the stage file is read once for each, not several times.
+- **The automatic calls are closer to the game's own on tarmac and gravel** (4 · Pacenotes): measured on the game's eight
+  tarmac and gravel stages. The grades' limits are set again; a wide bend that turns a lot is a 1 instead of a hairpin,
+  as the game calls it; crests are looked for over a longer stretch of road, so many more are found, called "over
+  crest"; and a corner that stays tight for 90 m or more is called long. A corner's length set back to none stays so.
+  Snow is as it was. Calls already changed by hand keep the automatic calls they had, and the
+  versions' box says so: **Update, keep my changes** makes a version with the new ones and your changes on them (the
+  first one stays), and tells the places to look at by hand, if any. Generate new makes one without your changes.
+- **Corners follow each other as the game says them** (4 · Pacenotes), on tarmac and gravel: "into" a corner tighter than
+  the one before, "and" to one as fast or faster, instead of by the metres between them. Between two calls with no
+  straight the word is said too, where there was silence, and the distance is said from 22 m between corners (as 40 at
+  least), not from 40. The distances shown are those the co-driver has. Build and install again to hear them.
+- **Two corners the same way are two calls** (4 · Pacenotes), on tarmac and gravel, when the road opens between them
+  ("left 3 and left 3"): they were one, with the tighter one's grade.
+- **"Tightens" and "opens" are said** (4 · Pacenotes), on tarmac and gravel: in the corners that turn 15° more, or less, in
+  their second half than in their first. The number is the one of the first part ("4 tightens"). A corner that ends two
+  numbers tighter or more says to which ("4 tightens 2"), and one that opens so much is two ("2 and 4"). Set back to
+  "opens / tightens" in the call's box, a corner says neither.
+- **Corners that may tighten or open are suggested** (4 · Pacenotes): marked `?` on the map, as the hairpins that may be
+  open ones are. The call's box has a button that says it and one that says no. On tarmac and gravel only: about 7 in 10
+  of them are called so on the game's own stages, so the app does not say it by itself.
+- **"On gravel" and "on asphalt" are said where the road changes** (4 · Pacenotes) from tarmac to gravel or back, in the
+  corner there or by themselves on a straight.
+- **More words are suggested** (4 · Pacenotes), on tarmac and gravel: "narrows" and "widens" by the road's edges, and "bad
+  camber" where a corner tilts to the outside. Marked `?` on the map, also where there is no call, with what was measured.
+  None is said until it is accepted: the game does not say most of them on its own stages.
+- **"Don't cut" is suggested where something stands at the road's edge** (4 · Pacenotes): marked `?` too, in hairpins and
+  1s to 4s with a guardrail, a wall, a rock or a trunk within 30 cm of the edge on the inside. It goes by the last build
+  (6 · Build), so a stage not built yet has none.
 
 ### Fixed
 

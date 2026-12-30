@@ -38,6 +38,7 @@ from .map_views import (
 from .pacenotes import (
     change_pacenote_edits,
     discard_pacenote_draft,
+    pacenote_carried,
     pacenote_draft,
     pacenote_guess,
     pacenote_view,
@@ -65,6 +66,7 @@ __all__ = [
     "ir_scenery",
     "ir_view",
     "land_cover_view",
+    "pacenote_carried",
     "pacenote_draft",
     "pacenote_guess",
     "pacenote_view",

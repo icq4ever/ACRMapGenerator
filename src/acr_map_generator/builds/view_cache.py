@@ -90,13 +90,26 @@ def ir_origin(path: Path) -> tuple[float, float]:
 def ir_variants(path: Path) -> list[dict]:
     """The variants a Stage IR lists (its stage.json's "variants"), kept until the file is written again: they come at
     its end, and each change of a variant's pacenotes asks for them."""
+    return _ir_kept(path)[0]
+
+
+def ir_close(path: Path) -> dict | None:
+    """What stands close to the road's edge in a Stage IR (export/close_objects.py), kept as its variants are: each
+    change of the pacenotes asks for it."""
+    return _ir_kept(path)[1]
+
+
+def _ir_kept(path: Path) -> tuple[list[dict], dict | None]:
     at = path.stat()
-    return _ir_variants(path, at.st_mtime_ns, at.st_size)
+    return _read_ir(path, at.st_mtime_ns, at.st_size)
 
 
 @lru_cache(maxsize=16)
-def _ir_variants(path: Path, _mtime_ns: int, _size: int) -> list[dict]:
-    return json.loads(path.read_text(encoding="utf-8")).get("variants") or []
+def _read_ir(path: Path, _mtime_ns: int, _size: int) -> tuple[list[dict], dict | None]:
+    from ..export.close_objects import close_objects
+
+    ir = json.loads(path.read_text(encoding="utf-8"))
+    return ir.get("variants") or [], close_objects(ir, path.parent)
 
 
 def overlay(
