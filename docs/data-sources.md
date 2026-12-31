@@ -174,13 +174,12 @@ elevation, orthophotos and aerial LiDAR. Its answer (December 2026):
   data, it would need the export review as well.
 - **Credit**: NGII (국토지리정보원) named where users see it.
 
-So, until this is cleared:
+I am going to ask whether ACRMG's stages need the publication review, the export permission review or both. Until that is
+answered, these are not allowed:
 
-- No NGII data, nor anything made from it, in this repository, its tests, examples or installers.
-- No provider for it: ask NGII first what "developed with" covers (test data too?).
-- A stage made from it is not shared: its Stage IR and stage pack hold the terrain with its real position and heights.
-
-Not clear yet: whether one stage needs both reviews.
+- NGII data, or anything made from it, in this repository, its tests, examples or installers.
+- A provider for it. What "developed with" covers (test data too?) has to be asked as well.
+- Sharing a stage made from it: its Stage IR and stage pack hold the terrain with its real position and heights.
 
 ## Aerial imagery
 
