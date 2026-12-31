@@ -161,8 +161,8 @@ The app has no source for Korean data: a stage there uses the worldwide data. Th
 Information Institute (NGII) is 90 m, coarser than Copernicus; finer elevation, point clouds and georeferenced orthophotos
 fall under the national spatial data security rules (surveyed 2026-12-19).
 
-The result of our inquiry to NGII, an institute of the Ministry of Land, Infrastructure and Transport (국토교통부), about its
-elevation, orthophotos and aerial LiDAR (answered in December 2026):
+I asked NGII, an institute of the Ministry of Land, Infrastructure and Transport (국토교통부), about using its
+elevation, orthophotos and aerial LiDAR. Its answer (December 2026):
 
 - **Use**: allowed, commercial or not, with the source named. Individuals may apply for the aerial LiDAR too.
 - **Distribution** of what is made from it, free or paid: a publication review first (Act on the Establishment and
