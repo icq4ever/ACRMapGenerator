@@ -4,7 +4,8 @@ land_cover the builder draws each class in its own game texture (builder/docs/st
 
 One grid over the collision mesh, in the IR's frame as the ground bake: x = easting - origin, z = origin - northing,
 so the first row is the north edge (min_z). Two things are changed on the way: the cells beside the drawn road have no
-class, so a field does not start on the verge (the builder has nothing else that keeps it off there), and an area too
+class, so a field does not start on the verge (the builder has nothing else that keeps it off there; sealed and unsealed
+ground goes up to the road), and an area too
 small to be drawn goes to what is around it.
 
 No folder where there is no map: no source serves the stage, its server did not answer, or nothing of it is near.
@@ -25,6 +26,7 @@ from ..core.files import beside
 
 SCHEMA = "land_cover/1"
 FLOOR = {"forest_broadleaf": "forest"}  # a class -> the one whose ground it is drawn with
+UP_TO_ROAD = ("sealed", "unsealed")  # but these: a street's side has no grass between them and the road
 ROAD_M = 2.0  # m from the drawn road (side roads too) without a class
 MIN_M2 = 30.0  # an area smaller than this goes to its surroundings
 SAMPLE_M = 0.5  # m between the points that stand for a road triangle: the distance to it is out by under 2 cm
@@ -56,6 +58,14 @@ def _near(points: np.ndarray, shape: tuple[int, int], cell: float, reach: float)
             at &= np.hypot((x + 0.5) * cell - points[:, 0], (y + 0.5) * cell - points[:, 1]) <= reach
             out[y[at], x[at]] = True
     return out
+
+
+def _up_to_road(town: np.ndarray, beside: np.ndarray, cell: float) -> np.ndarray:
+    """The cells of UP_TO_ROAD beside the road that go on further out: the others are the road itself, a little wider or
+    beside where it is drawn."""
+    further = ndi.binary_opening(town & ~beside, np.ones((3, 3)))
+    near = ndi.binary_dilation(further, np.ones((3, 3)), iterations=int(np.ceil(ROAD_M / cell)) + 1)
+    return town & near
 
 
 def _drop_small(grid: np.ndarray, cells: float) -> np.ndarray:
@@ -166,6 +176,7 @@ def write_land_cover(area: Area, out: Path, ox: float, oy: float, pos: np.ndarra
     names = [n for n in meta["classes"] if n not in FLOOR]
     grid = np.array([names.index(FLOOR.get(n, n)) for n in meta["classes"]], np.uint8)[grid]
     beside = _near(_road_points(pos, road) - (min_x, min_z), grid.shape, cell, ROAD_M)
+    beside &= ~_up_to_road(np.isin(grid, [names.index(n) for n in UP_TO_ROAD if n in names]), beside, cell)
     grid[beside] = 0
     grid = _drop_small(grid, MIN_M2 / cell**2)
     grid[beside] = 0  # a short piece of road among the small areas

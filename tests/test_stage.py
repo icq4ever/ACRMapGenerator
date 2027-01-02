@@ -1,10 +1,12 @@
+import tomllib
+
 import numpy as np
 import pytest
 from pyproj import Transformer
 
 from acr_map_generator.core.area import Area
 from acr_map_generator.core.placement import PlacementError, place_timing
-from acr_map_generator.core.stage import TEMPLATE, Stage, StageError, parse_stage
+from acr_map_generator.core.stage import ROADSIDE_TOGGLES, TEMPLATE, Stage, StageError, parse_stage
 from acr_map_generator.core.surfaces import SURFACES, code_materials, mesh_codes
 
 VALID = """
@@ -213,6 +215,7 @@ def test_look_keeps_other_roadside_keys():
 
     text = VALID + "\n[roadside]\nenabled = true\nwalls = false\nditch_depth_m = 0.3\n"
     want = {"road_look": {}, "guardrails": True, "parapets": True, "ditches": True, "walls": False, "rockfaces": True}
+    want["pavements"] = want["railings"] = True
     assert read_look(text) == want | {"road_lines": True, "advanced": ADVANCED_DEFAULTS}  # a kind not written: on
     text = set_look(text, {"ditches": False})
     rs = parse_stage(text).roadside
@@ -429,7 +432,7 @@ def test_roadside_runs_in_the_stage_file():
     rs = parse_stage(text).roadside
     assert len(rs.runs) == 2 and not rs.ditches and read_look(text)["guardrails"]
     # every kind unticked: the runs placed are still built ([roadside] stays enabled); none left, it goes off
-    none = {k: False for k in ("guardrails", "parapets", "ditches", "walls", "rockfaces")}
+    none = {k: False for k in ROADSIDE_TOGGLES}
     text_off = set_look(text, none)
     assert parse_stage(text_off).roadside.enabled
     assert not parse_stage(set_roadside_runs(text_off, [])).roadside.enabled
@@ -523,3 +526,19 @@ def test_a_gravel_ditch_beside_a_dirt_road_is_drawn_in_its_soil():
         assert textured[f"ditch_{lining}"]["road_edge_ground"] == soil, style
         assert textured[f"ground_{lining}_tile_m"] > 0
         assert code not in textured["road_edge_open_codes"]  # a lining, not the ground beside it
+
+
+def test_railings_an_older_stage_file_does_not_name_are_as_its_guardrails():
+    from acr_map_generator.core.stage import RoadsideConfig, read_look, set_look, set_roadside_runs
+
+    off = "".join(f"{k} = false\n" for k in ROADSIDE_TOGGLES if k != "railings")
+    older = f"[roadside]\nenabled = false\n{off}"
+    run = {"kind": "wall", "side": "left", "start": [1.0, 42.0], "end": [1.001, 42.0]}
+    undone = set_roadside_runs(set_roadside_runs(older, [run]), None)
+    assert tomllib.loads(undone)["roadside"]["enabled"] is False
+    on = f"[roadside]\nenabled = true\n{off}"
+    assert (
+        not read_look(on)["railings"] and tomllib.loads(set_look(on, {"walls": False}))["roadside"]["enabled"] is False
+    )
+    assert not RoadsideConfig(enabled=True, guardrails=False).railings and RoadsideConfig(enabled=True).railings
+    assert RoadsideConfig(enabled=True, guardrails=False, railings=True).railings

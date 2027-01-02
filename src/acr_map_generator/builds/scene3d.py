@@ -115,11 +115,12 @@ def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
     [x, y, z, qx, qy, qz, qw, sx, sy, sz] (IR coordinates). None when the IR places none. With variants, the own rally day
     items of the drive shown are there too (`drive_objects`, #512): the full stage's, from the main stage.json, or
     those of the variant whose stage.json is `drive`."""
+    from ..export import bridge_under
     from ..export import roadside as rs
     from ..export.rally_objects import PREFIX as RALLY
 
     kinds = (RALLY, rs.GUARD_TEMPLATE, rs.WALL_TEMPLATE, rs.PARAPET_TEMPLATE, rs.BLOCK_TEMPLATE, rs.ROCK_TEMPLATE,
-             rs.LINE_TEMPLATE)  # fmt: skip
+             rs.LINE_TEMPLATE, rs.RAILING_TEMPLATE, bridge_under.TEMPLATE)  # fmt: skip
     obj = ir.get("objects") or {}
     own = ((ir if drive is None else drive).get("drive_objects") or {}).get("instances", [])
     pieces: dict[str, list] = {}
@@ -140,7 +141,10 @@ def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
 
 def _drawn_as(template: dict) -> dict | None:
     """The game's mesh a template is drawn with, for the 3D view: {mesh, materials (one per slot, None: its own), at: its
-    place in the template's frame, as a piece's}. None without one, and for a spectator: the pose is an animation's."""
+    place in the template's frame, as a piece's}; mesh None: the template's own, in a material of the game's. None without
+    one, and for a spectator: the pose is an animation's."""
+    if own := template.get("acr_material"):
+        return {"mesh": None, "materials": [own], "at": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1]}
     r = template.get("acr_render")
     if not r or any(m and "/DA_" in m for m in r.get("materials") or ()):
         return None

@@ -243,7 +243,7 @@ class _Placer:
             k = (s >= r["from_m"] - 1.5) & (s <= r["to_m"] + 1.5)
             if r["kind"] in LINE_KINDS and (r.get("offset_m") or 0) > CLEAR_LINE:
                 self.far[r["side"]] |= k
-            elif r["kind"] in ("guardrail", "parapet", *LINE_KINDS):
+            elif r["kind"] in ("guardrail", "parapet", "railing", *LINE_KINDS):
                 self.rail[r["side"]] |= k
             elif r["kind"] in ("wall", "rockface"):
                 self.solid[r["side"]] |= k

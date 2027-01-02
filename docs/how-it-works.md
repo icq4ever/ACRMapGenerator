@@ -112,6 +112,21 @@ Wherever the longitudinal grade between samples exceeds 25%, nearby steep steps 
 and the profile is replaced by a straight span. Spans are recorded as `structures` (10 on SS8), and the same
 height fill is applied to the road band of the terrain mesh. Max grade after repair: 10%.
 
+**The space under a bridge is open** in the Stage IR's mesh (`export/bridge_gap.py`), where the ground is at least 2 m
+below the road, all across, for 6 m or more. The road's band there is a slab 0.8 m thick, with an underside and sides
+(surface code `BridgeDeck`, drawn as concrete), its verges level with the road; what is placed on them, up to 0.35 m beyond, stands on
+the deck. The terrain model's own ground, the river
+or the valley, runs on below it and comes up to the road at both ends. A culvert, a pier or an island in the terrain
+model keeps the ground up to the road, and so does a place where the stage passes under its own bridge. The water
+is ground.
+
+**What carries a bridge** of 20 m or more, 2.5 m or more over the ground, is drawn under it (`export/bridge_under.py`):
+the piers and arches whose faces the point cloud shows (`process/bridge_spans.py`), arches in light stone, piers alone in
+concrete. They are looked for below the railings or walls measured on the bridge, so it needs one on at least one side.
+Where the point cloud shows none the deck stands free. They are decor, without collision. A pier that would stand in the
+stage where it passes under its own bridge is left out, and so are arches less than 6 m over it. A build that cannot fetch
+the point cloud, with the roadside placed by hand, goes on without measuring them.
+
 ## Fine terrain corridor
 
 The base DTM (1 m) covers the stage area. The corridor step fetches 0.5 m DTM tiles (256 m, 2 m overlap) within
@@ -142,10 +157,15 @@ beyond, interpolated. Each file is gone through once (`build/terrain/shafts.json
 ## Land cover
 
 Where a country's maps are read (France, Estonia, Spain), every 1 m cell within 280 m of the route gets a class: field,
-meadow, forest, scrub, yard, wetland, or none (water, the road, other open land). The outlines are the map's
+meadow, forest, scrub, yard, wetland, sealed or unsealed ground, or none (water, the road, other open land). The outlines are the map's
 (`process/landuse.py`), drawn onto the grid by `process/ground_classes.py`; hedges and rows of trees
 are left out: too narrow for the ground's triangles in the game, they would show here and there only. In France
 several maps lie over each other, woods over the farm parcels ([data-sources.md](data-sources.md#france)).
+
+**A town's ground comes from a picture of what covers it** (France, IGN's CoSIA; within 80 m of the route): what the map
+leaves without a class is "sealed" (streets, car parks, squares) or "unsealed" (gravel, bare earth) where the picture has
+it so, never over the map's water and rock. Sealed and unsealed ground goes up to the road; the other classes stop 2 m
+from it.
 
 **Woods the map misses come from the point cloud** (`process/tree_cover.py`; Spain now): where the map says scrub, bare
 ground or a watercourse and trees over 3 m cover half of the 22 m around, the ground is forest. Nothing is downloaded for

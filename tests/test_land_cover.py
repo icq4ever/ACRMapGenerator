@@ -216,6 +216,39 @@ def test_what_lies_on_top_is_the_providers_level(stage, use):
     assert meta["classes"] == list(land_cover.CLASSES)  # "clear" is the providers' word, not a class of the map
 
 
+class Town:
+    """The ground cover of a town: tarmac from x 1450 on, gravel over y 1100, half a metre more of tarmac."""
+
+    def at(self, x, y):
+        x, y = np.broadcast_arrays(x, y)
+        return np.select([x > 1449.5, y > 1100], [registry.SEALED, registry.UNSEALED], 0).astype(np.uint8)
+
+
+def test_a_towns_ground_only_where_the_map_has_nothing(stage, use, monkeypatch):
+    def land(name, *box):
+        return (name, {"type": "Polygon", "coordinates": [_box(*box)]})
+
+    use({"wood": land("forest", 1400, 900, 1500, 1000), "pond": land(land_cover.CLEAR, 1500, 900, 1550, 950)})
+    landuse.fetch_landuse(stage)
+    gc.build_ground_classes(stage)
+    assert _at(stage, 1470, 1050) == ""  # no ground cover there
+
+    monkeypatch.setattr(gc.groundcover, "load", lambda area: Town())
+    index = gc.build_ground_classes(stage)
+    assert _at(stage, 1470, 1050) == "sealed" and _at(stage, 1300, 1150) == "unsealed" and _at(stage, 1300, 1050) == ""
+    assert _at(stage, 1470, 950) == "forest" and _at(stage, 1525, 925) == ""  # water
+    assert _at(stage, 1449.5, 1050) == "sealed" and _at(stage, 1448.5, 1050) == ""  # half of the cell is enough
+    assert {"sealed", "unsealed"} < set(json.loads(index.read_text(encoding="utf-8"))["area_m2"])
+
+
+def test_a_towns_ground_alone_is_a_map_too(stage, use, monkeypatch):
+    use({})
+    landuse.fetch_landuse(stage)
+    monkeypatch.setattr(gc.groundcover, "load", lambda area: Town())
+    gc.build_ground_classes(stage)
+    assert _at(stage, 1470, 1050) == "sealed"
+
+
 def test_water_alone_makes_no_map(stage, use):
     use({"pond": (land_cover.CLEAR, {"type": "Polygon", "coordinates": [_box(900, 900, 1000, 1000)]})})
     landuse.fetch_landuse(stage)
@@ -275,7 +308,7 @@ def alone(stage, monkeypatch):
     """The stage with every other step done: a build runs the two here only."""
     m = manifest.load(stage.area)
     steps = m.setdefault("steps", {})
-    before = pipeline._closure(["reach", "imagery", "pointcloud"])
+    before = pipeline._closure(["reach", "imagery", "groundcover", "pointcloud"])
     for step in pipeline.STEPS:
         if step.name in before and step.optional(stage):
             steps[step.name] = {"fingerprint": pipeline._fingerprint(stage, step, steps)}
@@ -441,7 +474,7 @@ def test_every_class_has_its_colour_and_its_words():
 
     names = [n for n in land_cover.CLASSES if n]
     assert land_cover.CLASSES[0] == "" and sorted(COVER_COLOURS) == sorted(names) == sorted(
-        {*gc.ORDER} - {land_cover.CLEAR}
+        {*gc.ORDER, *gc.TOWN.values()} - {land_cover.CLEAR}
     )
     for code in ("en", "ko"):
         f = PKG / "gui" / "web" / "locales" / code / "map.json"

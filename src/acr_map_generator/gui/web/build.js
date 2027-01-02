@@ -162,7 +162,7 @@ function drawRoadside() {
   const { o, res } = build.looks || {};
   if (!o || state.stage !== o) return;
   const r = res.stages[o.label];
-  const on = Object.values(ROADSIDE).filter((d) => r[d.key]);
+  const on = Object.entries(ROADSIDE).filter(([k, d]) => k !== "dropped_kerb" && r[d.key]).map(([, d]) => d); // one toggle with the pavements
   const kind = (d) => Object.keys(ROADSIDE).find((k) => ROADSIDE[k] === d);
   const names = on.map((d, i) => (i ? d.plural.toLowerCase() : d.plural));
   const list = names.length > 1 ? t("build.roadside.list", { items: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : names[0];
@@ -251,7 +251,7 @@ function renderBuilt(v, fit) {
 
 // Build lists the build's own steps; the data steps (fetched in Route: pipeline.FETCH_STEPS, the same list) are one row,
 // "data". A step that waits for its server is no reason to fetch
-const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "ground_classes", "centreline", "scenery", "tree_heights"];
+const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "groundcover", "ground_classes", "centreline", "pavements", "scenery", "tree_heights"];
 function buildRows(rows) {
   const data = rows.filter((r) => FETCH_STEPS.includes(r.step) && r.state !== "n/a");
   const ok = data.every((r) => r.state === "ok" || r.waiting);

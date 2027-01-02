@@ -26,6 +26,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Vegetation height in Catalonia and the rest of Spain (1 m) | made by the app from the classified point cloud above | as the point cloud's |
 | Tree height elsewhere (about 1 m, estimated from satellite images, not measured) | Canopy Height Maps v2, Meta and World Resources Institute (AWS) | CC BY 4.0 |
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
+| Sealed and unsealed ground in France (behind the kerbs of pavements, streets, car parks, squares) | IGN CoSIA, 20 cm, told from the aerial photos by a neural network | Etalab Licence Ouverte 2.0 (mainland France and Corsica; edition 2021-2023, else 2017-2020) |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Land cover in Spain (fields, orchards and vineyards, meadows, forest, scrub, yards, wetland) | SIOSE AR, reference year 2017 (IGN and the regions), and the crops farmers declare in SIGPAC (FEGA) | CC BY 4.0, both |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
@@ -74,6 +75,14 @@ outlines, ~4 pts/m²): supported. **Rest of Spain** ([by hand](#spain-files-down
 3 m, 6, ~5 pts/m², LAZ in 1 x 1 km tiles; no direct links, so the user downloads the files,
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
 Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Switzerland** swisstopo ([below](#switzerland)): 5 = all vegetation as the app reads it, 6, 12 pts/m² or more: supported. **Wales**: no point cloud open: trees only, from the canopy height (below).
+
+### Under bridges
+
+The point cloud also shows what carries a bridge of 20 m or more: a laser looking at it from the side hits its piers and
+the walls over its arches, in one upright plane on each side (`process/bridge_spans.py`). Points low down in that plane
+are a pier, the lowest ones between two piers draw the arch. A pier few points show is found by the even distance of the
+others, and an arch that was not seen is taken as the nearest one. Bushes, whose points are not in a plane or stay low, are
+left out. Where nothing is seen, as under many bridges whose sides the laser did not look at, nothing is drawn.
 
 ### Trees without a point cloud
 

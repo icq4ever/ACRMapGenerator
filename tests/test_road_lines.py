@@ -104,3 +104,11 @@ def test_changing_the_painted_lines_makes_the_stage_ir_stale(example_location):
     text = (stages / "t.toml").read_text(encoding="utf-8")
     (stages / "t.toml").write_text(text + "\n[road_lines]\nenabled = false\n", encoding="utf-8")
     assert step.params(stage_mod.load_stage("x_t")) != before
+
+
+def test_no_edge_line_along_a_kerb():
+    cl, hw = straight()
+    paved = {"left": np.arange(len(cl)) < 50, "right": np.zeros(len(cl), bool)}
+    lines = rl.plan_lines(cl, hw, "TarmacSmooth", RoadLinesConfig(), paved=paved)
+    assert not lines.left[:50].any() and lines.left[50:].all() and lines.right.all()
+    assert (lines.centre == rl.STYLE["dashed"]).all()

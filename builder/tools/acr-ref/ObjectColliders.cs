@@ -92,6 +92,11 @@ internal sealed class RoadProbe
         MaxPen = cfg.Num("road", "max_penetration_m") * 100; HMin = cfg.Num("road", "car_height_min_m") * 100; HMax = cfg.Num("road", "car_height_max_m") * 100;
     }
 
+    /// fork extension: how low stage-check looks for what is drawn in the road, cm. In an IR stage a bridge's piers and
+    /// arches come up to its deck's underside, 0.8 m under the road, on a banked one 0.4 m under the height of the centreline
+    /// at the higher edge: what stands in the road is above it too.
+    public double DrawnFrom(bool fromProducer) => fromProducer ? Math.Max(HMin, -30) : HMin;
+
     public bool OnRoadSurface(double x, double y) => _surfaces.At(x / 100, y / 100) is { } s && _roadSurfaces.Contains(s);
 
     /// Depth inside the corridor of a point (plus radius), counted only within [z + hMin, z + hMax] and over road surface.

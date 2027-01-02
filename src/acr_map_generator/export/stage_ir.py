@@ -174,6 +174,7 @@ class _Road:
     cf: np.ndarray
     zcorr: np.ndarray
     s: np.ndarray
+    pavements: dict  # per side the pavements along it (process/pavements.Run), the edges at their kerbs
 
     @property
     def props(self) -> dict:
@@ -189,12 +190,15 @@ def _read_road(stage: Stage) -> _Road:
     cl = np.array(feat["geometry"]["coordinates"])  # projected E, N, Z (road deck height)
     n = len(cl)
     from ..process.centreline import stage_edges
+    from .roadside import stage_pavements
 
-    hl, hr = stage_edges(stage, feat)  # as measured, or drawn by hand
+    s = arc_length(cl)
+    # as measured, or drawn by hand; at the kerb along a pavement
+    pavements, (hl, hr) = stage_pavements(stage, cl, s, stage_edges(stage, feat))
     hw = (hl + hr) / 2  # the road's width / 2, for the start's checks
     cf = np.array(props.get("crossfall", np.zeros(n)))
     zcorr = np.array(props.get("z_correction_m", np.zeros(n)))
-    return _Road(feat, cl, hl, hr, hw, cf, zcorr, arc_length(cl))
+    return _Road(feat, cl, hl, hr, hw, cf, zcorr, s, pavements)
 
 
 @dataclass
@@ -378,6 +382,7 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
     rs_plan = None
     if stage.config.roadside.built:  # turned on, or runs placed (built whatever kind is ticked)
         from ..process.junctions import side_road_lines
+        from ..process.pavements import load_guards, load_pavements
         from .roadside import plan_roadside, runs_in_metres
 
         placed = None  # by the rules, unless the stage file lists where they go (the app's Terrain step)
@@ -399,6 +404,9 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
             rock_at=rock_at,
             tarmac=np.array([SURFACES[x].category == "Tarmac" for x in surface]),
             start_m=start,
+            pavements=road.pavements,
+            walked=load_pavements(stage.area),
+            guards=load_guards(stage.area),
         )
         print(f"  roadside (m): {rs_plan.summary() or 'nothing placed'}")
     ground = BankGround(dtm, cl, (road.hl, road.hr))
@@ -414,6 +422,10 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
             m = sum(float(x.sum()) for x in low) * step
             m_g = sum(float((x & (g > 0)).sum()) for x, g in zip(low, grade)) * step
             print(f"  ditch lips held down: {m:.0f} m ({m_g:.0f} m with the ground behind graded)")
+    if rs_plan is not None and rs_plan.pavement is not None:
+        from .terrain_mesh import PavedGround
+
+        ground = PavedGround(ground, cl, (road.hl, road.hr), road.cf, rs_plan.pavement)
     return rs_plan, ground
 
 
@@ -447,7 +459,14 @@ def _terrain_tiles(
         from .road_lines import plan_lines
         from .road_lines import summary as lines_summary
 
-        paint = plan_lines(road.cl, (road.hl, road.hr), surface, stage.config.road_lines, side_road_lines(stage))
+        paint = plan_lines(
+            road.cl,
+            (road.hl, road.hr),
+            surface,
+            stage.config.road_lines,
+            side_road_lines(stage),
+            {k: w > 0 for k, w in rs_plan.paved.items()} if rs_plan is not None else None,
+        )
         print(f"  road lines: {lines_summary(paint, road.cl)}")
     banks = bank_rows(ground, road.cl, (road.hl, road.hr))
     ds = np.gradient(road.s)
@@ -470,6 +489,8 @@ def _terrain_tiles(
         edge_strip=rs_plan.edge_strip_widths() if rs_plan is not None else None,
         road_lines=paint,
         banks=banks,
+        pavement=rs_plan.pavement if rs_plan is not None else None,
+        bridges=[(x["from_m"], x["to_m"]) for x in road.props.get("structures", [])],
         **coarser,
     )
 
@@ -580,10 +601,13 @@ def _objects(
             print(
                 f"  roadside objects: {objects['instances_total']} pieces ({', '.join(sorted(objects['templates']))})"
             )
-        if objects is not None and any("acr_texture" in t for t in objects["templates"].values()):
-            from .concrete_blocks import TEXTURE, write_texture
+        if objects is not None:
+            from . import concrete_blocks, railings
 
-            print(f"  concrete blocks: texture {TEXTURE} ({write_texture(out) / 1024:.0f} KB)")
+            drawn_with = {t.get("acr_texture") for t in objects["templates"].values()}
+            for name, own in (("concrete blocks", concrete_blocks), ("railings", railings)):
+                if own.TEXTURE in drawn_with:
+                    print(f"  {name}: texture {own.TEXTURE} ({own.write_texture(out) / 1024:.0f} KB)")
         write_preview(out / "roadside.geojson", stage.area.crs, rs_plan, lines, cl, hw)
     if stage.config.scenery.enabled or stage.config.planting.trees:
         say_part("scenery")
@@ -625,6 +649,18 @@ def _objects(
                 print(
                     f"  facades: {sc_obj['scenery']['facades']} building pieces, atlas render/facades.dds ({kb:.0f} KB)"
                 )
+    if rs_plan is not None:
+        from ..process.pavements import load_spans
+        from .bridge_under import build_objects as bridge_objects
+        from .scenery import merge
+
+        br_obj, br_mesh = bridge_objects(
+            load_spans(stage.area), cl, hw, road.cf, road.s, dtm, origin, sec.s0, sec.s1, rs_plan.pavement
+        )
+        if br_obj is not None:
+            print(f"  under the bridges: {br_obj['instances_total']} with piers or arches")
+            objects = merge(objects, br_obj)
+            glb = {**(glb or {}), **br_mesh}
     say_part("loose stones")
     pe_obj, pe_mesh = _pebbles(stage, road, rs_plan, origin, mesh, runs, menu_surface)
     if pe_obj is not None:
@@ -850,7 +886,9 @@ def export_stage_ir(
     say_part("stage file")
     # Self-checks (same intent as the DR2 exporter's validation block)
     up = []
-    for v in prims.values():
+    for code, v in prims.items():
+        if code == surfaces["bridge"]:  # a deck's underside and sides
+            continue
         a, b, c = pos[v[:, 0]], pos[v[:, 1]], pos[v[:, 2]]
         up.append(np.cross(b - a, c - a)[:, 1] > 0)
     ccw = float(np.concatenate(up).mean())
