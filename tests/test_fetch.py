@@ -190,7 +190,7 @@ def test_too_many_requests_holds_them_all(tmp_path, monkeypatch):
 
     reader = copc.Reader(gap=0.01, merge_gap=-1, workers=3)
     held = []
-    monkeypatch.setattr(reader, "_pause", held.append)
+    monkeypatch.setattr(reader, "_pause", lambda seconds, asked: held.append(seconds))
     server = _Server(bytes(500), slow=0.0, busy=(1,))
     monkeypatch.setattr("requests.get", server.get)
     got = reader.chunks("u", tmp_path, [(i * 100, 100, 1) for i in range(5)])
@@ -203,7 +203,7 @@ def test_a_pause_is_for_every_request(monkeypatch):
     from acr_map_generator.core import copc
 
     reader = copc.Reader()
-    reader._pause(0.2)
+    reader._pause(0.2, time.monotonic())
     t0 = time.monotonic()
     reader._turn()
     assert time.monotonic() - t0 >= 0.19

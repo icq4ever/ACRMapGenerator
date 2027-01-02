@@ -3,10 +3,9 @@ provider that serves COPC.LAZ (IGN LiDAR HD in France; swisstopo, NRCan and othe
 
 A COPC file keeps its points in an octree of compressed chunks with an index, and the server answers HTTP Range
 requests, so only the chunks within a band of the line are read. Requests are spaced `gap` s apart (a provider's
-server limit: IGN takes one a second), up to `workers` of them waiting for their answers at once, neighbouring chunks
-are merged into one request (further apart where the requests are spaced and the connection is fast), and every
-chunk is cached on disk on its own (a line moved reads the chunks it read before from the disk, and asks only for the
-others).
+server limit), up to `workers` of them waiting for their answers at once, neighbouring chunks are merged into one
+request (further apart where the requests are spaced and the connection is fast), and every chunk is cached on disk on
+its own (a line moved reads the chunks it read before from the disk, and asks only for the others).
 
 Points are read as LAS point formats 6 to 10: the first 30 bytes, which they share (x, y, z, intensity, returns,
 classification), whatever comes after (RGB, NIR, waveform). Classes follow ASPRS: 2 is ground.
@@ -21,7 +20,7 @@ import struct
 import threading
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +36,7 @@ MERGE_GAP = 256 * 1024  # bytes: chunks closer than this are fetched in one requ
 # lies between is thrown away: no more than the last of these (bytes), for the server's sake.
 WIDER_GAPS = tuple(n * 1024 * 1024 for n in (0.5, 1, 2))
 LONGEST = 32 * 1024 * 1024  # bytes: a request is not made longer than this to reach a chunk beyond merge_gap
+PATIENCE = 60  # s a request is asked again while the server says they are too many
 SPEED_BYTES = 256 * 1024  # an answer shorter than this does not tell the connection's speed
 HEAD_BYTES = 65536  # header and VLRs (COPC info, LAZ VLR) fit in this
 # A server (the Géoplateforme) sometimes never answers a request (about 1 in 10 at times) while the same one asked again comes
@@ -122,24 +122,33 @@ class Got:
 class Reader:
     """COPC reading for one server: `gap` s at least from one request to the next, whether or not the one before has
     been answered (`workers` at most at once), chunks within `merge_gap` bytes in one, or further apart (_ranges).
-    `https`: files listed as http:// are asked for as https://; what is kept on disk goes by the listed address, so
-    nothing is downloaded again."""
+    `address`: a file's listed address -> the one its parts are asked for at; what is kept on disk goes by the listed one,
+    so nothing is downloaded again."""
 
-    def __init__(self, gap: float = 0.0, merge_gap: int = MERGE_GAP, workers: int = 1, https: bool = False) -> None:
-        self.gap, self.merge_gap, self.workers, self.https = gap, merge_gap, workers, https
+    def __init__(
+        self,
+        gap: float = 0.0,
+        merge_gap: int = MERGE_GAP,
+        workers: int = 1,
+        address: Callable[[str], str] = lambda listed: listed,
+    ) -> None:
+        self.gap, self.merge_gap, self.workers, self.address = gap, merge_gap, workers, address
         self._lock = threading.Lock()
         self._next = 0.0  # no request before this (time.monotonic)
+        self._paused = float("-inf")  # when the last pause began
         self._answers: deque[tuple[int, float]] = deque(maxlen=16)  # the last ones: bytes, s from the first to the last
 
-    def _turn(self) -> None:
-        """Wait for this request's turn."""
+    def _turn(self) -> float:
+        """Wait for this request's turn, and return when it came."""
         while True:
+            check_cancelled()
             with self._lock:
-                wait = self._next - time.monotonic()
+                now = time.monotonic()
+                wait = self._next - now
                 if wait <= 0:
-                    self._next = time.monotonic() + self.gap
-                    return
-            time.sleep(wait)
+                    self._next = now + self.gap
+                    return now
+            time.sleep(min(wait, 0.25))
 
     def _ranges(self, chunks: list[tuple[int, int, int]]) -> list[list[int]]:
         """The byte ranges to ask for: chunks further apart than `merge_gap` in one where that ends sooner, by the
@@ -157,10 +166,13 @@ class Reader:
 
         return min([narrow, *(_merge(chunks, self.merge_gap, wide) for wide in WIDER_GAPS)], key=lasts)
 
-    def _pause(self, seconds: float) -> None:
-        """No request at all for a while: the server says they are too many."""
+    def _pause(self, seconds: float, asked: float) -> None:
+        """No request at all for a while: the server says they are too many. Not again for a request that was `asked`
+        before the last pause began: the pause was for it too."""
         with self._lock:
-            self._next = max(self._next, time.monotonic() + seconds)
+            if asked > self._paused:
+                self._paused = time.monotonic()
+                self._next = max(self._next, self._paused + seconds)
 
     def get(
         self, url: str, cache: Path, rng: tuple[int, int] | None = None, params: dict | None = None, store: bool = True
@@ -207,14 +219,13 @@ class Reader:
         headers = {"User-Agent": USER_AGENT}
         if rng:
             headers["Range"] = f"bytes={rng[0]}-{rng[1] - 1}"
-        if self.https and url.startswith("http://"):
-            url = "https://" + url.removeprefix("http://")
+        url = self.address(url)
         r, err = None, None
-        for attempt, read in enumerate(READS):
-            self._turn()
-            asked = time.monotonic()
+        attempt, refused, since = 0, 0, 0.0  # failed tries; "too many requests" in a row, and since when
+        while attempt < len(READS):
+            asked = self._turn()
             try:
-                r = requests.get(url, params=params, headers=headers, timeout=(10, read))
+                r = requests.get(url, params=params, headers=headers, timeout=(10, READS[attempt]))
             except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as e:
                 r, err = None, e
             if r is not None and r.status_code in (200, 206):
@@ -222,14 +233,18 @@ class Reader:
                     with self._lock:
                         self._answers.append((len(r.content), time.monotonic() - asked - r.elapsed.total_seconds()))
                 break
+            if r is not None and r.status_code == 429:
+                since = since if refused else asked
+                if asked - since >= PATIENCE:
+                    break
+                refused += 1
+                self._pause(5 * min(refused, 3), asked)  # the others too
+                continue
+            attempt, refused = attempt + 1, 0
             if isinstance(err, requests.Timeout) and r is None:
                 continue  # no answer: asked again at once (still `gap` s after the last)
-            back_off = 5 * (attempt + 1)
-            if r is not None and r.status_code == 429:
-                self._pause(back_off)  # the others too
-            else:
-                time.sleep(back_off)  # a dropped connection or a server hiccup
-        else:
+            time.sleep(5 * attempt)  # a dropped connection or a server hiccup
+        if r is None or r.status_code not in (200, 206):
             status = r.status_code if r is not None else repr(err)
             raise RuntimeError(f"point cloud request failed ({status}): {url}")
         return r.content

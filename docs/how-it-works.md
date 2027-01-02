@@ -78,7 +78,7 @@ them are taken from the imagery (54 % -> 42 % on Perafort SS1).
 **Road seen in the point cloud.** In the open the terrain can be ambiguous too: a mown field beside the road is as
 flat as the road. The classified point cloud (IGN LiDAR HD, COPC) has each point's laser **intensity**, and asphalt
 reflects much less than grass. Along the whole route the build reads the chunks within 20 m of the road
-(about 20 to 40 MB per km of road, more on a fast connection, at the service's 1 request per second; cached) and averages the intensity of ground,
+(about 20 to 40 MB per km of road, more on a fast connection; cached) and averages the intensity of ground,
 last-return points into 0.5 m tiles. The search then favours a road-wide strip that is darker than *both* sides
 (asphalt) or lighter than both (gravel); a field edge differs from one side only and earns nothing. On La Fauge SS1
 the share of the centreline more than 4 m from OSM went from 14.3 % to 2.9 %, and at the field of issue #17 the

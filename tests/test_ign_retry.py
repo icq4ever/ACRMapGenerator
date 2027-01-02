@@ -142,4 +142,4 @@ def test_a_dropped_connection_or_a_busy_server_still_waits_before_the_next_try(m
     clock = SimpleNamespace(monotonic=lambda: float(sum(sleeps)), sleep=sleeps.append)
     monkeypatch.setattr(copc, "time", clock)
     assert copc.Reader().get("https://example.invalid/a.copc.laz", tmp_path, store=False) == b"chunk"
-    assert sleeps == [5, 10]
+    assert sleeps[0] == 5 and sum(sleeps) == 10  # one dropped, then the first pause for too many requests

@@ -1,8 +1,10 @@
 """IGN LiDAR HD classified point clouds (COPC.LAZ, 1 km tiles, ~34 points/m²) from the Géoplateforme.
 
 A tile is ~175 MB, so only the chunks near the road are read (core/copc.py). The tile list comes from the WFS layer
-IGNF_LIDAR-HD_METADONNEE:metadata (`url_npl`). The server allows 1 request per second: REQUEST_GAP s between them,
-WORKERS at most waiting for their answers at once.
+IGNF_LIDAR-HD_METADONNEE:metadata (`url_npl`). It gives the download service's addresses (whole files: 10 requests per
+second); parts of files are asked for at the partial download service's (PARTIAL: 200 per second,
+https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/limites-d-usage/),
+REQUEST_GAP s between them, WORKERS at most waiting for their answers at once.
 Licence: Etalab Licence Ouverte 2.0 (attribution: IGN). Notes: devnote/research/2026-11-29-pointcloud.
 """
 
@@ -21,10 +23,17 @@ from ..ign import MAINLAND, TERRITORIES, Territory
 
 WFS_URL = "https://data.geopf.fr/wfs/ows"
 TILE_LAYER = "IGNF_LIDAR-HD_METADONNEE:metadata"
-REQUEST_GAP = 1.1  # s between requests (the server's limit is 1 per second)
-WORKERS = 6  # an answer takes about 4 s, and 15 s are lost where none comes: the next ones do not wait for it
-# the tile list gives http:// addresses, and on 2027-01-02 the server did not answer there at all
-_reader = Reader(gap=REQUEST_GAP, workers=WORKERS, https=True)
+WHOLE, PARTIAL = "://data.geopf.fr/telechargement/", "://data.geopf.fr/chunk/telechargement/"
+REQUEST_GAP = 0.1  # s between requests: far below the server's limit, for its sake
+WORKERS = 6  # an answer can take 4 s, and 15 s are lost where none comes: the next ones do not wait for it
+
+
+def _address(listed: str) -> str:
+    """Where the parts of a file are asked for. https: the list can give http://, where the server may not answer."""
+    return listed.replace("http://", "https://", 1).replace(WHOLE, PARTIAL, 1)
+
+
+_reader = Reader(gap=REQUEST_GAP, workers=WORKERS, address=_address)
 
 
 class IgnLidarHDPointCloud:

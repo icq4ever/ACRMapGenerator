@@ -1,5 +1,6 @@
 """process/pointcloud.fetch_for_scenery: the files the scenery step will read, downloaded with the rest (no network)."""
 
+import threading
 from types import SimpleNamespace
 
 import numpy as np
@@ -140,7 +141,7 @@ def test_an_answer_cut_short_is_asked_again(tmp_path, monkeypatch):
     assert copc.Reader().get("u", tmp_path, (0, 5)) == b"whole"
 
 
-def test_igns_files_are_asked_for_over_https_and_kept_by_their_listed_address(tmp_path, monkeypatch):
+def test_igns_files_are_read_at_the_partial_download_service_and_kept_by_their_listed_address(tmp_path, monkeypatch):
     from acr_map_generator.sources.pointcloud import ign_lidarhd_copc as ign
 
     asked = []
@@ -150,8 +151,108 @@ def test_igns_files_are_asked_for_over_https_and_kept_by_their_listed_address(tm
         return SimpleNamespace(status_code=206, content=b"points")
 
     monkeypatch.setattr("requests.get", get)
-    listed = "http://data.geopf.fr/a.copc.laz"
-    assert ign._reader.get(listed, tmp_path, (0, 6)) == b"points"
-    assert asked == ["https://data.geopf.fr/a.copc.laz"]
-    assert copc._path(tmp_path, listed, (0, 6)).exists()  # as the files read before: not downloaded again
-    assert ign._reader.get(listed, tmp_path, (0, 6)) == b"points" and len(asked) == 1
+    for listed in (
+        "http://data.geopf.fr/telechargement/download/a.laz",
+        "https://data.geopf.fr/telechargement/download/a.laz",
+    ):
+        assert ign._reader.get(listed, tmp_path, (0, 6)) == b"points"
+        assert asked == ["https://data.geopf.fr/chunk/telechargement/download/a.laz"]
+        assert copc._path(tmp_path, listed, (0, 6)).exists()  # as the files read before: not downloaded again
+        assert ign._reader.get(listed, tmp_path, (0, 6)) == b"points" and len(asked) == 1
+        asked.clear()
+
+
+def test_igns_tile_list_is_asked_for_where_it_is(tmp_path, monkeypatch):
+    from acr_map_generator.sources.pointcloud import ign_lidarhd_copc as ign
+
+    asked = []
+    answer = SimpleNamespace(status_code=200, content=b'{"features": []}')
+    monkeypatch.setattr("requests.get", lambda url, **_: asked.append(url) or answer)
+    ign._reader.get(ign.WFS_URL, tmp_path, params={"REQUEST": "GetFeature"})
+    assert asked == [ign.WFS_URL]
+
+
+def _refusing(monkeypatch, until):
+    """A server that refuses every request before `until` (s), 0.1 s each, by a clock that only it and the sleeps
+    move; the times it was asked at."""
+    clock, asked = [1.0], []
+
+    def sleep(s):
+        clock[0] += s + 0.001
+
+    def get(*_, **__):
+        asked.append(clock[0])
+        clock[0] += 0.1
+        return SimpleNamespace(status_code=429 if clock[0] < until else 206, content=b"whole")
+
+    monkeypatch.setattr(copc, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
+    monkeypatch.setattr("requests.get", get)
+    return asked
+
+
+def test_a_server_that_always_refuses_is_given_up_and_the_next_request_is_as_patient(tmp_path, monkeypatch):
+    asked = _refusing(monkeypatch, float("inf"))
+    reader = copc.Reader(gap=0.1)
+    for _ in range(2):
+        asked.clear()
+        with pytest.raises(RuntimeError, match="429"):
+            reader.get("u", tmp_path, (0, 5))
+        assert len(asked) < 10 and copc.PATIENCE <= asked[-1] - asked[0] < copc.PATIENCE + 20
+
+
+def test_a_server_that_refuses_for_a_while_is_waited_for(tmp_path, monkeypatch):
+    _refusing(monkeypatch, 50)
+    assert copc.Reader(gap=0.1).get("u", tmp_path, (0, 5)) == b"whole"
+
+
+def test_one_pause_is_for_all_the_requests_asked_before_it(monkeypatch):
+    clock = [1.0]
+    monkeypatch.setattr(copc, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    reader = copc.Reader(gap=0.1)
+    asked = [reader._turn()]
+    clock[0] = 1.2
+    asked.append(reader._turn())
+    clock[0] = 1.5
+    reader._pause(5, asked[0])
+    clock[0] = 3.0
+    reader._pause(5, asked[1])
+    assert reader._next == 6.5
+
+
+def test_a_cancelled_build_does_not_wait_for_the_end_of_a_pause(monkeypatch):
+    from acr_map_generator import job
+
+    clock, cancel = [1.0], threading.Event()
+
+    def sleep(s):
+        clock[0] += s
+        cancel.set()
+
+    monkeypatch.setattr(copc, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
+    reader = copc.Reader()
+    reader._pause(5, 1.0)
+    token = job._cancel_of.set(cancel)
+    try:
+        with pytest.raises(job.Cancelled):
+            reader._turn()
+        assert clock[0] < 2
+    finally:
+        job._cancel_of.reset(token)
+
+
+def test_only_refusals_in_a_row_use_up_the_patience(tmp_path, monkeypatch):
+    import requests
+
+    clock, answers = [1.0], [429, None, 429, 206]
+
+    def get(*_, **__):
+        code = answers.pop(0)
+        if code is None:
+            clock[0] += 70  # a long download, cut
+            raise requests.exceptions.ChunkedEncodingError("cut")
+        return SimpleNamespace(status_code=code, content=b"whole")
+
+    monkeypatch.setattr("requests.get", get)
+    sleep = lambda s: clock.__setitem__(0, clock[0] + s)  # noqa: E731
+    monkeypatch.setattr(copc, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
+    assert copc.Reader().get("u", tmp_path, (0, 5)) == b"whole"
