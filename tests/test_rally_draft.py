@@ -87,7 +87,8 @@ def test_the_items_stand_on_the_last_builds_ground(built):
     assert rally_scene(st) == {"exists": False}  # nothing to stand them on
     built.build()
     st.config.rally = RallyConfig(objects=[])
-    assert rally_scene(st) == {"exists": True, "file": None, "pieces": {}, "models": {}, "notes": []}
+    none = rally_scene(st)
+    assert none["exists"] and none["file"] is None and none["pieces"] == none["models"] == none["items"] == {}
     line = [at, [at[0] + 0.0001, at[1]]]
     st.config.rally = RallyConfig(
         objects=[
@@ -132,6 +133,83 @@ def test_a_variants_own_items_come_with_the_shared_ones(built):
     assert shared and shared <= set(back)
     with pytest.raises(stage_mod.StageError, match="no variant"):
         rally_scene(st, "long")
+
+
+def _owners(st, got, objects, drive=None):
+    """{which of objects: its kinds' pieces}; each piece stands where its object does."""
+    out = {}
+    assert set(got["items"]) == set(got["pieces"])
+    for tpl, of in got["items"].items():
+        assert len(of) == len(got["pieces"][tpl])
+        for k, piece in zip(of, got["pieces"][tpl]):
+            if k is None:
+                continue
+            out.setdefault(k, set()).add(tpl.removeprefix(ro.PREFIX))
+            o = objects[k]
+            if o.at:
+                assert _at(got["lonlat"], piece[0], piece[2]) == pytest.approx(o.at, abs=2e-7)
+    return out
+
+
+def _at(fit, x, z):
+    """The page's sum (rally_edit3d.js lonlat)."""
+    u, v = ((a - m) / fit["half"] for a, m in zip((x, z), fit["middle"]))
+    terms = [u**i * v**j for i in range(4) for j in range(4 - i)]
+    return tuple(sum(c * t for c, t in zip(fit[k], terms)) for k in ("lon", "lat"))
+
+
+def test_each_piece_says_which_item_it_is_of(built):
+    st, (lon, lat) = built.stage, built.at
+    built.build()
+    far = (lon + 0.02, lat)  # not beside the road: the build leaves it out, and numbers the others without it
+    line = [(lon, lat), (lon + 0.0001, lat)]
+    objects = [
+        RallyObject(kind="cone", at=far),
+        RallyObject(kind="stop_3", at=(lon, lat)),
+        RallyObject(kind="stop", at=(lon + 0.00002, lat)),
+        RallyObject(kind="tape", line=line),
+        RallyObject(kind="junction_arrow", at=(lon, lat + 0.00002)),
+        RallyObject(kind="crowd_barrier", line=line),
+        RallyObject(kind="stop", at=(lon + 0.00002, lat)),  # over the other: an id of its own
+    ]
+    st.config.rally = RallyConfig(objects=objects)
+    got = _owners(st, rally_scene(st), objects)
+    assert set(got) == {1, 2, 3, 4, 5, 6}
+    assert "tape_2" in got[3] and "arrow_pole" in got[4] and got[5] == {"crowd_barrier"}
+    # a variant's: its own list, what every drive shares of none
+    own = [RallyObject(kind="stop", at=(lon, lat)), RallyObject(kind="cone", at=(lon, lat))]
+    st.config.variants[0].rally = own
+    back = rally_scene(st, "reverse")
+    assert set(_owners(st, back, own)) == {0, 1}
+    assert {k for of in back["items"].values() for k in of} == {None, 0, 1}
+    st.config.rally = RallyConfig(objects=objects, enabled=False)
+    assert not any(k is not None for of in rally_scene(st)["items"].values() for k in of)
+
+
+def test_what_is_about_to_be_put_comes_after_the_stages_own(built):
+    st, (lon, lat) = built.stage, built.at
+    built.build()
+    cone, stop = RallyObject(kind="cone", at=(lon, lat)), RallyObject(kind="stop", at=(lon, lat))
+    more = [{"kind": "cone", "at": [lon + 0.00002, lat], "heading": 90}, {"kind": "stop", "at": [lon, lat]}]
+    for own in ([cone], None):  # None: nothing placed yet
+        st.config.rally = RallyConfig(objects=own)
+        every = [*(own or []), *(RallyObject(**o) for o in more)]
+        assert set(_owners(st, rally_scene(st, None, more), every)) == set(range(len(every)))
+        assert st.config.rally.objects == own  # the stage's stay as they are
+    st.config.variants[0].rally = [stop]
+    got = rally_scene(st, "reverse", more[1:])
+    assert set(_owners(st, got, [stop, stop])) == {0, 1} and st.config.variants[0].rally == [stop]
+
+
+def test_the_page_can_tell_longitude_and_latitude():
+    from pyproj import Transformer
+
+    crs, origin = "EPSG:25831", (330000.0, 4570000.0)
+    lo, hi = np.array([-9000.0, -4000.0]), np.array([11000.0, 7000.0])  # a stage 20 km long
+    fit = rally_draft._lonlat(crs, origin, lo, hi)
+    to = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    for x, z in np.random.default_rng(1).uniform(lo, hi, (50, 2)):
+        assert _at(fit, x, z) == pytest.approx(to.transform(origin[0] + x, origin[1] - z), abs=1e-9)
 
 
 def test_what_is_kept_is_made_again_when_its_files_change(tmp_path, monkeypatch):

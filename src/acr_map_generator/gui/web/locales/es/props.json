@@ -150,6 +150,8 @@
   "props.status.changed": "{{stage}}: {{what}} · Guardar (Ctrl+S) lo conserva (Ctrl+Z lo deshace)",
   "props.status.changedNoUndo": "{{stage}}: {{what}} · Guardar (Ctrl+S) lo conserva",
   "props.status.linePicked": "{{name}}: arrastra sus puntos, o uno tenue para doblarlo por ahí; clic derecho en un punto para quitarlo y Supr para quitarlo todo",
+  "props.status.picked3d": "{{name}}: arrástralo por el suelo · Q y E, o Mayús + rueda, lo giran · Supr lo quita",
+  "props.status.linePicked3d": "{{name}}: arrástrala para moverla entera, o uno de sus puntos, y uno tenue para doblarla por ahí; clic derecho en un punto para quitarlo y Supr para quitarla entera",
   "props.status.fetchFirst": "Haz primero Fetch del tramo (arriba a la derecha): los elementos de rally se colocan a lo largo de su carretera medida",
   "props.status.turnOn": "Activa primero los elementos de rally (su casilla en el panel)",
   "props.status.addLine": "{{name}}: haz clic en sus puntos; otra vez en el último (o pulsa Intro) para terminar · Esc cancela",

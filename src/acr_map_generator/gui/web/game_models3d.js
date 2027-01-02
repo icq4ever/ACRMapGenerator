@@ -441,8 +441,8 @@ function hitBoxes(raycaster, hits) {
 // The models at their places ({path: its modelKey, x, y, z, matrix, house, shapes: [{mesh, i}] the simple ones it stands for}), into
 // `parent`: {drawn: how many of the places can be, choose(camera, options): draw the nearest it sees, dispose()}. A model
 // lacking one of its textures is left out: its simple shapes stay. renderer: takes the pictures of the trees (none: no
-// pictures). name: the group's
-export function gameModels(models, pictures, places, parent, renderer, name = "scenery") {
+// pictures). name: the group's. spare: how many more of each there is room for (again)
+export function gameModels(models, pictures, places, parent, renderer, name = "scenery", spare = 0) {
   const materials = new Map(),
     meshes = new Map(), // {path: [{mesh, screen, triangles}]}, the finest first
     targets = [],
@@ -469,12 +469,13 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
     });
     const levels = [];
     const add = (geometry, material, screen) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, count.get(path));
+      const mesh = new THREE.InstancedMesh(geometry, material, count.get(path) + spare);
       mesh.count = 0;
       mesh.frustumCulled = false; // they are all around the camera
       mesh.raycast = hitBoxes;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.reach = farthest(geometry.boundingBox);
+      mesh.userData.places = []; // the one each of its instances is at
       group.add(mesh);
       levels.push({ mesh, screen, triangles: geometry.index.count / 3 });
     };
@@ -501,27 +502,37 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
     meshes.set(path, levels);
   }
   for (const film of films.values()) film.dispose();
-  const ready = places.filter((p) => meshes.has(p.path));
-  for (const p of ready) {
-    p.levels = meshes.get(p.path);
-    p.radius = p.levels[0].mesh.geometry.boundingSphere.radius * p.matrix.getMaxScaleOnAxis();
-  }
-  let before = new Map(),
+  let ready, // the places that can be drawn
+    before, // {place: its level}, those drawn
     used = 0, // triangles
-    was = null; // where the camera was and looked, how wide, and the triangles it could have
-  // the simple shapes: {mesh: {matrices, hidden: which of them, order: the one they are kept in}}, those shown first in the mesh
+    was, // where the camera was and looked, how wide, and the triangles it could have; null: to be chosen again
+    mapped; // the square the map's were chosen for
+  // the simple shapes: {mesh: {matrices, hidden: which of them, modelled: {which: its place}, order: the one they are kept
+  // in}}, those shown first in the mesh
   const simple = new Map(),
     changed = new Set();
-  for (const p of ready)
-    for (const { mesh, i } of p.shapes) {
-      if (!simple.has(mesh)) simple.set(mesh, { matrices: mesh.instanceMatrix.array.slice(), hidden: new Set(), modelled: new Set() });
-      simple.get(mesh).modelled.add(i);
+  function stand(places) {
+    ready = places.filter((p) => meshes.has(p.path));
+    before = new Map();
+    was = mapped = null;
+    simple.clear();
+    for (const levels of meshes.values()) for (const { mesh } of levels) mesh.count = mesh.userData.places.length = 0;
+    for (const p of ready) {
+      p.levels = meshes.get(p.path);
+      p.radius = p.levels[0].mesh.geometry.boundingSphere.radius * p.matrix.getMaxScaleOnAxis();
+      for (const { mesh, i } of p.shapes) {
+        if (!simple.has(mesh)) simple.set(mesh, { matrices: mesh.instanceMatrix.array.slice(), hidden: new Set(), modelled: new Map() });
+        simple.get(mesh).modelled.set(i, p);
+      }
     }
-  for (const [mesh, s] of simple) {
-    const all = Array.from({ length: s.matrices.length / 16 }, (_, i) => i);
-    s.alone = all.filter((i) => !s.modelled.has(i)); // those with no model, always shown
-    s.order = [...s.alone, ...all.filter((i) => s.modelled.has(i))];
-    changed.add(mesh);
+    for (const s of simple.values()) {
+      const all = Array.from({ length: s.matrices.length / 16 }, (_, i) => i);
+      s.alone = all.filter((i) => !s.modelled.has(i)); // those with no model, always shown
+      s.order = [...s.alone, ...all.filter((i) => s.modelled.has(i))];
+    }
+    changed.clear();
+    for (const mesh of simple.keys()) changed.add(mesh);
+    drawShapes();
   }
   const shape = (p, shown) => {
     for (const { mesh, i } of p.shapes) {
@@ -532,20 +543,19 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
   const drawShapes = () => {
     for (const mesh of changed) {
       const { matrices, hidden, order } = simple.get(mesh);
-      mesh.count = 0;
-      for (const i of order)
-        if (!hidden.has(i)) mesh.instanceMatrix.array.set(matrices.subarray(16 * i, 16 * i + 16), 16 * mesh.count++);
+      const shown = (mesh.userData.shown = order.filter((i) => !hidden.has(i))); // which of them each instance is
+      shown.forEach((i, n) => mesh.instanceMatrix.array.set(matrices.subarray(16 * i, 16 * i + 16), 16 * n));
+      mesh.count = shown.length;
       mesh.instanceMatrix.needsUpdate = true;
     }
     changed.clear();
   };
-  drawShapes();
+  stand(places);
   // the same for a camera high above (the map in the corner): each model at its lightest
   const overhead = new Map(), // {path: its mesh}
     map = new THREE.Group();
   map.visible = false;
   group.add(map);
-  let mapped = null; // the square they were chosen for
   const chooseAbove = ({ x, z }, half) => {
     if (mapped && mapped.half === half && Math.max(Math.abs(x - mapped.x), Math.abs(z - mapped.z)) < 0.2 * half) return;
     mapped = { x, z, half };
@@ -555,7 +565,7 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       if (p.radius < half * MAP_LEAST || Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) > reach + p.radius) continue;
       if (!overhead.has(p.path)) {
         const { geometry, material } = p.levels.at(-1).mesh;
-        const mesh = new THREE.InstancedMesh(geometry, material, count.get(p.path));
+        const mesh = new THREE.InstancedMesh(geometry, material, count.get(p.path) + spare);
         mesh.count = 0;
         mesh.frustumCulled = false;
         mesh.raycast = () => {};
@@ -590,6 +600,36 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       };
     },
     drawn: ready.length,
+    // at these places instead, their simple shapes new ones too: nothing is loaded again. False: some are of a model that was
+    // not asked for, or there is no room for so many; those stay simple shapes
+    again(places) {
+      const left = new Map([...count].map(([path, n]) => [path, n + spare]));
+      const there = places.filter(({ path }) => {
+        const n = left.get(path) || 0;
+        left.set(path, n - 1);
+        return n > 0;
+      });
+      stand(there);
+      this.drawn = ready.length;
+      return there.length === places.length;
+    },
+    // the place that piece i of a simple shape is one of, when its model is there
+    placeOf: (mesh, i) => simple.get(mesh)?.modelled.get(i),
+    // piece i of a simple shape put at `matrix`, with the model that stands for it: `by` from where it was placed. False: not
+    // one of the shapes here
+    move(mesh, i, matrix, by) {
+      const s = simple.get(mesh),
+        p = s?.modelled.get(i);
+      if (!s) return false;
+      matrix.toArray(s.matrices, 16 * i);
+      changed.add(mesh);
+      was = mapped = null; // chosen again
+      if (!p) return true;
+      p.placed ||= p.matrix.clone();
+      p.matrix.multiplyMatrices(by, p.placed);
+      [p.x, p.y, p.z] = p.matrix.elements.slice(12, 15);
+      return true;
+    },
     // returns how many triangles it draws
     picked: 0, // another number each time others are drawn, whichever the models
     choose(camera, triangles) {
@@ -606,11 +646,12 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       drawShapes();
       if (now.size !== before.size || [...now].some(([p, level]) => before.get(p) !== level)) this.picked = ++picks;
       before = now;
-      for (const levels of meshes.values()) for (const { mesh } of levels) mesh.count = 0;
+      for (const levels of meshes.values()) for (const { mesh } of levels) mesh.count = mesh.userData.places.length = 0;
       used = 0;
       for (const [p, level] of now) {
         const { mesh } = p.levels[level];
         used += p.levels[level].triangles;
+        mesh.userData.places.push(p);
         mesh.setMatrixAt(mesh.count++, p.matrix);
       }
       for (const { mesh } of [...meshes.values()].flat()) {
@@ -625,6 +666,7 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       for (const [mesh, { matrices }] of simple) {
         mesh.instanceMatrix.array.set(matrices); // in their own order: the next models count on it
         mesh.count = matrices.length / 16;
+        delete mesh.userData.shown;
         mesh.instanceMatrix.needsUpdate = true;
       }
       for (const mesh of overhead.values()) mesh.dispose();

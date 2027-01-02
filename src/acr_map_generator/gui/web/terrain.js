@@ -199,13 +199,15 @@ terrain.applyShow = function () {
       fillLidar(kind); // the selected stage's (another stage chosen: its own)
     }
   }
-  if (k === "3d") terrain.cancelAdd(true); // adding is on the map
+  if (k === "3d") terrain.cancelAdd(true); // the map's
   if (k === "3d" || terrain.on3d) set3d(k === "3d");
   terrain.on3d = k === "3d";
   terrain.legend(); // the view's own rows gone (the Stage IR's), and back from 3D (it hid the legend) at once
   const built = terrain.view && terrain.view.built;
-  terrain.addButtons().forEach((b) => b.classList.toggle("disabled", !built || k === "3d"));
+  terrain.enableTools(built, k === "3d");
 };
+// in 3D only the rally items' (rally_3d.js)
+terrain.enableTools = (built, in3d) => terrain.addButtons().forEach((b) => b.classList.toggle("disabled", !built || (in3d && !rally.has(b.dataset.add))));
 // back to the map alone (leaving the step, or no stage chosen); the choice stays for the next stage
 terrain.clearShow = function () {
   for (const g of Object.values(lidarLayers)) map.removeLayer(g);
@@ -323,7 +325,7 @@ terrain.render = function (fit = false) {
   $("terrain-meta").replaceChildren(...meta);
   $("terrain-generate").disabled = !built;
   terrain.renderRows();
-  terrain.addButtons().forEach((b) => b.classList.toggle("disabled", !built || terrain.show === "3d"));
+  terrain.enableTools(built, terrain.show === "3d");
   terrain.renderList();
   terrain.renderDitch();
   terrain.renderScenery();

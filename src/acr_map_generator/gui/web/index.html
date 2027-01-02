@@ -507,6 +507,7 @@
         <span id="v3-status"></span>
       </div>
       <div id="v3-note" data-i18n="map.v3.older" hidden>This is the last build: what you changed since shows here once the stage is built again (Build).</div>
+      <div id="v3-tools" class="map-tools"></div>
       <!-- the 3D view's layers: a column at the bottom right, as the map's legend (#278); their words are the map's boxes' (boxes.js label3d) -->
       <div id="v3-layers">
         <div id="v3-sky" title="The light the view is seen in: the sun and the moon where they are over the stage on that day and at that hour, and the weather. The game has its own, chosen before a drive" data-i18n-title="map.v3.sky.title"><select id="v3-weather"><option value="clear" data-i18n="map.v3.sky.clear">clear</option><option value="clouds" data-i18n="map.v3.sky.clouds">cloudy</option><option value="overcast" data-i18n="map.v3.sky.overcast">overcast</option><option value="fog" data-i18n="map.v3.sky.fog">fog</option></select><input id="v3-day" type="range" min="1" max="365"><span id="v3-day-says"></span><input id="v3-hour" type="range" min="0" max="23.75" step="0.25"><span id="v3-hour-says"></span></div>
@@ -868,6 +869,7 @@
 <script src="native_ground.js"></script>
 <script src="rally.js"></script>
 <script src="rally_groups.js"></script>
+<script src="rally_3d.js"></script>
 <script src="planting.js"></script>
 <script src="boxes.js"></script>
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>

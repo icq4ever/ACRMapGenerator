@@ -6,6 +6,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { raycast } from "./ground_rays.js";
+import { rallyEdit } from "./rally_edit3d.js";
 import { rallyShape } from "./rally_shapes3d.js";
 import { FLAT, ROAD, SORTED, classNumber, groundFar, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
 import { loadMaterials, roadLayers, roadBorder, roadMaterials, roadPlaces } from "./road_textures3d.js";
@@ -25,7 +27,7 @@ const LABEL_AHEAD = 350; // m: corner labels over the road show this far ahead
 // again as the camera goes, with urls: what they were loaded from; run: counts the times they were asked for (an earlier
 // one stops); asked: the loading they were asked for, as mapsFor
 function modelSet() {
-  return { places: [], models: null, run: 0, asked: 0 };
+  return { places: [], models: null, run: 0, asked: 0, whole: false }; // whole: every one of the places has its model
 }
 const v3 = {
   box: null,
@@ -40,6 +42,7 @@ const v3 = {
   drive: { on: false, playing: false, s: 0, speed: "auto", v: 0 }, // speed: km/h, or "auto" (the bends'); v: m/s now
   now: false, // the rally items: the stage's as they are now (3 · Props), not the last build's (setRally)
   rally: null, // those, while they show: ir_scene's `roadside` of them alone
+  edit: null, // what picks and moves them (rally_edit3d.js)
   many: false, // several stages shown together (the location): no drive
   ir: null, // the shown stage's {start, finish} (distances on the line), stage id and drive: runOn starts from them
   endS: null, // where the drive stops, when not at the end of the line (a variant's stop, runOn)
@@ -88,6 +91,7 @@ function init() {
   v3.controls.zoomToCursor = true; // the wheel zooms toward what is under the cursor (#276; its pace: wirePivot)
   canvas.addEventListener("dblclick", (e) => focusAt(e));
   canvas.addEventListener("click", (e) => pickCall(e));
+  v3.edit = rallyEdit(v3, wake, rayAt); // before the pivot: a drag of the one picked is not the view's
   wirePivot(canvas);
   new ResizeObserver(resize).observe(v3.box);
   wireHud();
@@ -250,6 +254,7 @@ async function show(keys, drive = null, now = false) {
         o.receiveShadow = true;
         inPieces(o);
       }
+      gl.scene.name = "ground"; // what the rally items are dragged over (rally_edit3d.js)
       groups[i].add(gl.scene);
       applyGround();
     } catch (e) {
@@ -319,6 +324,7 @@ function clear() {
   modelsNote(null);
   v3.root = null;
   v3.rally = null;
+  if (v3.edit) v3.edit.drawn(null);
   v3.ir = null; // its timing (runOn)
   v3.endS = null;
   v3.car = null; // with the scene
@@ -424,6 +430,7 @@ function inPieces(mesh) {
     geo.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
     const piece = new THREE.Mesh(geo, mesh.material);
+    piece.raycast = raycast;
     piece.userData = mesh.userData;
     piece.renderOrder = mesh.renderOrder;
     piece.receiveShadow = mesh.receiveShadow;
@@ -662,7 +669,10 @@ function optionsChanged() {
   v3.relief = relief;
   if (!v3.root) return;
   if (!game) modelsNote(null);
-  if (!game || other) dropModels();
+  if (!game || other) {
+    dropModels();
+    v3.edit.modelled();
+  }
   if (other) {
     dropMaps();
     v3.mapsFor = 0;
@@ -683,6 +693,7 @@ async function gameScenery() {
 async function gameSet(name) {
   const set = v3.sets[name],
     { places } = set,
+    now = name === "rallyNow",
     { relief } = options(),
     note = name === "scenery" ? modelsNote : () => {};
   if (!options().game || set.asked === v3.loading || !places.length || !window.pywebview.api.ground_textures) return;
@@ -704,14 +715,16 @@ async function gameSet(name) {
       set.models?.dispose();
       const { root, renderer } = v3;
       set.models = {
-        ...(name === "cover" ? groundCover(models, pictures, places, root) : gameModels(models, pictures, places, root, renderer, name === "rallyNow" ? "rally" : name)),
+        ...(name === "cover" ? groundCover(models, pictures, places, root) : gameModels(models, pictures, places, root, renderer, now ? "rally" : name, now ? RALLY_ROOM : 0)),
         urls,
       };
-      set.models.group.userData.now = name === "rallyNow";
+      set.models.group.userData.now = now;
+      if (now) v3.edit.modelled();
       applyShown();
     }
     if (!read) continue;
-    if (set.models?.drawn === places.length) return note(null);
+    set.whole = set.models?.drawn === places.length;
+    if (set.whole) return note(null);
     const r = files.why ? files : textures;
     const lacking = Object.keys(files.urls).length < paths.length || r.why;
     note(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { error: r.detail || "" });
@@ -722,9 +735,13 @@ function dropModels(sets = Object.values(v3.sets)) {
   for (const set of sets) {
     set.models?.dispose();
     set.models = null;
-    set.asked = 0;
-    set.run++; // one still asking stops there
+    askAgain(set);
   }
+}
+function askAgain(set) {
+  set.whole = false;
+  set.asked = 0;
+  set.run++; // one still asking stops there
 }
 // draws the nearest of each, the trees and houses with the triangles the others leave; returns what tells two choices apart
 const SHARE = 0.25; // of the triangles, at most: what stands along the road, the rally items, the grass and stones
@@ -947,6 +964,7 @@ const ROADSIDE_COLOURS = {
   rally_paint_orange: 0xf4793a,
 };
 const RALLY_TEMPLATE = "acrmg_rally_"; // export/rally_objects.py PREFIX
+const RALLY_ROOM = 32; // items of a kind more, before its models are loaded again (drawRally)
 async function addRoadside(rs, parent, loader) {
   const [group, day, places] = await roadsidePieces(rs, loader, parent.position);
   if (!v3.root || parent.parent !== v3.root) return dropPieces(group), dropPieces(day); // another stage is shown meanwhile
@@ -993,6 +1011,8 @@ async function roadsidePieces(rs, loader, offset) {
       pieces.forEach((piece, i) => mesh.setMatrixAt(i, placed(piece)));
       mesh.computeBoundingSphere(); // with all of them: the game's models hide some later
       mesh.castShadow = mesh.receiveShadow = true;
+      // which item each is of (setRally), and where: the game's models put them in another order
+      if (rs.items) Object.assign(mesh.userData, { of: rs.items[tpl], at: mesh.instanceMatrix.array.slice() });
       (rally ? day : group).add(mesh);
       return mesh;
     });
@@ -1028,15 +1048,20 @@ async function drawRally() {
   day.userData.now = true;
   if (v3.rally !== rs || v3.root !== root) return dropPieces(day); // changed again meanwhile
   const set = v3.sets.rallyNow;
-  dropModels([set]);
   set.places = rally;
-  for (const old of stage.children.filter((o) => o.userData.now)) {
-    stage.remove(old);
-    dropPieces(old);
+  // the models there stand at the new places at once; others are asked for when some have none
+  if (!set.models?.again(rally) || !set.whole) {
+    if (set.models) set.models.urls = null;
+    askAgain(set);
   }
+  const before = stage.children.filter((o) => o.userData.now);
+  stage.remove(...before);
   stage.add(day);
+  v3.renderer.compile(day, v3.camera, v3.scene); // with the same programs as those before, which go with the last that has them
+  before.forEach(dropPieces);
   v3.rallyDrawn++;
   applyRally();
+  v3.edit.drawn(day, rs);
   if (v3.groundsReady === v3.loading) gameSet("rallyNow");
 }
 // their pictures stay: one for every sign of a kind (rally_shapes3d.js)
@@ -1134,24 +1159,26 @@ function placeCamera(scs, groups) {
 // to change)
 function pickCall(e) {
   if (!v3.drive.on || !v3.notes.group || !window.viewer3d.onCall) return;
-  const r = v3.renderer.domElement.getBoundingClientRect();
-  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  const ray = new THREE.Raycaster();
+  const ray = rayAt(e);
   ray.layers.enable(2); // the labels
-  ray.setFromCamera(ndc, v3.camera);
   const objs = v3.notes.group.children.filter((o) => o.userData.call && o.visible !== false && (o.isSprite || o.layers.isEnabled(0)));
   const hit = ray.intersectObjects(objs, false)[0];
   if (hit) window.viewer3d.onCall(hit.object.userData.call);
 }
 
-// the ground (or a tree, a building) under the cursor: the first mesh a ray from the camera meets, or null
-function groundAt(e) {
+// from the camera through a place on the screen (a mouse event's)
+function rayAt({ clientX, clientY }) {
   const r = v3.renderer.domElement.getBoundingClientRect();
-  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   const ray = new THREE.Raycaster();
   ray.setFromCamera(ndc, v3.camera);
+  return ray;
+}
+
+// the ground (or a tree, a building) under the cursor: the first mesh a ray from the camera meets, or null
+function groundAt(e) {
   const shown = (o) => !o || (o.visible && shown(o.parent));
-  return ray.intersectObjects(v3.root.children, true).find((h) => h.object.isMesh && shown(h.object)) || null;
+  return rayAt(e).intersectObjects(v3.root.children, true).find((h) => h.object.isMesh && shown(h.object)) || null;
 }
 
 // turning (left drag) goes around the spot clicked, not the orbit centre (#276): the camera and the centre turn about
@@ -1705,6 +1732,8 @@ function setDrive(on) {
   showPlayer();
   document.getElementById("v3-mm").hidden = !v3.drive.on;
   if (window.viewer3d && window.viewer3d.onMode) window.viewer3d.onMode(v3.drive.on ? "drive" : "3d");
+  if (v3.edit) v3.edit.shown();
+  if (typeof rally !== "undefined") rally.place3d(); // the rally items are changed in the orbit view only
   showMinimap();
   if (v3.drive.on) placeDriver();
   else {
@@ -2647,6 +2676,7 @@ function applyRally() {
       any ||= on && o.children.length > 0;
     });
   document.getElementById("v3-rally").hidden = !any;
+  if (v3.edit) v3.edit.shown();
 }
 
 // the trees and buildings toggle: the map's box
@@ -2794,6 +2824,8 @@ window.viewer3d = {
   show,
   optionsChanged,
   setRally,
+  arrangeRally: (...what) => v3.edit?.arrange(...what),
+  setBox,
   hide,
   tv,
   drive: (on) => setDrive(on),

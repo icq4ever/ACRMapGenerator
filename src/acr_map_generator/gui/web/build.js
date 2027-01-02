@@ -521,6 +521,7 @@ function set3d(on) {
     if (now) rally.show3d().finally(refreshStates);
     else refreshStates();
   } else if (window.viewer3d) window.viewer3d.hide();
+  rally.place3d(); // Props: the card of the item picked goes along
   if (!on) map.invalidateSize();
   // back to Terrain's or Props' map: the elevation graph the 3D view hid, again (stageProfile drops it when the step
   // was being left; Build draws its own; Pacenotes has its timeline)

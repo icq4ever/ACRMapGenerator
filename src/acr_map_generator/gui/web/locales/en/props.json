@@ -150,6 +150,8 @@
   "props.status.changed": "{{stage}}: {{what}} · Save (Ctrl+S) keeps it (Ctrl+Z undoes)",
   "props.status.changedNoUndo": "{{stage}}: {{what}} · Save (Ctrl+S) keeps it",
   "props.status.linePicked": "{{name}}: drag its points, a faint one to bend it there; right-click a point to take it out, Delete removes it all",
+  "props.status.picked3d": "{{name}}: drag it over the ground · Q and E, or Shift + wheel, turn it · Delete removes it",
+  "props.status.linePicked3d": "{{name}}: drag it to move all of it, or one of its points, a faint one to bend it there; right-click a point to take it out, Delete removes it all",
   "props.status.fetchFirst": "Fetch the stage first (top right): the rally items stand along its measured road",
   "props.status.turnOn": "Turn the rally items on first (their box in the panel)",
   "props.status.addLine": "{{name}}: click its points; the last one again (or Enter) finishes · Esc cancels",

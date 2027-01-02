@@ -1107,6 +1107,9 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
   padding: 8px 10px; box-shadow: 0 2px 12px rgba(0,0,0,.5); font: 12px/1.4 Inter, system-ui, sans-serif; display: flex;
   flex-direction: column; gap: 6px; clear: both; }
 .rally-card[hidden] { display: none; }
+#view3d > .rally-card { position: absolute; top: 58px; right: 10px; }
+#v3-tools { position: absolute; top: 58px; left: 10px; } /* Props' tools, over the view (rally_3d.js) */
+#v3-tools .disabled { display: none; }
 .rally-card input[type=number] { width: 56px; }
 .rally-card .row { flex-wrap: nowrap; white-space: nowrap; }
 .rally-models { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }

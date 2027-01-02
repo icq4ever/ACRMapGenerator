@@ -147,6 +147,8 @@
   "props.status.changed": "{{stage}}: {{what}} · 저장(Ctrl+S)하면 남습니다(Ctrl+Z로 되돌리기)",
   "props.status.changedNoUndo": "{{stage}}: {{what}} · 저장(Ctrl+S)하면 남습니다",
   "props.status.linePicked": "{{name}}: 점을 드래그하고, 흐린 점을 드래그하면 거기서 꺾입니다. 점을 오른쪽 클릭하면 빠지고, Delete는 전체를 지웁니다",
+  "props.status.picked3d": "{{name}}: 지면 위로 끌어 옮기기 · Q와 E 또는 Shift + 휠로 돌리기 · Delete로 제거",
+  "props.status.linePicked3d": "{{name}}: 끌면 전체가 옮겨지고, 점을 드래그하면 그 점만, 흐린 점을 드래그하면 거기서 꺾입니다. 점을 오른쪽 클릭하면 빠지고, Delete는 전체를 지웁니다",
   "props.status.fetchFirst": "먼저 스테이지를 Fetch하세요(오른쪽 위): 랠리 소품은 측정한 도로를 따라 놓입니다",
   "props.status.turnOn": "먼저 랠리 소품을 켜세요(패널의 체크박스)",
   "props.status.addLine": "{{name}}: 점을 차례로 클릭. 마지막 점을 한 번 더(또는 Enter) 누르면 끝 · Esc 취소",

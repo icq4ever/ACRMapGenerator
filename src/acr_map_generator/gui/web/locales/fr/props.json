@@ -150,6 +150,8 @@
   "props.status.changed": "{{stage}} : {{what}} · Enregistrer (Ctrl+S) le garde (Ctrl+Z annule)",
   "props.status.changedNoUndo": "{{stage}} : {{what}} · Enregistrer (Ctrl+S) le garde",
   "props.status.linePicked": "{{name}} : faites glisser ses points, un point pâle pour courber à cet endroit ; clic droit sur un point pour l'enlever, Suppr retire tout",
+  "props.status.picked3d": "{{name}} : faites-le glisser sur le sol · Q et E, ou Maj + molette, le tournent · Suppr le retire",
+  "props.status.linePicked3d": "{{name}} : faites glisser pour tout déplacer, ou un de ses points, un point pâle pour courber à cet endroit ; clic droit sur un point pour l'enlever, Suppr retire tout",
   "props.status.fetchFirst": "Lancez d'abord Fetch sur la spéciale (en haut à droite) : les éléments de rallye suivent sa route mesurée",
   "props.status.turnOn": "Activez d'abord les éléments de rallye (leur case dans le panneau)",
   "props.status.addLine": "{{name}} : cliquez ses points ; le dernier une seconde fois (ou Entrée) termine · Échap abandonne",

@@ -5,14 +5,17 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from ..core.files import beside
+from ..core.rally import KINDS, RallyObject
 from ..export.mesh_ground import MeshGround
 from . import view_cache
 from .scene3d import ir_roadside
@@ -87,8 +90,8 @@ def _keep(what: str, key: tuple, files, make):
         return _kept[what][1]
 
 
-def _built_level(path: Path):
-    """The origin (E, N) and the ground (_Ground) of a Stage IR (its stage.json)."""
+def _built_level(path: Path, crs: str):
+    """The origin (E, N) and the ground (_Ground) of a Stage IR (its stage.json), and where its places are (_lonlat)."""
     from ..export.replay_cameras import _glb, _read
 
     def make():
@@ -97,9 +100,50 @@ def _built_level(path: Path):
         prims = gltf["meshes"][0]["primitives"]
         pos = _read(gltf, blob, prims[0]["attributes"]["POSITION"])
         tris = {str(i): _read(gltf, blob, p["indices"]) for i, p in enumerate(prims)}
-        return origin, _Ground(pos, tris, origin)
+        ground = _Ground(pos, tris, origin)
+        return origin, ground, _lonlat(crs, origin, ground.lo, ground.lo + ground.size * CELL)
 
-    return _keep("level", (), [path], make)
+    return _keep("level", (str(crs),), [path], make)
+
+
+def _lonlat(crs: str, origin, lo, hi) -> dict:
+    """Longitude and latitude of the places x, z (IR metres) between lo and hi, for the page, which has no projections:
+    of u, v = (x, z - middle) / half, the sum of c * u**i * v**j, the terms in the order of i + j <= 3 (i, then j)."""
+    from pyproj import Transformer
+
+    middle, half = (lo + hi) / 2, float(max(hi - lo)) / 2
+    u, v = (a.ravel() for a in np.meshgrid(*[np.linspace(-1, 1, 9)] * 2))
+    to = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    ll = to.transform(origin[0] + middle[0] + u * half, origin[1] - middle[1] - v * half)
+    terms = np.column_stack([u**i * v**j for i in range(4) for j in range(4 - i)])
+    lon, lat = np.linalg.lstsq(terms, np.column_stack(ll), rcond=None)[0].T
+    return {"middle": middle.tolist(), "half": half, "lon": lon.tolist(), "lat": lat.tolist()}
+
+
+def _beside(stage, objects, track, sec) -> list[int]:
+    """Which of these objects of the stage file the build takes, those beside the built road (as stage_objects and
+    drive_lists choose them): their place among `objects`, in the order the build numbers them."""
+    from ..export.rally_objects import placed
+
+    objs = placed(stage, objects)
+    if not objs:
+        return []
+    m, _, edge = track.locate(np.array([o["line"][0] if "line" in o else o["xy"] for o in objs], float))
+    return np.flatnonzero((m >= sec.s0) & (m <= sec.s1) & (edge < 200)).tolist()
+
+
+def _items(instances: list[dict], prefix: str, numbers: list[int], objects) -> dict[str, list[int | None]]:
+    """For each template, which of `objects` (those the map changes) each of its pieces is of, in the pieces' order
+    (ir_roadside's); None: of none of them (a tape along the road, what every drive shares). The build's ids say it:
+    prefix, the kind, its number among the objects built (_beside), what part of it."""
+    out: dict[str, list[int | None]] = {}
+    kinds = "|".join(sorted(KINDS, key=len, reverse=True))  # stop_3 before stop
+    of = re.compile(rf"{re.escape(prefix)}({kinds})_(\d+)(?:[_-].*)?")
+    for i in instances:
+        got = of.fullmatch(i["id"])
+        k = numbers[int(got[2])] if got and int(got[2]) < len(numbers) else None
+        out.setdefault(i["template"], []).append(k if k is not None and objects[k].kind == got[1] else None)
+    return out
 
 
 def _stage_road(stage):
@@ -141,23 +185,41 @@ def _glb_url(meshes: dict) -> str:
     return "data:model/gltf-binary;base64," + base64.b64encode(data).decode("ascii")
 
 
-def rally_scene(stage, drive: str | None = None) -> dict:
+def _with_more(stage, drive: str | None, more: list[dict]):
+    """The stage with these objects after its own (drive: after that variant's)."""
+    from ..export.rally_view import clean, variant
+
+    more, cfg = [RallyObject(**o) for o in clean(more)], stage.config
+    if drive:
+        mine = variant(stage, drive)
+        new = mine.model_copy(update={"rally": [*(mine.rally or []), *more]})
+        change = {"variants": [new if v is mine else v for v in cfg.variants]}
+    else:
+        change = {"rally": cfg.rally.model_copy(update={"objects": [*(cfg.rally.objects or []), *more]})}
+    return replace(stage, config=cfg.model_copy(update=change))
+
+
+def rally_scene(stage, drive: str | None = None, more: list[dict] | None = None) -> dict:
     """The stage's rally day (stage: with its Terrain draft) as scene3d.ir_scene's `roadside` has the built one: {"file":
     its meshes, "pieces": {template: [[x, y, z, qx, qy, qz, qw, sx, sy, sz], ...]}}, both empty when there is none;
-    drive: a variant's (by name), its own items with those every drive shares. {"exists": False} without a Stage IR to
-    stand them on."""
+    drive: a variant's (by name), its own items with those every drive shares. `items`: which of rally_view's `objects`
+    each piece is of (_items), `lonlat`: where its places are (_lonlat). more: objects the page is about to put, as if
+    they came after those. {"exists": False} without a Stage IR to stand them on."""
     path = next((p for p in view_cache.ir_paths(stage) if p.exists()), None)
     if path is None:
         return {"exists": False}
+    if more:
+        stage = _with_more(stage, drive, more)
     with ThreadPoolExecutor(1) as pool:
         # the first time it takes the longest, most of it outside Python: beside the rest, and the page's other calls
         terrain = pool.submit(_terrain, stage.area)
+        from ..export.rally import Track
         from ..export.rally_objects import stage_objects
         from ..export.rally_view import variant
         from ..export.stage_ir import _section
         from ..export.variants import place_variant
 
-        origin, ground = _built_level(path)
+        origin, ground, lonlat = _built_level(path, stage.area.crs)
         road = _stage_road(stage)
         land = terrain.result()
     sec = _section(stage, road, None, None)
@@ -165,10 +227,19 @@ def rally_scene(stage, drive: str | None = None) -> dict:
     drives = [place_variant(stage, road, sec, variant(stage, drive))] if drive else []
     block, meshes, notes, own = stage_objects(stage, road, sec, land, origin, ground, drives)
     rs = ir_roadside({"objects": block or {}}, {"drive_objects": {"instances": own.get(drive, [])}} if drive else {})
+    # those the map changes, and the road they stand beside
+    objects, on = (drives[0].variant.rally, drives[0]) if drive else (stage.config.rally.objects, None)
+    of, part = (on.road, on.sec) if on else (road, sec)
+    if not stage.config.rally.enabled:
+        objects = None  # none is built
+    numbers = _beside(stage, objects, Track(of.cl, (of.hl, of.hr), of.cf, land), part)
+    instances = [*(block or {}).get("instances", []), *own.get(drive, [])]
     return {
         "exists": True,
         "file": _glb_url(meshes) if rs else None,
         "pieces": rs["pieces"] if rs else {},
         "models": rs["models"] if rs else {},
+        "items": _items(instances, f"rally_{drive}_" if drive else "rally_", numbers, objects),
+        "lonlat": lonlat,
         "notes": notes,
     }

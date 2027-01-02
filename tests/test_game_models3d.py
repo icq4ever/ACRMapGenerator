@@ -76,6 +76,37 @@ step();
 const inView = parent.children[0].children.filter((m) => m.isMesh).map((m) => m.count);
 drawn.dispose();
 steps.push(shown());
+
+// one of two houses put 7 m to the side, as a rally item dragged (rally_edit3d.js), beside a tree that has no model
+const aside = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3), yard = new THREE.Group();
+const stood = [["/Game/T", -20], ["/Game/H", -10], ["/Game/H", -12]].map(([path, z], i) => {
+  const matrix = new THREE.Matrix4().makeTranslation(0, 0, z);
+  aside.setMatrixAt(i, matrix);
+  return { path, x: 0, y: 0, z, house: true, matrix, shapes: [{ mesh: aside, i }] };
+});
+const theirs = g.gameModels(models, new Map([["/Game/T_Wall", new THREE.Texture()]]), stood, yard), front = new THREE.PerspectiveCamera(60, 1.5, 0.3, 20000);
+const xOf = (mesh, i) => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return m.elements[12]; };
+const models3d = () => yard.children[0].children.filter((m) => m.isMesh && m.count).flatMap((m) => m.userData.places.map((p, i) => [stood.indexOf(p), xOf(m, i)])).sort();
+const put = (i, x) => theirs.move(aside, i, new THREE.Matrix4().makeTranslation(x, 0, stood[i].z), new THREE.Matrix4().makeTranslation(x, 0, 0));
+front.updateMatrixWorld();
+theirs.choose(front, 1e6);
+const move = { before: models3d(), simple: [...aside.userData.shown] };
+move.known = [put(1, 5), put(1, 7), put(0, 3), theirs.move(boxes, 0, new THREE.Matrix4(), new THREE.Matrix4())];
+theirs.choose(front, 1e6);
+move.after = models3d();
+move.shape = xOf(aside, 0);
+move.placeOf = [0, 1].map((i) => stood.indexOf(theirs.placeOf(aside, i)));
+theirs.dispose();
+move.end = [0, 1, 2].map((i) => xOf(aside, i)).concat(aside.count, "shown" in aside.userData);
+// other places, as the items made again: with the models there, as many as there is room for
+const spot = (path, z) => ({ path, x: 0, y: 0, z, house: true, matrix: new THREE.Matrix4().makeTranslation(0, 0, z), shapes: [] });
+const other = new THREE.Group(), few = g.gameModels(models, new Map([["/Game/T_Wall", new THREE.Texture()]]), [-10, -12].map((z) => spot("/Game/H", z)), other);
+move.again = [[spot("/Game/H", -30)], ["/Game/H", "/Game/H", "/Game/H"].map((p, i) => spot(p, -30 - i)), [spot("/Game/U", -30)]].map((list) => {
+  const all = few.again(list);
+  few.choose(front, 1e6);
+  return [all, few.drawn, other.children[0].children.filter((m) => m.isMesh).reduce((n, m) => n + m.count, 0)];
+});
+few.dispose();
 console.log(JSON.stringify({
   model: [model.name, [...model.position], [...model.normal], [...model.uv], [...model.index]],
   bad: [tried("cut.model"), tried("html.model")],
@@ -86,7 +117,7 @@ console.log(JSON.stringify({
   most: [1500, 1300, 5, 0].map((n) => xs([at(0, -47), at(0, -45), at(0, -46)], n)),
   heavy: xs([at(0, -45, 10, [{ triangles: 900 }]), at(0, -900)], 500),
   old: [old.lighter.length, old.index.length], lighter: model.lighter.map((l) => [l.screen, [...l.position], [...l.index]]), levels,
-  map, dressed, cover, drawn: drawn.drawn, steps, picks, inView: [...inView0, ...inView], hits, left: parent.children.length,
+  map, move, dressed, cover, drawn: drawn.drawn, steps, picks, inView: [...inView0, ...inView], hits, left: parent.children.length,
 }));
 """
 
@@ -252,6 +283,16 @@ def test_a_simple_shape_goes_only_where_the_game_model_is(got):
     assert 0 < first < there == same < behind < back < off
     assert got["inView"] == [0, 1, 0, 0]  # the lighter one, then no triangle left for any
     assert got["levels"] == [[[2, None], [1, 0.25]], None, None] and got["left"] == 0
+
+
+def test_a_model_goes_where_its_simple_shape_is_put(got):
+    move = got["move"]
+    assert move["before"] == [[1, 0], [2, 0]] and move["simple"] == [0]  # two models, and the tree's simple shape
+    assert move["known"] == [True, True, True, False]  # not a shape of another view
+    assert move["after"] == [[1, 7], [2, 0]]  # from where it was placed, not from where it was last
+    assert move["shape"] == 3 and move["placeOf"] == [-1, 1]
+    assert move["again"] == [[True, 1, 1], [False, 2, 2], [False, 0, 0]]
+    assert move["end"] == [3, 7, 0, 3, False]  # without the models, the shapes are where they were put
 
 
 def test_a_click_finds_a_model_by_its_box(got):

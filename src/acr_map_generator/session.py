@@ -1330,12 +1330,12 @@ class Session:
 
         return view(self._roadside_stage(key), drive or None)
 
-    def rally_scene(self, key: str, drive: str | None = None) -> dict:
+    def rally_scene(self, key: str, drive: str | None = None, more: list[dict] | None = None) -> dict:
         """The stage's rally day as rally_view has it, for the 3D view: on the ground of the last build
-        (builds.rally_scene)."""
+        (builds.rally_scene). more: objects about to be put there, which are not the stage's yet."""
         from .builds import rally_scene
 
-        return rally_scene(self._roadside_stage(key), drive or None)
+        return rally_scene(self._roadside_stage(key), drive or None, more)
 
     def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """Set some of the stage's [rally] keys (core.rally.SETTINGS, and objects: the whole list as edited on the map,

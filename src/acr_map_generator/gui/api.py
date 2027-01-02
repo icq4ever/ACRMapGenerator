@@ -603,10 +603,11 @@ class Api(AppApi):
         return self._session.rally_view(key, drive)
 
     @_safe
-    def rally_scene(self, key: str, drive: str | None = None) -> dict:
+    def rally_scene(self, key: str, drive: str | None = None, more: list | None = None) -> dict:
         """The rally day as it is now, not built yet, for the Props step's 3D view (Session.rally_scene): scene3d's
-        `roadside` of its items; drive: a variant's own, with what every drive shares."""
-        return self._session.rally_scene(key, drive)
+        `roadside` of its items; drive: a variant's own, with what every drive shares. more: those a click is about to
+        put, after its own."""
+        return self._session.rally_scene(key, drive, more)
 
     @_changes
     def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
