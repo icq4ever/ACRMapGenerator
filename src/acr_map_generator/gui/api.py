@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from .. import logo_style, weather
+from ..core import newer
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
@@ -96,6 +97,23 @@ def _opener(ending: str) -> str | None:
 
 
 WELCOME_SETTING = "welcome_seen"  # settings.json: the app's version whose welcome card was shown (Api.welcome)
+
+
+def _changes(fn):
+    """_safe, for a call that changes the open project, or builds, installs or exports it: refused, with "read_only" in
+    the answer, while the project needs a newer app (core/newer.py)."""
+
+    def call(self, *args):
+        version = self._session.needs if self._session is not None else ""
+        if version:
+            return {"error": newer.refusal(version), "read_only": version}
+        return safe(self, *args)
+
+    safe = _safe(fn)
+    call.__name__ = fn.__name__
+    call.__doc__ = fn.__doc__
+    call.changes = True
+    return call
 
 
 class Api(AppApi):
@@ -402,8 +420,8 @@ class Api(AppApi):
 
     def _drafts(self) -> dict:
         """The open project's changes not saved that are kept in files until Save (#542): {"pacenotes", "terrain":
-        the stage ids, "menu": 7 · Menu's}. Nothing when none is open."""
-        if self._session is None:
+        the stage ids, "menu": 7 · Menu's}. Nothing when none is open, or the open one is read-only."""
+        if self._session is None or self._session.needs:  # read-only: drafts left from before stay as they are
             return {"pacenotes": [], "terrain": [], "menu": False}
         return {"pacenotes": self._unsaved_notes(), "terrain": self._unsaved_terrain(), "menu": self._unsaved_menu()}
 
@@ -413,7 +431,7 @@ class Api(AppApi):
         if self._window is not None:
             self._window.destroy()
 
-    @_safe
+    @_changes
     def discard_unsaved(self) -> dict:
         """Drop the open project's changes not saved (#542): 1 · Route's (the project read again from its file),
         then each stage's pacenote and Terrain drafts and 7 · Menu's; the project shows again as last saved. Read
@@ -438,7 +456,6 @@ class Api(AppApi):
         return {"file": self._file_info()}
 
     def _file_info(self) -> dict:
-        from .. import menu_pictures
         from ..core import stage as stage_mod
 
         s = self._session
@@ -446,17 +463,19 @@ class Api(AppApi):
         # said once, in the answer that opens the project: the answers to edits and saves carry this info too (#266)
         notice = stage_mod.caches_moved_notice(s.caches_moved) if s.caches_moved else None
         s.caches_moved = []
+        drafts = self._drafts()
         return {
+            "read_only": s.needs,  # the app version it needs, this one being older (core/newer.py)
             "warnings": stage_mod.project_warnings(project) if stage_mod.is_project(project) else [],
             "notice": notice,
             "project": str(project) if stage_mod.is_project(project) else None,
             "file": str(s.trace_file),
             "name": s.trace_file.name,
             "saved": s.trace_file.resolve() == s.save_path.resolve(),  # the project itself, not a route file
-            "pacenotes_unsaved": self._unsaved_notes(),
-            "terrain_unsaved": self._unsaved_terrain(),
+            "pacenotes_unsaved": drafts["pacenotes"],
+            "terrain_unsaved": drafts["terrain"],
             # 7 · Menu's picture changes not saved yet (menu_pictures.py, its draft in the project)
-            "menu_unsaved": stage_mod.is_project(project) and menu_pictures.has_draft(project),
+            "menu_unsaved": drafts["menu"],
             "location": s.location,
             "location_edited": s.location_edited,
             "description": s.location_description,
@@ -485,61 +504,61 @@ class Api(AppApi):
         """Every stage as drawn (line and placemarks): the file tree and the overview map, with no download."""
         return {"stages": [self._session.outline(st.label) for st in self._session.stages]}
 
-    @_safe
+    @_changes
     def set_marks(self, key: str, marks: list) -> dict:
         """The stage's placemarks as edited on the map: [{name, lon, lat}]."""
         self._session.set_marks(key, marks)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def set_line(self, key: str, coords: list) -> dict:
         """The stage's line as edited on the map: [[lon, lat], ...]."""
         self._session.set_line(key, coords)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def set_side_roads(self, key: str, roads: list) -> dict:
         """The stage's side roads as edited on the map: [{name, coords: [[lon, lat], ...]}], junction to tape."""
         self._session.set_side_roads(key, roads)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def restore_side_roads(self, key: str, roads: list, zones: list) -> dict:
         """The stage's side roads and zones put back as they were (undo)."""
         self._session.restore_side_roads(key, roads, zones)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def refill_side_roads(self, key: str) -> dict:
         """The stage's side roads replaced by OSM's (zones kept)."""
         n = self._session.refill_side_roads(key)
         return {"count": n, "edited": self._session.edited}
 
-    @_safe
+    @_changes
     def add_missing_side_roads(self, key: str) -> dict:
         """Add the side roads OSM has that the stage's list lacks; the others stay as they are."""
         n = self._session.add_missing_side_roads(key)
         return {"added": n, "edited": self._session.edited}
 
-    @_safe
+    @_changes
     def set_side_zones(self, key: str, zones: list) -> dict:
         """The stage's side-road zones: [{length_m, coords: [[lon, lat], ...]}]; its side roads follow."""
         self._session.set_side_zones(key, zones)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def set_side_road_length(self, key: str, index: int, length_m: float) -> dict:
         """One side road traced again to length_m (along OSM; a hand-drawn one is only cut)."""
         self._session.set_side_road_length(key, index, length_m)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def set_color(self, key: str, color: str) -> dict:
         """A stage's line colour ("#rrggbb"), written into the KML when saved."""
         self._session.set_color(key, color)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def set_place(self, key: str, place: str) -> dict:
         """A stage's place, its menu name (saved as its KML folder's description)."""
         self._session.set_place(key, place)
@@ -552,7 +571,7 @@ class Api(AppApi):
 
         return {"stages": self._session.looks(), "road_looks": ROAD_LOOKS, "road_auto": ROAD_AUTO}
 
-    @_safe
+    @_changes
     def set_look(self, key: str, look: dict) -> dict:
         """Set a stage's road look per surface kind (road_look: {kind: look or "auto"}), roadside kinds (guardrails,
         parapets, ditches, walls, rockfaces), painted lines (road_lines) or advanced settings (advanced: {table: {key:
@@ -566,13 +585,13 @@ class Api(AppApi):
         and rockfaces."""
         return self._session.roadside_view(key)
 
-    @_safe
+    @_changes
     def roadside_generate(self, key: str, kinds: list | None = None) -> dict:
         """Place the stage's roadside (guardrails, parapets, ditches, walls, rockfaces) by the rules: the run kinds
         given (Place by terrain), or the kinds turned on; into its Terrain draft (the stage file on Save)."""
         return self._session.roadside_generate(key, kinds)
 
-    @_safe
+    @_changes
     def set_roadside_runs(self, key: str, runs: list | None) -> dict:
         """The stage's roadside runs as moved, added or removed on the map, into its Terrain draft (the stage file on Save)."""
         return self._session.set_roadside_runs(key, runs)
@@ -589,13 +608,13 @@ class Api(AppApi):
         `roadside` of its items; drive: a variant's own, with what every drive shares."""
         return self._session.rally_scene(key, drive)
 
-    @_safe
+    @_changes
     def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft; drive: a
         variant's own items."""
         return self._session.set_rally(key, change, drive)
 
-    @_safe
+    @_changes
     def place_rally(self, key: str, kinds: list, change: dict | None = None, drive: str | None = None) -> dict:
         """Some kinds of the rally day placed by the rules again, the others as they are on the map; drive: in a
         variant's own items, along it."""
@@ -606,7 +625,7 @@ class Api(AppApi):
         """The Route step's other ways to drive the stage: shorter, the other direction (Session.variants)."""
         return self._session.variants(key)
 
-    @_safe
+    @_changes
     def set_variants(self, key: str, variants: list) -> dict:
         """The stage's variants as edited in the app, into its draft (the stage file on Save)."""
         return self._session.set_variants(key, variants)
@@ -616,7 +635,7 @@ class Api(AppApi):
         """The Props step's trees planted by hand (Session.planting)."""
         return self._session.planting(key)
 
-    @_safe
+    @_changes
     def set_planting(self, key: str, trees: list) -> dict:
         """The trees planted by hand as edited on the map, into the stage's Terrain draft."""
         return self._session.set_planting(key, trees)
@@ -629,7 +648,7 @@ class Api(AppApi):
             return {"built": False}
         return self._session.replay_view(key, drive or None)
 
-    @_safe
+    @_changes
     def set_replay(self, key: str, hand: dict, drive: str | None = None) -> dict:
         """The cameras set by hand as edited on the map, into the stage's Terrain draft (Session.set_replay); a
         variant's own with drive."""
@@ -641,7 +660,7 @@ class Api(AppApi):
         can place them (Session.scenery)."""
         return self._session.scenery(key)
 
-    @_safe
+    @_changes
     def set_scenery(self, key: str, change: dict) -> dict:
         """Set some of the stage's [scenery] choices: into its Terrain draft (the stage file on Save), or with
         the file when the stage has none yet."""
@@ -655,7 +674,7 @@ class Api(AppApi):
 
         return settings(self._session.stage(key).stage_id)
 
-    @_safe
+    @_changes
     def set_native_ground(self, key: str, change: dict) -> dict:
         """Set some of the stage's [native_ground] keys (None: the default) into its Terrain draft (the stage file on
         Save); Install (8) uses them."""
@@ -663,7 +682,7 @@ class Api(AppApi):
 
         return set_settings(self._session.stage(key).stage_id, change)
 
-    @_safe
+    @_changes
     def delete_scenery_data(self, key: str) -> dict:
         """Delete the point cloud downloaded for the stage (Session.delete_scenery_data); its scenery() after. Not
         while a build, a fetch or an install runs: the project's stages share it, and one may be reading it."""
@@ -677,7 +696,7 @@ class Api(AppApi):
         {trees: [[lon, lat, height_m, kind]], buildings: [[[lon, lat], ...]], stats}; none before a build."""
         return self._session.scenery_view(key)
 
-    @_safe
+    @_changes
     def rename(self, key: str, name: str) -> dict:
         """A stage's new name (saved into the KML), e.g. "SS3 Maurines"."""
         self._session.rename(key, name)
@@ -740,34 +759,34 @@ class Api(AppApi):
         those legs as they were (their detours stay)."""
         return self._drawer().through(points, moved, follow_roads, ways)
 
-    @_safe
+    @_changes
     def add_stage(self, name: str, coords: list, place: str = "") -> dict:
         label = self._session.add_stage(name, coords, place)
         return {"label": label, "file": self._file_info()}
 
-    @_safe
+    @_changes
     def remove_stage(self, key: str) -> dict:
         self._session.remove_stage(key)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def delete_stage(self, key: str) -> dict:
         """Delete a stage: a new one at once, one in the project on Save (keep_stage takes it back until then)."""
         self._session.delete_stage(key)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def keep_stage(self, key: str) -> dict:
         self._session.keep_stage(key)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def edit_location(self, name: str | None = None, description: str | None = None) -> dict:
         """The location's name and description (saved as the KML document's); the stage ids follow the name."""
         self._session.edit_location(name, description)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def edit_author(self, name: str = "", email: str = "", url: str = "") -> dict:
         """The route file's author (email and url optional), saved into the KML and the stage files."""
         self._session.edit_author(name, email, url)
@@ -780,7 +799,7 @@ class Api(AppApi):
 
         return {**project.location(self._session.location), "lat": self._session.latitude()}
 
-    @_safe
+    @_changes
     def set_weather(self, choice: str) -> dict:
         """The game region the project's stages draw their weather from ("auto": by the place's climate), written
         into its project file at once, as Install's road look is into the stage files; installed stages are out of
@@ -797,7 +816,7 @@ class Api(AppApi):
         weather.write(project, choice)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def set_logo_style(self, choice: str) -> dict:
         """The style of the location's generated menu logo (logo_style.py), into 7 · Menu's draft: kept in the project
         file by the project's Save; installed stages are then out of date until installed again."""
@@ -815,19 +834,19 @@ class Api(AppApi):
             logo_style.write_own_used(project, False)  # a style picked over the own image, which is kept
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def use_own_logo(self) -> dict:
         """The own logo.png used again, over the style picked."""
         logo_style.write_own_used(self._logo_project(), True)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def set_frame_style(self, choice: str) -> dict:
         """The frame the own logo is put in (logo_style.write_frame_style), apart from the style tiles."""
         logo_style.write_frame_style(self._logo_project(), choice)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def set_logo_frame(
         self,
         frame: bool,
@@ -871,7 +890,7 @@ class Api(AppApi):
             raise RuntimeError("save the project first (Ctrl+S): the logo is kept in its folder")
         return project
 
-    @_safe
+    @_changes
     def choose_own_logo(self) -> dict | None:
         """An image chosen as the location's own logo, into 7 · Menu's draft (saved: <project>/logo.png): the game
         shows it instead of the styles (Install again). None when the dialog is closed."""
@@ -888,14 +907,14 @@ class Api(AppApi):
         logo_style.write_own_used(project, True)  # a new image is used
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def save_own_logo_png(self, data_url: str) -> dict:
         """A PNG the app drew of a chosen SVG (a data URL), into the draft as the project's logo.png."""
         logo_style.save_own_png(self._logo_project(), data_url)
         logo_style.write_own_used(self._logo_project(), True)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def remove_own_logo(self) -> dict:
         """Take the project's own logo.png away: the chosen style is used again (Install again)."""
         logo_style.remove_own(self._logo_project())
@@ -918,7 +937,7 @@ class Api(AppApi):
         """The logo templates kept (logo_style.list_templates)."""
         return logo_style.list_templates()
 
-    @_safe
+    @_changes
     def apply_logo_template(self, tid: str) -> dict:
         """A logo template used for this location: its image becomes the project's logo.png, its style and options the
         project file's (Install again)."""
@@ -974,7 +993,7 @@ class Api(AppApi):
         colours = json.loads((folders.BUILDER / "assets" / "rally-plate" / "styles.json").read_text(encoding="utf-8"))
         return {"key": f"{own.stat().st_mtime}|{choice}|{name}", "name": name, "colours": colours, **layers}
 
-    @_safe
+    @_changes
     def set_plate_border(self, border: bool) -> dict:
         """The door's rally plate banner with or without its border (logo_style.write_plate_border); installed stages
         are out of date until installed again."""
@@ -1002,7 +1021,7 @@ class Api(AppApi):
             self._plate_previews = (key, logo_style.plate_previews(folders.BUILDER, name, style, border, project))
         return {"key": key, **self._plate_previews[1]}
 
-    @_safe
+    @_changes
     def choose_part_image(self, part: str) -> dict | None:
         """An image chosen as the door's wide banner on the car ("plate", logo_style.PARTS), into the
         draft as <project>/<part>.png (logo_style.save_part). An SVG comes back as a data URL to draw (save_part_png)."""
@@ -1018,19 +1037,19 @@ class Api(AppApi):
         logo_style.save_part(project, part, src=src)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def save_part_png(self, part: str, data_url: str) -> dict:
         """A PNG the app drew of a chosen SVG, into the draft as the project's <part>.png."""
         logo_style.save_part(self._logo_project(), part, data_url=data_url)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def remove_part_image(self, part: str) -> dict:
         """Take a plate's own image away: the style's banner is used again (Install again)."""
         logo_style.remove_part(self._logo_project(), part)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def set_part(  # noqa: PLR0913 - every way the image is shown
         self,
         part: str,
@@ -1087,7 +1106,7 @@ class Api(AppApi):
             self._logo_previews = (name, logo_style.previews(folders.BUILDER, name))
         return {"name": name, "previews": self._logo_previews[1]}
 
-    @_safe
+    @_changes
     def set_licence(self, licence: str) -> dict:
         """The licence of the project's stage design ("" for none; core.stage.LICENCES), written into its project file
         at once, as the weather: each stage's CREDITS.md names it (written by Build and Install)."""
@@ -1101,7 +1120,7 @@ class Api(AppApi):
         stage_mod.set_project_licence(project, licence)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def set_edge_posts(self, on: bool) -> dict:
         """The builder's white posts along both road edges (a check of the road's width) on or off for the project's
         stages, kept in its project file's [install] at once; installed stages are out of date until installed again.
@@ -1118,12 +1137,12 @@ class Api(AppApi):
         stage_mod.set_edge_posts(project, bool(on))
         return self.install_states()
 
-    @_safe
+    @_changes
     def revert(self, key: str) -> dict:
         self._session.revert(key)
         return {"edited": self._session.edited}
 
-    @_safe
+    @_changes
     def save(self, overwrite: bool = False, move: bool = False) -> dict:
         """Everything not saved yet into the project (Session.save_all: the edits, the pacenote and the Terrain
         drafts). A renamed location or stage moves first: without `move`, that is reported (confirm_move) and nothing
@@ -1137,7 +1156,7 @@ class Api(AppApi):
             return out
         return {**out, "file": self._file_info()}
 
-    @_safe
+    @_changes
     def export_kml(self) -> dict | None:
         """The location's stages, all of them, as one KMZ (or KML) where the user chooses, to share: their lines, start,
         splits, finish and stop as they are now. The project stays as it is."""
@@ -1208,13 +1227,13 @@ class Api(AppApi):
             "job": self._job.snapshot() if self._job else None,
         }
 
-    @_safe
+    @_changes
     def build(self, keys: list, opts: dict | None = None, force: bool = False, targets: list | None = None) -> dict:
         """Write each stage's file from the route, then build it (in the background; see build_status): every step, or
         what `targets` need (Pacenotes' 3D: ["replay_cameras"])."""
         return self._start_build(keys, opts, force=bool(force), targets=list(targets) if targets else None)
 
-    @_safe
+    @_changes
     def fetch(self, keys: list, opts: dict | None = None, coarse: bool = False) -> dict:
         """Write each stage's file from the route, then fetch its data around its line (in the background, as a build;
         see build_status): the build's download steps only (pipeline.FETCH_STEPS). coarse: with the 5 m terrain where the
@@ -1522,7 +1541,7 @@ class Api(AppApi):
             "slots": menu_pictures.SLOTS[kind],
         }
 
-    @_safe
+    @_changes
     def choose_menu_picture(self, kind: str, key: str | None = None) -> dict | None:
         """An image chosen as the location's tile or a stage's art, into the menu's draft (menu_pictures.draft_choose),
         its placement the default; the project's Save keeps it. An SVG comes back as a data URL for the app to draw
@@ -1541,7 +1560,7 @@ class Api(AppApi):
         p = menu_pictures.draft_choose(project, kind, sid, src=src)
         return {"placement": p, "file": self._file_info()}
 
-    @_safe
+    @_changes
     def save_menu_picture_png(self, kind: str, key: str | None, data_url: str) -> dict:
         """A PNG the app drew of a chosen SVG, into the menu's draft."""
         from .. import menu_pictures
@@ -1550,7 +1569,7 @@ class Api(AppApi):
         p = menu_pictures.draft_choose(project, kind, sid, data_url=data_url)
         return {"placement": p, "file": self._file_info()}
 
-    @_safe
+    @_changes
     def set_menu_picture(self, kind: str, key: str | None, zoom: float, x: float, y: float) -> dict:
         """Where a menu picture is cropped, its zoom and centre (menu_pictures.placement), into the menu's draft."""
         from .. import menu_pictures
@@ -1559,7 +1578,7 @@ class Api(AppApi):
         p = menu_pictures.draft_place(project, kind, sid, {"zoom": zoom, "x": x, "y": y})
         return {"placement": p, "file": self._file_info()}
 
-    @_safe
+    @_changes
     def remove_menu_picture(self, kind: str, key: str | None = None) -> dict:
         """Take a menu picture away, into the menu's draft: once saved, the template's is used again."""
         from .. import menu_pictures
@@ -1568,7 +1587,7 @@ class Api(AppApi):
         menu_pictures.draft_remove(project, kind, sid)
         return {"file": self._file_info()}
 
-    @_safe
+    @_changes
     def discard_menu_pictures(self) -> dict:
         """Drop 7 · Menu's picture changes not saved yet (menu_pictures.discard_draft)."""
         from .. import menu_pictures
@@ -1608,7 +1627,7 @@ class Api(AppApi):
 
         return {"text": credits.video_text(load_stage(stage_id))}
 
-    @_safe
+    @_changes
     def set_road_look(self, key: str, kind: str, look: str) -> dict:
         """The stage's road look for a surface kind (Tarmac, Gravel, Snow: auto or one of core.stage.ROAD_LOOKS), kept
         in its stage file's [install] (the same as the Terrain step's Road); the install states again."""
@@ -1636,7 +1655,7 @@ class Api(AppApi):
         f = install.specs_dir(work) / f"{acr.lower()}.json"
         return {"path": str(f), "text": f.read_text(encoding="utf-8-sig") if f.is_file() else None}
 
-    @_safe
+    @_changes
     def install(self, keys: list) -> dict:
         """Build these stages' containers from their Stage IRs and install them, with every other stage installed by
         the app (in the background; see install_status)."""
@@ -1735,7 +1754,7 @@ class Api(AppApi):
 
         return {**stage_pack.plan(self._project_folder()), "job": self.pack_status()}
 
-    @_safe
+    @_changes
     def pack_export(self, stage_ids: list, email: bool = False, access: str = "free") -> dict | None:
         """Write the pack with these stages into a folder the user chooses (in the background; see pack_status). None:
         no folder chosen."""
@@ -2047,7 +2066,7 @@ class Api(AppApi):
 
         return pacenote_guess(self._session.stage(key).stage_id, tuple(lonlat), variant or None)
 
-    @_safe
+    @_changes
     def set_pacenote_edits(
         self,
         key: str,
@@ -2181,7 +2200,7 @@ class Api(AppApi):
             v["drawn"] = [{k: [[c[1], c[0]] for c in x] if k != "side" else x for k, x in e.items()} for e in drawn]
         return v
 
-    @_safe
+    @_changes
     def set_road_edges(self, key: str, drawn: list) -> dict:
         """The road's edges drawn by hand ({side, coords, vertices: [[lat, lon], ...]}), an edit: Save writes them
         into the stage's route file, and Fetch and Build use them from there."""

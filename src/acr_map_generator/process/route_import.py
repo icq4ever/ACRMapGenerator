@@ -27,7 +27,7 @@ import numpy as np
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 
-from ..core import registry
+from ..core import newer, registry
 from ..core.area import Area
 from ..core.crs import stage_crs
 from ..core.curve import arc_length
@@ -1218,6 +1218,8 @@ def import_route(
 ) -> ImportResult:
     location_id = (location or {}).get("id")
     path, created, text = load_stage(stage_id, location_id)
+    if not dry_run:
+        newer.check(project_of(path))
     a = analysis or analyse_route(
         stage_id, trace_file, pick=pick, use_points=use_points, reverse=reverse, surface=surface, gravel=gravel,
         crs=crs, roads_file=roads_file, location_id=location_id, country=(location or {}).get("country"), log=log,

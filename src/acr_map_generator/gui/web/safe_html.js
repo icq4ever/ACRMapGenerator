@@ -4,7 +4,8 @@
 // can ask the app to read and write files, so nothing but the app's own scripts may run in it.
 
 const SAFE_TEXT = new Set(["b", "br", "i", "span", "sup", "sub"]);
-const SAFE_ICON = new Set([...SAFE_TEXT, "div", "svg", "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse"]);
+// s, u: a rally item's nose and its arrow; text: a board's number (rally.js rally.icon)
+const SAFE_ICON = new Set([...SAFE_TEXT, "s", "u", "div", "svg", "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text"]);
 const UNSAFE_ATTRIBUTE = /^on|href$|^src|^action$|^formaction$/i;
 
 // html (a string) as nodes in `into`, emptied first: the allowed tags, every other one as the text it is. icon: a sign's

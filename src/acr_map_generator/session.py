@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 from pyproj import Transformer
 
+from .core import newer
 from .core import stage as stage_mod
 from .core.kml_edit import StageEdit, StageInfo, document_description, line_colors, read_author, save_kml
 from .core.stage import ROADSIDE_KIND_TOGGLE, StageError, stage_exists, stage_file_for
@@ -103,6 +104,8 @@ class Session:
         # the road's edges drawn (GUI): label -> [{side, coords, vertices: [[lon, lat], ...]}], not saved yet (Save
         # writes them into the stage's route file: core/road_edges.py)
         self._road_edges: dict[str, list[dict]] = {}
+        # the app version the project needs when this one is older ("" else): it is read-only then
+        self.needs: str = newer.needs(stage_mod.project_dir(self._saved_location))
         self._drawer = None  # draws new lines along the roads (process/draw.py)
         self.caches_moved: list[str] = []  # the old cache folders moved into _cache/ as the project opened
         self._file_colors: dict[str, str] | None = None  # the line colours in the file
@@ -708,6 +711,8 @@ class Session:
 
     @property
     def edited(self) -> list[str]:
+        if self.needs:  # read-only: the side roads filled in from OSM to show are no edit to save
+            return []
         return list(
             dict.fromkeys(
                 [
@@ -918,6 +923,7 @@ class Session:
     def save(self) -> Path:
         """The edits written to save_path (a renamed location moved first: pending_move); the session then works on
         that file. The location's menu name and author in the project file follow the route file's."""
+        newer.check(self.save_path.parent)
         if self.planned_moves():
             raise StageError("the location or a stage was renamed: move it first (apply_moves)")
         from .core import paths
@@ -1125,6 +1131,7 @@ class Session:
         from .builds import save_pacenote_drafts
         from .core.route_store import stage_folders
 
+        newer.check(stage_mod.project_dir(self._saved_location))  # before anything moves
         plan = self.planned_moves()
         if plan:
             if not move:
@@ -1643,6 +1650,8 @@ class Session:
 
     def write(self, key: str, *, dry_run: bool = False, log=_quiet, **opts) -> ImportResult:
         """Write the stage file, <location>/<stage>/<stage>.toml, from the analysis (and the check views)."""
+        if not dry_run:
+            newer.check(stage_mod.project_dir(self._saved_location))
         if not dry_run and self.planned_moves():
             raise StageError("the location or a stage was renamed: Save first, which moves its files and data")
         st = self.stage(key)

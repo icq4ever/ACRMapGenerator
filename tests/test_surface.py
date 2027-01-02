@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from acr_map_generator.process.surface import FALLBACK_M, level_with_road, road_mask
+from acr_map_generator.process.surface import FALLBACK_M, RouteRoad, by_edges, level_with_road, road_mask
 
 RES = 0.5
 
@@ -88,3 +88,64 @@ def test_the_road_itself_stays_on_a_bridge():
     assert level[off <= FALLBACK_M].all() and not level[off > 4].any()
     none = np.full(x.shape, np.inf)
     assert level_with_road(z, np.zeros(x.shape, bool), none, RES).all()  # no line on the grid: no rule
+
+
+def along_y30(x, y, left, right, on_side=None):
+    """The cells (road, none) by edges `left` / `right` m from a line along y = 30 (up is its left), one value or one per
+    60 m. on_side: a side road's cells."""
+    line = np.array([[0.0, 30.0], [60.0, 30.0]])
+    road = RouteRoad(line, np.broadcast_to(left, 2), np.broadcast_to(right, 2))
+    # the build's grids go from north to south, the test's up: turned over on the way in and out
+    on_side = np.zeros(x.shape, bool) if on_side is None else on_side
+    return tuple(c[::-1] for c in by_edges(road, 0.0, 60.0, np.abs(y - 30)[::-1], on_side[::-1], RES))
+
+
+def centres(n=120):
+    return np.meshgrid((np.arange(n) + 0.5) * RES, (np.arange(n) + 0.5) * RES)
+
+
+def test_the_routes_road_goes_as_far_as_its_edges():
+    """Olive trees and bare soil as bright as the road, right beside it (#779)."""
+    x, y = centres()
+    d_main, none = np.abs(y - 30), np.full(x.shape, np.inf)
+    inten = np.full(x.shape, 1200, np.float32)
+    patch = (x > 20) & (x < 30) & (d_main <= 6)  # on both sides of the road
+    inten[(d_main <= 3) | patch] = 600
+    assert road_mask(inten, d_main, none, RES)[patch].mean() > 0.9  # by the intensity alone
+    want = d_main <= np.where(y > 30, 3.5, 2.5)
+    for z in (inten, np.full(x.shape, np.nan, np.float32)):  # no ground points, under trees: the same
+        m = road_mask(z, d_main, none, RES, edges=along_y30(x, y, 3.5, 2.5))
+        assert (m[inner(x)] == want[inner(x)]).all()
+    # further out than the intensity is looked at: a lay-by the edge is drawn around
+    wide = road_mask(inten, d_main, none, RES, edges=along_y30(x, y, 12.0, 2.0))
+    assert (wide[inner(x)] == (d_main <= np.where(y > 30, 12.0, 2.0))[inner(x)]).all()
+
+
+def test_a_side_road_joins_the_routes_road_and_leaves_its_other_side_shut():
+    x, y = centres()
+    d_main = np.abs(y - 30)
+    d_side = np.where(y > 30, np.abs(x - 40), np.hypot(x - 40, y - 30))  # a side road up from (40, 30)
+    inten = np.full(x.shape, 1200, np.float32)
+    side = (np.abs(x - 40) <= 2) & (y > 30)
+    patch = ((x > 15) & (x < 25) & (d_main <= 6)) | ((np.abs(x - 40) < 4) & (y < 30) & (d_main <= 6))
+    inten[(d_main <= 3) | side | patch] = 600
+    m = road_mask(inten, d_main, d_side, RES, edges=along_y30(x, y, 3.0, 3.0, on_side=(d_side < RES) & (y > 30)))
+    assert m[side & (y < 57)].all()  # the side road, from the edge on; neither patch, the one across from it
+    assert not m[patch & (d_main > 3)].any()
+
+
+def test_on_a_bend_and_past_the_lines_ends():
+    a = np.radians(np.arange(0, 181, 2))
+    line = np.column_stack([20 * np.cos(a), 20 * np.sin(a)])  # a half circle to the left, 20 m
+    road = RouteRoad(line, np.full(len(line), 2.0), np.full(len(line), 3.0))
+    n = 120
+    px, py = np.meshgrid(-30 + (np.arange(n) + 0.5) * RES, 30 - (np.arange(n) + 0.5) * RES)
+    on, beyond = road.cells(-30.0, 30.0, np.ones((n, n), bool), RES)
+    r, up = np.hypot(px, py), py > 1
+    assert on[up & (r > 18.2) & (r < 22.8)].all()
+    assert beyond[up & ((r > 23.2) | (r < 17.8))].all()
+    below = (py < -0.5) & (
+        py > -8
+    )  # behind the start, at x = 20, and ahead of the end, at x = -20: the road may go on there
+    ahead = below & (np.abs(px) > 18.3) & (np.abs(px) < 22.7)
+    assert not on[below].any() and not beyond[ahead].any() and beyond[below & (np.abs(px) > 23.3)].all()

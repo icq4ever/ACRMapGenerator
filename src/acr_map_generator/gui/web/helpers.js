@@ -56,6 +56,11 @@ async function api(name, ...args) {
   if (!quiet) setBusy(+1);
   try {
     const r = await window.pywebview.api[name](...args);
+    if (r && r.error && r.read_only) {
+      const msg = t("map.readOnly.refused", { version: r.read_only });
+      showAsSaved(msg); // the page may show the change already
+      throw new Error(msg);
+    }
     if (r && r.error) throw new Error(r.error);
     return r;
   } finally {

@@ -145,6 +145,8 @@
   "map.leave.help": "저장 안 함을 누르면 버립니다: 다음에 열면 마지막으로 저장한 프로젝트가 나옵니다.",
   "map.leave.save": "저장",
   "map.leave.discard": "저장 안 함",
+  "map.readOnly.banner": "이 프로젝트는 ACR Map Generator {{version}} 이상이 필요해서 읽기 전용으로 열었습니다. 볼 수는 있지만 여기서 편집, 빌드, 설치는 할 수 없습니다. 작업하려면 앱을 업데이트하세요.",
+  "map.readOnly.refused": "변경하지 않았습니다. 이 프로젝트는 ACR Map Generator {{version}} 이상이 필요해서 여기서는 읽기 전용입니다. 작업하려면 앱을 업데이트하세요.",
   "map.restore.heading": "지난번에 저장하지 않은 변경",
   "map.restore.help": "{{name}}이(가) 지난번에 저장이나 저장 안 함 없이 닫혔습니다(앱이 멈췄거나 비정상 종료됐거나, 0.12.0 이전 앱으로 닫음). 그래서 이 변경은 저장되지도 버려지지도 않았습니다. 복원: 저장하지 않은 상태로 다시 나오고, 저장을 누르면 남습니다. 버리기: 마지막으로 저장한 프로젝트가 나옵니다.",
   "map.restore.restore": "복원",

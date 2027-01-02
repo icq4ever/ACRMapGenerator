@@ -13,8 +13,8 @@ Each file is a FeatureCollection (RFC 7946, WGS84 lon / lat) with the stage's ow
 
 The app reads a project as a route file of format "acrmg" (core/trace.read_trace on <project>.acrmg): one stage
 folder per stage, named by its code with its place as the folder's description, as a route file the app saved before
-0.4.0 had them. Save writes every stage's file (write_project). Route files (KML, KMZ, GPX, GeoJSON) are only read,
-by Import.
+0.4.0 had them. Save writes every stage's file (write_project), with what it has that this app does not read (a newer
+app's: core/newer.py). Route files (KML, KMZ, GPX, GeoJSON) are only read, by Import.
 
 The line is the road: the build uses it as the stage's centre line as it is (read_line). It is kept to THIN_M: a point
 that lies within THIN_M of the straight line between its neighbours adds nothing and is left out (thin).
@@ -27,6 +27,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from . import newer
 from .trace import (
     SIDE_ROADS_FOLDER,
     Mark,
@@ -35,7 +36,9 @@ from .trace import (
     TraceFile,
     TraceLine,
     TracePoint,
+    classify,
     pick_trace,
+    stage_code,
     stage_entries,
 )
 
@@ -162,13 +165,19 @@ def read_project(project_file: str | Path) -> TraceFile:
         if props.get("side_roads"):
             tf.folders.add(f"{code}/{SIDE_FOLDER}")
         line = None
+        skipped = []  # what this app does not read: kept
         for f in doc.get("features") or []:
             p, g = f.get("properties") or {}, f.get("geometry") or {}
             role, c = p.get("role"), g.get("coordinates")
             if role == "route" and g.get("type") == "LineString":
                 line = [_pos(x, where) for x in c or []]
             elif role == "mark" and g.get("type") == "Point":
-                tf.points.append(TracePoint(str(p.get("name") or ""), *_pos(c, where), code))
+                name = str(p.get("name") or "")
+                tf.points.append(TracePoint(name, *_pos(c, where), code))
+                first, _, rest = name.partition(" ")
+                own = rest and first.casefold() == stage_code(code).casefold()  # "SS1 start", as marks_for reads it
+                if classify(rest if own else name) is None:
+                    skipped.append(f)
             elif role == "side_road" and g.get("type") == "LineString":
                 tf.side_roads.append(TraceLine(str(p.get("name") or ""), [_pos(x, where) for x in c or []], code))
             elif role == "side_zone" and g.get("type") == "Polygon" and c:
@@ -183,9 +192,14 @@ def read_project(project_file: str | Path) -> TraceFile:
                 e = edge_of(p, c)
                 if e:
                     tf.road_edges.setdefault(code, []).append(e)
+                else:
+                    skipped.append(f)
+            else:
+                skipped.append(f)
         if line is None or len(line) < 2:
             raise TraceError(f'{where}: no line (a feature with the role "route", two points or more)')
         tf.lines.append(TraceLine("route", line, code))
+        tf.unread[code] = newer.unread(doc, skipped)
     return tf
 
 
@@ -300,6 +314,7 @@ def project_stages(tf: TraceFile, edits: list, location_id: str) -> list[tuple[s
         color = (ed.color if ed and ed.color else None) or colors.get(entry.label)
         edges = ed.road_edges if ed and ed.road_edges is not None else tf.road_edges.get(entry.code)
         whole = StageEdit(entry.label, plain, list(coords), color, code, place, True, side, zones, road_edges=edges)
+        whole.unread = tf.unread.get(entry.line.folder)
         out.append((stage_id_for(location_id, code), whole))
     for ed in edits:
         if not ed.new:
@@ -321,11 +336,13 @@ def write_project(project: Path, tf: TraceFile, edits: list, location_id: str) -
     route files; route files of stages that are no longer there (renamed, removed) are removed. Returns the files."""
     from .files import write_atomic
 
+    newer.check(project)
     written = []
     for sid, st in project_stages(tf, edits, location_id):
         doc = stage_document(
             st.name, st.place, st.color, st.coords, st.marks, st.side_roads, st.side_zones, st.road_edges
         )
+        newer.put_back(doc, st.unread)
         stem = sid[len(location_id) + 1 :]
         path = route_file(project / stem)
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -147,6 +147,8 @@
   "map.leave.help": "Don't save drops them: the project opens next time as last saved.",
   "map.leave.save": "Save",
   "map.leave.discard": "Don't save",
+  "map.readOnly.banner": "This project needs ACR Map Generator {{version}} or newer, so it is open read-only: you can look at it, but not change, build or install it here. Update the app to work on it.",
+  "map.readOnly.refused": "Not changed: this project needs ACR Map Generator {{version}} or newer and is read-only here. Update the app to work on it.",
   "map.restore.heading": "Changes not saved from last time",
   "map.restore.help": "{{name}} was last closed without Save or Don't save (the app stopped or crashed, or an app before 0.12.0 closed it): these changes were neither saved nor dropped. Restore: they show again, not saved yet, and Save keeps them. Drop: the project as last saved.",
   "map.restore.restore": "Restore",
