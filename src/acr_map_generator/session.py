@@ -16,15 +16,18 @@ import math
 import threading
 import time
 import tomllib
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 from pyproj import Transformer
+from scipy.spatial import cKDTree
 
 from .core import stage as stage_mod
+from .core.files import read_line
 from .core.kml_edit import StageEdit, StageInfo, document_description, line_colors, read_author, save_kml
-from .core.stage import ROADSIDE_KIND_TOGGLE, StageError, stage_exists, stage_file_for
+from .core.stage import REACH_M, ROADSIDE_KIND_TOGGLE, StageError, stage_exists, stage_file_for
 from .core.trace import (
     Mark,
     Trace,
@@ -46,8 +49,10 @@ from .process.route_import import (
     RouteAnalysis,
     RouteImportError,
     SurfacePlan,
+    _densify,
     analyse_route,
     default_crs,
+    fetch_margin,
     import_route,
     load_stage,
     place_marks,
@@ -79,7 +84,10 @@ class Session:
         self.plan: FilePlan = plan_file(self.trace_file, **self._plan_args)
         self._saved_location = self.plan.location["id"]  # the location's id as in the file (its folder's name)
         self._features: dict[str, list[dict]] = {}  # stage label -> OSM roads
+        self._features_line: dict[str, list[tuple[float, float]]] = {}  # stage label -> the line they were loaded for
         self._analyses: dict[tuple, RouteAnalysis] = {}
+        # stage label -> an analysis and its junctions with side roads in OSM (working CRS), for _side_missing
+        self._junctions: dict[str, tuple[RouteAnalysis, list[tuple[float, float]]]] = {}
         self.log: list[str] = []
         self._file = None  # the parsed route file, for outlines
         self._edits: dict[str, list[Mark]] = {}  # stage label -> its placemarks as edited (GUI)
@@ -167,16 +175,34 @@ class Session:
     ) -> RouteAnalysis:
         st = self.stage(key)
         k = (st.stage_id, surface, gravel, reverse)
-        with self._lock:
-            if k in self._analyses:
-                return self._analyses[k]
-            need = st.label not in self._features and not self.roads_file
-            coords = self._lines.get(st.label, self._new.get(st.label))
-            use_trace = self._trace(st.label) if st.label in self._new else None
-        if need:  # the download, which can take minutes, without the lock: the edits go on meanwhile (#220)
+        while True:
+            with self._lock:
+                if k in self._analyses:
+                    return self._analyses[k]
+                coords = self._line_of(st.label)
+                if self.roads_file or self._has_roads(st.label, coords):
+                    return self._analyse(st, k, surface, gravel, reverse)
+                use_trace = self._trace(st.label) if st.label in self._new else None
+            # the download, which can take minutes, without the lock: the edits go on meanwhile (#220), and a line
+            # made longer then needs more roads
             self._load_roads(st, coords, use_trace, reverse)
-        with self._lock:
-            return self._analyse(st, k, surface, gravel, reverse)
+
+    def _line_of(self, label: str) -> list[tuple[float, float]]:
+        return self._lines.get(label) or self._trace(label).coords
+
+    def _has_roads(self, label: str, coords: list[tuple[float, float]]) -> bool:
+        """Whether the OSM roads loaded for the stage are enough for this line: it goes no further than the
+        slack kept with them out of the box of the line they were loaded for (they go on for the stage's margin)."""
+        if label not in self._features:
+            return False
+        line, slack_m = self._features_line[label]
+        was = np.array(line, dtype=float)
+        now = np.array(coords, dtype=float)
+        lat = math.radians(float(was[:, 1].mean()))
+        slack = np.array([slack_m / (111_320 * max(math.cos(lat), 0.01)), slack_m / 111_320])
+        return bool(
+            (now.min(axis=0) >= was.min(axis=0) - slack).all() and (now.max(axis=0) <= was.max(axis=0) + slack).all()
+        )
 
     def _load_roads(self, st: FileStage, coords, use_trace, reverse: bool) -> None:
         """A stage's OSM roads into the cache the analyses read (stage_roads: from <stage>/build/import/, else
@@ -185,10 +211,11 @@ class Session:
             gate = self._download_locks.setdefault(st.label, threading.Lock())
         with gate:  # a second call for the same stage waits for the first one's roads
             with self._lock:
-                if st.label in self._features:
+                if self._has_roads(st.label, coords):
                     return
                 self._downloads[st.label] = {"stage": st.label, "since": time.time()}
             try:
+                margin = fetch_margin(tomllib.loads(load_stage(st.stage_id, self.location["id"])[2]))
                 features = stage_roads(
                     st.stage_id,
                     self.trace_file,
@@ -204,7 +231,8 @@ class Session:
                 with self._lock:
                     self._downloads.pop(st.label, None)
             with self._lock:
-                self._features.setdefault(st.label, features)
+                self._features[st.label] = features
+                self._features_line[st.label] = (list(coords), min(ROADS_SLACK_M, max(margin, 0) / 3))
 
     def downloads(self) -> list[dict]:
         """The OSM roads being downloaded now: [{stage (its label), seconds}], for the app to say it waits."""
@@ -264,6 +292,7 @@ class Session:
             "deleted": st.label in self._deleted,
             "unknown": tr.unknown,  # placemarks with this stage's code but no known name
             "side_roads": self._side_json(st.label, tr),  # None until known (filled in from OSM by preview)
+            "side_missing": self._side_missing(st),  # None until the roads are matched
         }
 
     # --- side roads (GUI): the stage folder's sideRoads sub-folder ---
@@ -298,13 +327,15 @@ class Session:
         (the side roads go in it)."""
         if st.label in self._side or a.trace.side_roads is not None or not self._in_folder(st.label):
             return
+        if not any(a is current for current in self._analyses.values()):  # the line changed meanwhile
+            return
         self._side[st.label] = self._osm_side_roads(st, a)
         self._side_auto.add(st.label)
 
     def _osm_side_roads(self, st: FileStage, a: RouteAnalysis) -> list[tuple[str, list[tuple[float, float]]]]:
         """The side roads OSM has (those a car can use, every branch, cut at forks): as far as the last build found
-        them seen (open country, in sight of the route; process/junctions.trim_by_view), else STUB_M m; in a zone,
-        to the zone's length."""
+        them seen (open country, in sight of the route; process/junctions.trim_by_view), else STUB_M m, as where the
+        line is no longer the one of that build; in a zone, to the zone's length."""
         from .process.junctions import STUB_M, find_side_roads
 
         zones = self._zones_of(st.label, a.trace)
@@ -319,19 +350,24 @@ class Session:
             lon, lat = a.inv.transform(*np.array(c, dtype=float)[:, :2].T)
             return [(float(x), float(y)) for x, y in zip(lon, lat)]
 
-        built = self._built_side_roads(st)
-        found = find_side_roads(a.features, np.array(a.plan.path, dtype=float), stub_m=lambda u: zone_at(u) or STUB_M)
+        path = np.array(a.plan.path, dtype=float)
+        built, line = self._built_side_roads(st, a.crs) or ([], None)
+        as_built = _same_stretch(line, path) if line is not None else lambda at: False
+        found = find_side_roads(a.features, path, stub_m=lambda u: zone_at(u) or STUB_M)
         roads = []
         for r in found:
-            if r["enabled"] and (built is None or zone_at(r["at"])):
+            if r["enabled"] and (zone_at(r["at"]) or not as_built(r["at"])):
                 roads.append(as_road(r, ll(r["coords"])))
-        for r, coords in built or []:
-            if r.get("enabled", True) and not zone_at(r["at"]):
+        for r, coords in built:
+            if r.get("enabled", True) and not zone_at(r["at"]) and as_built(r["at"]):
                 roads.append(as_road(r, coords))
         return roads
 
-    def _built_side_roads(self, st: FileStage) -> list[tuple[dict, list[tuple[float, float]]]] | None:
-        """The side roads the last build kept from OSM (seen as far as they go), lon / lat; None without one."""
+    def _built_side_roads(
+        self, st: FileStage, crs: str
+    ) -> tuple[list[tuple[dict, list[tuple[float, float]]]], np.ndarray] | None:
+        """The side roads the last build kept from OSM (seen as far as they go), lon / lat, and the line it looked for
+        them along; None without one in this working CRS."""
         from .core import manifest
         from .core.stage import load_stage as load_stage_file
 
@@ -341,7 +377,8 @@ class Session:
             return None
         layer = manifest.load(area)["layers"].get("junctions") or {}
         path = manifest.layer_path(area, "junctions")
-        if path is None or (layer.get("stats") or {}).get("source") != "osm":
+        guide = manifest.layer_path(area, "reach")
+        if path is None or guide is None or area.crs != crs or (layer.get("stats") or {}).get("source") != "osm":
             return None
         from pyproj import Transformer
 
@@ -354,7 +391,7 @@ class Session:
             c = np.array(f["geometry"]["coordinates"], dtype=float)[:, :2]
             lon, lat = inv.transform(c[:, 0], c[:, 1])
             out.append((p, [(float(x), float(y)) for x, y in zip(lon, lat)]))  # "at": the stage's CRS
-        return out
+        return out, read_line(guide)[:, :2]
 
     def refill_side_roads(self, key: str) -> int:
         """The stage's side roads replaced by OSM's (every branch, roads that meet drawn once, zone lengths; the
@@ -373,18 +410,46 @@ class Session:
         st = self.stage(key)
         a = self._analysis_of(st)
         with self._lock:
-            roads = self._current_side(st, a)
-            have = [np.column_stack(a.t.transform(*np.array(c, dtype=float).T)) for _, c in roads]
-            added = 0
-            for n, c in self._osm_side_roads(st, a):
-                xy = np.column_stack(a.t.transform(*np.array(c, dtype=float).T))
-                if not any(_same_branch(xy, h) for h in have):
-                    roads.append((n, c))
-                    have.append(xy)
-                    added += 1
-            self._side[st.label] = roads
-            self._side_auto.discard(st.label)
-        return added
+            lacks = self._lacking(st, a)
+            if lacks:  # a list filled in from OSM that lacks nothing goes on following the line
+                self._side[st.label] = self._current_side(st, a) + lacks
+                self._side_auto.discard(st.label)
+        return len(lacks)
+
+    def _lacking(self, st: FileStage, a: RouteAnalysis) -> list[tuple[str, list[tuple[float, float]]]]:
+        """The side roads OSM has that the stage's list lacks."""
+
+        def xy(c) -> np.ndarray:
+            return np.column_stack(a.t.transform(*np.array(c, dtype=float).T))
+
+        have = [xy(c) for _, c in self._current_side(st, a)]
+        out = []
+        for n, c in self._osm_side_roads(st, a):
+            line = xy(c)
+            if not any(_same_branch(line, h) for h in have):
+                out.append((n, c))
+                have.append(line)
+        return out
+
+    def _side_missing(self, st: FileStage) -> int | None:
+        """How many junctions of the line with side roads in OSM have none in the stage's list; None where the roads are
+        not matched yet, or the stage has no list."""
+        a = next((v for k, v in list(self._analyses.items()) if k[0] == st.stage_id), None)
+        if a is None or (st.label not in self._side and a.trace.side_roads is None):
+            return None
+        if st.label in self._side_auto:
+            return 0
+        seen, junctions = self._junctions.get(st.label, (None, None))
+        if seen is not a:
+            path = cKDTree(_densify(np.array(a.plan.path, dtype=float), 1.0))
+            starts = {a.t.transform(*c[0]) for _, c in self._osm_side_roads(st, a)}
+            junctions = [s for s in starts if path.query(s)[0] <= SAME_START_M]  # the others are branches of these
+            self._junctions[st.label] = (a, junctions)
+        roads = self._current_side(st, a)
+        if not junctions or not roads:
+            return len(junctions)
+        have = cKDTree([a.t.transform(*c[0]) for _, c in roads])
+        return int((have.query(junctions)[0] > SAME_START_M).sum())
 
     def _analysis_of(self, st: FileStage) -> RouteAnalysis:
         a = next((v for k, v in self._analyses.items() if k[0] == st.stage_id), None)
@@ -508,13 +573,17 @@ class Session:
         return self._road_edges.get(self.stage(key).label)
 
     def set_line(self, key: str, coords: list) -> None:
-        """Replace a stage's line: [[lon, lat], ...] in driving order."""
+        """Replace a stage's line: [[lon, lat], ...] in driving order. Side roads filled in from OSM and not edited are
+        dropped: they are filled in again along this line."""
         st = self.stage(key)
         line = [(float(lon), float(lat)) for lon, lat in coords]
         if len(line) < 2:
             raise TraceError("the line needs at least two points")
         with self._lock:
             self._lines[st.label] = line
+            if st.label in self._side_auto:
+                del self._side[st.label]
+                self._side_auto.discard(st.label)
             for k in [k for k in self._analyses if k[0] == st.stage_id]:
                 del self._analyses[k]
 
@@ -597,7 +666,16 @@ class Session:
             raise TraceError(f"{st.label!r} is in the file; edit it there or revert its edits")
         with self._lock:
             # all that is kept by its label: another stage may get the same name
-            for d in (self._new, self._edits, self._lines, self._colors, self._names, self._places, self._features):
+            for d in (
+                self._new,
+                self._edits,
+                self._lines,
+                self._colors,
+                self._names,
+                self._places,
+                self._features,
+                self._features_line,
+            ):
                 d.pop(st.label, None)
             for d in (self._side, self._zones, self._road_edges, self._looks, self._scenery):
                 d.pop(st.label, None)
@@ -1059,6 +1137,7 @@ class Session:
             "warnings": [_note_json(w) for w in a.warnings],
             "errors": [_note_json(e) for e in a.errors],
             "side_roads": self._side_json(st.label, a.trace),
+            "side_missing": self._side_missing(st),
             "edited": st.label in self.edited,
         }
 
@@ -1822,14 +1901,38 @@ def _branches_of(parents: list[np.ndarray], items: list, key) -> list:
     return out
 
 
-def _same_branch(a: np.ndarray, b: np.ndarray, tol: float = 3.0) -> bool:
+SAME_START_M = 3.0  # m: two side roads that start this close start at the same place
+
+
+def _same_branch(a: np.ndarray, b: np.ndarray, tol: float = SAME_START_M) -> bool:
     """Two side roads (working CRS) from the same junction along the same road: same start, and the shorter one's
     end on the longer one."""
-    if np.hypot(*(a[0] - b[0])) > tol:
+    if math.dist(a[0], b[0]) > tol:
         return False
     la, lb = np.hypot(*np.diff(a, axis=0).T).sum(), np.hypot(*np.diff(b, axis=0).T).sum()
     short, long_ = (a, b) if la <= lb else (b, a)
     return _to_polyline(short[-1], long_) <= tol and _to_polyline(short[len(short) // 2], long_) <= tol
+
+
+ROADS_SLACK_M = (
+    300.0  # m: how far a line can go out of the box its OSM roads were loaded for, a third of the margin at most
+)
+LINE_MOVED_M = 100.0  # m: a junction this close to where the line changed has its side roads looked for again
+
+
+def _same_stretch(old: np.ndarray, new: np.ndarray) -> Callable[[list[float]], bool]:
+    """Whether two lines (working CRS) are the same around a point: it is on the old one, and neither leaves the other
+    within LINE_MOVED_M of it."""
+    old, new = _densify(old, 2.0), _densify(new, 2.0)
+    on_old, on_new = cKDTree(old), cKDTree(new)
+    apart = np.vstack([old[on_new.query(old)[0] > REACH_M], new[on_old.query(new)[0] > REACH_M]])
+    changed = cKDTree(apart) if len(apart) else None
+
+    def same(at) -> bool:
+        p = np.asarray(at[:2], dtype=float)
+        return bool(on_old.query(p)[0] <= REACH_M and (changed is None or changed.query(p)[0] > LINE_MOVED_M))
+
+    return same
 
 
 def _to_polyline(p: np.ndarray, line: np.ndarray) -> float:

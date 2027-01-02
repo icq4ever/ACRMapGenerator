@@ -142,6 +142,7 @@ async function commitLineEdit(change) {
 }
 
 async function commitLine(o, coords) {
+  keepMissing(o);
   try {
     await api("set_line", o.label, coords);
     forgetRefining(); // Build's points were of the line before, and its Ctrl+Z would bring that one back
@@ -150,7 +151,10 @@ async function commitLine(o, coords) {
     delete state.matched[o.label];
     drawOverview();
     if (onTerrainStep()) state.preview = null; // Terrain reads it again when the editing is done
-    else await loadPreview(); // matched to the roads again
+    else {
+      await loadPreview(); // matched to the roads again
+      sayMissing(o);
+    }
   } catch (e) {
     reportError(e.message);
   }

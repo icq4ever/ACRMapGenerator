@@ -872,9 +872,14 @@ def _stage_trace(stage_id, trace_file, pick, use_points, reverse, crs, coords, u
     return stage_file, raw, tf, trace, crs or raw["terrain"]["crs"]
 
 
+def fetch_margin(raw: dict) -> float:
+    """How far around a stage's line its roads are fetched (m), from its stage file's table."""
+    return float(raw.get("terrain", {}).get("margin", FETCH_MARGIN_M))
+
+
 def _roads_for(stage_id: str, stage_file: Path, raw: dict, xy: np.ndarray, crs: str, log) -> list[dict]:
     """The OSM roads around the line (`xy` in `crs`) plus the stage's margin: from the cache, else downloaded."""
-    margin = float(raw.get("terrain", {}).get("margin", FETCH_MARGIN_M))
+    margin = fetch_margin(raw)
     inv = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
     x0, y0 = xy.min(axis=0) - margin
     x1, y1 = xy.max(axis=0) + margin

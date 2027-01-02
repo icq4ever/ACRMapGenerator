@@ -1499,13 +1499,14 @@ async function commitRefined(coords, o = state.stage) {
     return;
   }
   committing = true;
+  keepMissing(o);
   try {
     await api("set_line", o.label, coords);
     await refreshOutline(o);
     delete state.matched[o.label]; // Route matches it to the roads again
     if (state.stage === o && build.view) {
       renderBuilt(build.view); // the line now, over the last build's edges
-      loadSidePreview(o); // its surface colours
+      loadSidePreview(o).then(() => sayMissing(o)); // its surface colours
     }
     refreshStates(); // Update for this stage, at once
     setStatus(t("build.line.refined", { stage: shown(o), count: coords.length }));
@@ -1872,6 +1873,8 @@ async function loadSidePreview(o) {
     redrawJunctions();
     fillRoad();
     boxes.legend(); // the side roads' and surfaces' boxes
+    await outlineOf(o, p);
+    drawStates(); // on the tree's row, if drawn again
   } catch (_) {} // the stage's roads not matched (no file yet): the last build's side roads stay
 }
 const junctionRow = (v) => {

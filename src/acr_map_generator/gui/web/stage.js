@@ -74,7 +74,8 @@ async function loadPreview() {
     state.preview = p;
     render(p);
     setStatus("");
-    if (p.edited !== o.edited) await refreshOutline(o); // side roads filled in from OSM: an edit to save
+    // side roads filled in from OSM (an edit to save), or the count of those the list lacks
+    await outlineOf(o, p);
   } catch (e) {
     if (state.stage !== o) return;
     setStatus("");

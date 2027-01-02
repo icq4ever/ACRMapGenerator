@@ -3,6 +3,19 @@
 const SIDE_COLOR = "#ff8a3d";
 // where the side roads come from (file, osm, edited), said (in the language chosen: when drawn)
 const sideSource = (source) => (["file", "osm", "edited"].includes(source) ? t(`route.side.source.${source}`) : source);
+// the tree's stage again when its preview says otherwise
+async function outlineOf(o, p) {
+  if (p.edited !== o.edited || !p.side_roads !== !o.side_roads || p.side_missing !== o.side_missing) await refreshOutline(o);
+}
+// what the list lacks, said when a change of the line made it grow: before the change, then once its preview is read
+// (the count is not known in between, a second change included)
+function keepMissing(o) {
+  if (o.side_missing != null) o.lacked = o.side_missing;
+}
+function sayMissing(o) {
+  if (state.stage === o && o.lacked != null && o.side_missing > o.lacked)
+    setStatus(t("route.side.missing", { stage: shown(o), count: o.side_missing }));
+}
 function drawSideRoads(p) {
   layers.side.clearLayers();
   const sr = p && p.side_roads;
@@ -177,7 +190,12 @@ function lengthBox(o, i, m) {
 
 // +OSM: the side roads OSM has that the list lacks (a branch not followed before), added; the rest kept
 function addOsmButton(o) {
-  const b = el("button", { className: "side-add", textContent: "+OSM", title: t("route.side.addOsm.title") });
+  const lacks = o.side_missing || 0;
+  const b = el("button", {
+    className: "side-add",
+    textContent: lacks ? `+OSM (${lacks})` : "+OSM",
+    title: t("route.side.addOsm.title") + (lacks ? `\n${t("route.side.missing", { stage: shown(o), count: lacks })}` : ""),
+  });
   b.onclick = async (e) => {
     e.stopPropagation();
     if (state.stage !== o) return setStatus(t("route.side.selectFirst", { stage: shown(o) }));

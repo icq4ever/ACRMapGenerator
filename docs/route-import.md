@@ -96,7 +96,8 @@ styles are ignored. Files over 64 MB are refused.
   where the road is taped off (the drawn length is the tape; either direction). They are not stages; they go to the
   stage file's `[junctions]`. Folder names are matched ignoring case, spaces, `_` and `-`. A stage without a
   `sideRoads` folder gets its side roads from OSM at build time. The app (Route) fills a stage without the folder
-  from OSM and shows them; Save writes the folder into the file. A side road's surface is the last word of its
+  from OSM and shows them, again when its line changes, until they are edited or saved; Save writes the folder into the
+  file. A side road's surface is the last word of its
   name (`Chemin du Col GravelHard`). A **polygon** in `sideRoads` named with a length (`150 m`) is a zone: the side
   roads whose junction is in it reach that length (the app traces them along OSM; Z draws one).
 - **No line, or `--points`:** the points in file order are the route (start, via points, finish). The roads

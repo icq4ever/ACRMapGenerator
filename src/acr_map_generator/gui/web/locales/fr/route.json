@@ -239,6 +239,8 @@
   "route.side.addOsm.title": "Ajouter les routes secondaires d'OSM absentes de la liste (toutes les branches, longueurs des zones) ; les autres restent telles quelles",
   "route.side.added_one": "{{stage}} : {{count}} route secondaire ajoutée d'après OSM (Enregistrer les écrit)",
   "route.side.added_other": "{{stage}} : {{count}} routes secondaires ajoutées d'après OSM (Enregistrer les écrit)",
+  "route.side.missing_one": "{{stage}} : à {{count}} carrefour, les routes secondaires d'OSM manquent dans la liste : +OSM les ajoute",
+  "route.side.missing_other": "{{stage}} : à {{count}} carrefours, les routes secondaires d'OSM manquent dans la liste : +OSM les ajoute",
   "route.side.noneMissing": "{{stage}} : aucune route secondaire manquante",
   "route.side.draw": "+Dessiner",
   "route.side.draw.title": "Dessiner une route secondaire à la main (A) : partez du parcours ou d'une route secondaire",

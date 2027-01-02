@@ -239,6 +239,8 @@
   "route.side.addOsm.title": "Añade las carreteras laterales que OSM tiene y no están en la lista (cada ramal, longitudes de zona); las demás se quedan como están",
   "route.side.added_one": "{{stage}}: {{count}} carretera lateral añadida desde OSM (Guardar las escribe)",
   "route.side.added_other": "{{stage}}: {{count}} carreteras laterales añadidas desde OSM (Guardar las escribe)",
+  "route.side.missing_one": "{{stage}}: en {{count}} cruce, las carreteras laterales de OSM no están en la lista: +OSM las añade",
+  "route.side.missing_other": "{{stage}}: en {{count}} cruces, las carreteras laterales de OSM no están en la lista: +OSM las añade",
   "route.side.noneMissing": "{{stage}}: no falta ninguna carretera lateral",
   "route.side.draw": "+Dibujar",
   "route.side.draw.title": "Dibuja una carretera lateral a mano (A): empieza en la ruta o en una carretera lateral",

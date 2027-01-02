@@ -239,6 +239,8 @@
   "route.side.addOsm.title": "Add the side roads OSM has that are not in the list (every branch, zone lengths); the others stay as they are",
   "route.side.added_one": "{{stage}}: {{count}} side road added from OSM (Save writes them)",
   "route.side.added_other": "{{stage}}: {{count}} side roads added from OSM (Save writes them)",
+  "route.side.missing_one": "{{stage}}: at {{count}} junction, OSM's side roads are not in the list: +OSM adds them",
+  "route.side.missing_other": "{{stage}}: at {{count}} junctions, OSM's side roads are not in the list: +OSM adds them",
   "route.side.noneMissing": "{{stage}}: no side road missing",
   "route.side.draw": "+Draw",
   "route.side.draw.title": "Draw a side road by hand (A): start on the route or on a side road",
