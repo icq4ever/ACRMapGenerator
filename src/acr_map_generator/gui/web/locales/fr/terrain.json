@@ -10,7 +10,7 @@
   "terrain.stones.title": "Combien de pierres traînent sur les routes de gravier et de terre et le long de l'asphalte, par rapport aux spéciales du jeu (Désactivé : aucune). On roule dessus, il n'y a rien à heurter. Build (6) les pose",
   "terrain.stones.none": "Pas de pierres sur cette route : les routes de gravier et de terre en ont, ainsi que l'asphalte d'aspect Alsace.",
   "terrain.markings": "Marquage au sol",
-  "terrain.paint.title": "Lignes blanches peintes sur les portions d'asphalte (TarmacSmooth) : le long des deux bords, et une ligne axiale là où la route fait 5 m de large ou plus, discontinue, continue dans les virages serrés ([road_lines] dans le fichier de spéciale pour le reste)",
+  "terrain.paint.title": "Lignes peintes sur les portions d'asphalte (TarmacSmooth) : le long des deux bords, et une ligne axiale là où la route fait 5 m de large ou plus, discontinue, continue dans les virages serrés ([road_lines] dans le fichier de spéciale pour le reste)",
   "terrain.paint.lines": "Lignes peintes",
   "terrain.ground": "Aspect du sol",
   "terrain.generate": "Tout placer selon le terrain",

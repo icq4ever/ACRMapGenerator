@@ -87,7 +87,7 @@ OTHER_MESH_MATERIALS = {
     # the strip of gravel and dirt at the road's edge ([roadside] edge_strip_m: export/terrain_mesh.py verge_edge),
     # drawn as gravel (the builder's ground_look_VergeEdge)
     "verge_edge": ("VergeEdge", "PM_SurfaceGravelHard"),
-    # the painted lines on a tarmac road ([road_lines]: export/road_lines.py), drawn as paint (ground_look_RoadLine)
+    # painted lines in the road's mesh, which Stage IRs without `road_marks` can have (the builder's ground_look_RoadLine)
     "road_line": ("RoadLine", "PM_SurfaceTarmacSmooth"),
 }
 

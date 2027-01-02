@@ -513,7 +513,7 @@ class RoadsideConfig(_Strict):
 class RoadLinesConfig(_Strict):
     """Painted lines on the road (export/road_lines.py), on its TarmacSmooth stretches only: a continuous white line
     along each edge (broken where a side road leaves) and, where the road is wide enough, a centre line: dashed, solid
-    through tight bends (auto). Drawn by the builder in a paint texture; they drive as tarmac."""
+    through tight bends (auto). Laid on the road as decals (export/road_marks.py)."""
 
     enabled: bool = True
     edges: bool = True  # along both edges, edge_inset_m in from them
@@ -521,9 +521,12 @@ class RoadLinesConfig(_Strict):
     centre_min_width_m: float = Field(default=5.0, gt=0)  # a centre line only where the road is this wide or wider
     solid_radius_m: float = Field(default=150.0, ge=0)  # auto: solid where the bend is tighter than this radius
     width_m: float = Field(default=0.12, ge=0.08, le=0.3)  # of each line
-    edge_inset_m: float = Field(default=0.15, ge=0.0, le=0.5)  # the edge lines this far in from the edge
+    edge_inset_m: float = Field(
+        default=0.15, ge=0.0, le=0.5
+    )  # the edge lines this far in from the edge (0.05 at least)
     dash_m: float = Field(default=3.5, gt=0)  # a dashed line: painted this long ...
     gap_m: float = Field(default=9.0, gt=0)  # ... then this long not
+    centre_colour: Literal["white", "yellow"] = "white"  # yellow: Japan, the USA
 
 
 # The app's choices for [scenery] max_distance_m: metres from the road's edge out to which trees and buildings are

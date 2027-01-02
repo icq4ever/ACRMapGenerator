@@ -553,7 +553,7 @@ limits: in towns the rules can mistake a pavement edge for a wall and a street f
 
 ### `[road_lines]` (optional, on by default)
 
-White lines painted on the road's `TarmacSmooth` stretches (not on gravel, snow, concrete or cobbles), plausible, not
+Lines painted on the road's `TarmacSmooth` stretches (not on gravel, snow, concrete or cobbles), plausible, not
 surveyed: a continuous line along each edge, broken where a side road leaves, and, where the road is 5 m wide or
 more (evened out over 20 m), a centre line, dashed, solid through bends tighter than `solid_radius_m` and 30 m
 either side of them. Only the stage IR uses it. The app's Terrain step (2) turns it on and off (Painted lines)
@@ -568,15 +568,15 @@ enabled = true
 # centre_min_width_m = 5.0     # a centre line only on a road this wide or wider
 # solid_radius_m = 150         # auto: solid where the bend is tighter than this
 # width_m = 0.12               # each line's width (0.08-0.3)
-# edge_inset_m = 0.15          # the edge lines this far in from the edge
+# edge_inset_m = 0.15          # the edge lines this far in from the edge (0.05 at least)
 # dash_m = 3.5                 # a dashed line: painted this long,
 # gap_m = 9.0                  # then not this long
+# centre_colour = "white"      # the centre line's: white or yellow (Japan, the USA)
 ```
 
-The lines are part of the terrain mesh: its road ribbon gets rows along both sides of every line (the road
-triangles between them have the surface code `RoadLine`, physical material `PM_SurfaceTarmacSmooth`, as the
-road's), drawn by the builder in a paint texture (`[textured] ground_look_RoadLine`, or as the road without it).
-Where the road crosses one of the mesh's 1,024 m tiles' edges, a line can have a gap about a metre long.
+The lines are road paint laid on the asphalt (`render/road_marks.glb`, [stage-ir.md](stage-ir.md)): thin meshes 8 mm
+above it, a little worn, drawn by the builder in the game's own decal material. The road's mesh and how it drives do not
+change with them.
 
 ### `[scenery]` (optional, off unless enabled)
 

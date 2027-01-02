@@ -298,6 +298,7 @@ def _road_line(points: list[list[float]], every_m: float = 2.0) -> list[list[flo
 def _read_scene(st, ir_dir: Path, j: dict, dj: dict | None, by_hand: list[dict]) -> dict:
     """The part of ir_scene that comes from the Stage IR's stage.json (j) and the variant's (dj), with `bounds` of the
     collision mesh and `head`, what _native_ground needs of it."""
+    from ..export.road_marks import PICTURE
     from ..install.stage_spec import road_style
     from .map_views import drive_steep
 
@@ -310,6 +311,9 @@ def _read_scene(st, ir_dir: Path, j: dict, dj: dict | None, by_hand: list[dict])
         "origin": {"crs": o["crs"], "easting": o["easting"], "northing": o["northing"]},
         "where": j["coordinates"].get("start_geo"),
         "vista": next((r["file"] for r in j.get("render", []) if r.get("kind") == "vista"), None),
+        "road_marks": {"file": m["file"], "picture": PICTURE}
+        if (m := j.get("road_marks")) and (ir_dir / PICTURE).is_file()
+        else None,
         "centreline": road["centreline"],
         "gates": [[g["left"], g["right"], g["distance"]] for g in road["gates"]],
         "timing": [

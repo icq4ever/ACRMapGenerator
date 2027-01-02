@@ -19,7 +19,6 @@ from acr_map_generator.export.terrain_mesh import (
     ZONES_LIGHT,
     Frame,
     HeldGround,
-    RoadLines,
     VergeProfile,
     build_tiles,
     verge_height,
@@ -882,31 +881,6 @@ def test_mesh_edge_strip(dtm):
     strip = _centroids(lined, "verge_edge")
     assert len(strip) > 200 and (strip[:, 1] > HW).all() and (strip[:, 1] < HW + 0.3).all()
     assert len(_centroids(lined, "ditch_concrete")) > 200
-
-
-def test_mesh_painted_lines(dtm):
-    n = N_MESH
-    x = np.arange(0.0, 200.0, 2.0)
-    centre = np.where(x < 100, 1, 2)  # dashed, then solid
-    lines = RoadLines(np.ones(n, bool), np.ones(n, bool), centre, width=0.12, inset=0.15, dash=3.0, gap=9.0)
-    tiles = _tiles(dtm, road_lines=lines)
-    paint, road = _centroids(tiles, "road_line"), _centroids(tiles, "road_TarmacSmooth")
-    y = paint[:, 1]
-    edge = np.abs(np.abs(y) - (HW - 0.15 - 0.06)) < 0.06 + 1e-6
-    mid = np.abs(y) < 0.06 + 1e-6
-    assert len(paint) > 300 and (edge | mid).all()  # only on the lines
-    assert (edge & (y < 0)).sum() > 100 and (edge & (y > 0)).sum() > 100  # both edges, all along
-    xm = paint[mid, 0]
-    solid = xm[xm > 104]
-    assert len(np.unique(np.floor(solid))) >= 70  # solid: every metre of it
-    dashed = xm[xm < 96]
-    on = np.mod(dashed, 12.0)
-    assert (on < 3.0 + 0.5).all() and len(dashed) > 20  # dashed: 3 m of every 12
-    assert not (np.abs(np.abs(road[:, 1]) - (HW - 0.21)) < 0.05).any()  # the road around the lines, not on them
-    assert len(road) > 1000
-    # without lines, the road as before: five columns across, no paint
-    plain = _tiles(dtm)
-    assert not _centroids(plain, "road_line").size
 
 
 def test_a_placed_run_s_ends_land_on_their_samples():

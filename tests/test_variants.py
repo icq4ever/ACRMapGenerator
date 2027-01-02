@@ -824,6 +824,28 @@ def _ids(insts: list[dict]) -> set[str]:
     return {i["template"].removeprefix(ro.PREFIX) for i in insts}
 
 
+def _has_its_painted_lines(file, cl):
+    """A Stage IR's road_marks: what stage.json and the 3D view name is there, paint that shows, along the road."""
+    from PIL import Image
+
+    from acr_map_generator.builds.scene3d import _read_scene
+    from acr_map_generator.export.replay_cameras import _glb, _read
+
+    ir = json.loads(file.read_text(encoding="utf-8"))
+    marks = ir["road_marks"]
+    assert marks["triangles"] > 1000 and ir["builder"]["needs"] == 2
+    dds = (file.parent / marks["texture"]).read_bytes()
+    assert dds[84:88] == b"DXT5" and np.frombuffer(dds, np.uint8, 2**20, 128).reshape(-1, 16)[:, 0].max() > 200
+    g, b = _glb(file.parent / marks["file"])
+    pos = _read(g, b, g["meshes"][0]["primitives"][0]["attributes"]["POSITION"])
+    o = ir["coordinates"]["origin"]
+    at = np.column_stack([pos[:, 0] + o["easting"], o["northing"] - pos[:, 2]])
+    far = np.hypot(*(at[:, None, :] - cl[None, :: max(1, len(cl) // 400), :2]).transpose(2, 0, 1)).min(axis=1)
+    assert far.max() < 10 and np.ptp(at, axis=0).max() > 500
+    scene = _read_scene(_stage(""), file.parent, ir, None, [])["road_marks"]
+    assert Image.open(file.parent / scene["picture"]).mode == "RGBA" and (file.parent / scene["file"]).is_file()
+
+
 def test_the_exports_counter_goes_on_over_every_stage_ir(monkeypatch, capsys):
     """export_all, the ground flat and its mesh two triangles: each part said as it begins, those with nothing to do
     passed over, and one count for the IRs exported together."""
@@ -840,6 +862,7 @@ def test_the_exports_counter_goes_on_over_every_stage_ir(monkeypatch, capsys):
     made = stage_ir.export_all(st)
     assert [json.loads(f.joinpath("stage.json").read_text(encoding="utf-8"))["id"] for f in made] == [
         "test_stage", "test_stage_part"]  # fmt: skip
+    _has_its_painted_lines(made[0] / "stage.json", CL)
     job, seen = BuildJob(["a"]), []
     for line in capsys.readouterr().out.splitlines():
         job._line(line)

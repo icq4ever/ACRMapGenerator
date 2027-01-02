@@ -946,8 +946,8 @@ internal static class StageBuild
         var vopt = Visuals.Options.From(o.Named);
         var vcfg = vopt.LoadConfig(visualsCfg);
         // texture / MIC writer: DR2 textures, or (IR stages) the ground-bake tiles alone
-        // fork extension: or the native ground's game textures (Visuals.MicWriter) or the buildings' façades (Visuals.HasFacades) or a dirt road (RoadSoil)
-        var dr2 = Visuals.MicWriter(vopt) || Visuals.HasFacades(ir, vopt) || RoadSoil.Used(ir, vopt, vcfg) ? new Dr2Materials(vcfg, ir.Dir, legacy, outRoot, packageRoot) : null;
+        // fork extension: or the native ground's game textures (Visuals.MicWriter) or the buildings' façades (Visuals.HasFacades) or a dirt road (RoadSoil) or painted lines (RoadMarks)
+        var dr2 = Visuals.MicWriter(vopt) || Visuals.HasFacades(ir, vopt) || RoadSoil.Used(ir, vopt, vcfg) || RoadMarks.Used(ir, vopt) ? new Dr2Materials(vcfg, ir.Dir, legacy, outRoot, packageRoot) : null;
         return Visuals.Build(cell, ir, pl, vcfg, vopt, objectShapes, InPhysicsBounds, dr2, () => Program.Open(o), pad);   // fork extension: the game files for acr_render meshes
     }
 

@@ -424,6 +424,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
         }
         else if (ir.Drives is { } drivesOff)   // fork extension: Visuals.DriveObjects.cs
             DriveObjectsOff(drivesOff, objects is null ? "objects off in this build (no --objects)" : "objects off in this build ([objects] enabled = 0)");
+        RoadMarks.AddSection(ir, pl, opt, sections, mats, sectionNames, dr2, MatPath, r);   // fork extension: the painted lines (RoadMarks)
         if (vistaBuilt is (var vista, var vr))   // fork extension: made above, before the objects
         {
             int vistaMat;
@@ -681,7 +682,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
             for (int i = 0; i < n; i++)
             {
                 var name = names[i]!.GetValue<string>();
-                if (name is "dummy" or "terrain" or "road" or "gates" || name.StartsWith("terrain:") || name.StartsWith("road:") || name.StartsWith(StripSection)) continue;   // fork extension: road:<style>, tape
+                if (name is "dummy" or "terrain" or "road" or "gates" || name.StartsWith("terrain:") || name.StartsWith("road:") || name.StartsWith(StripSection) || name == RoadMarks.SectionName) continue;   // fork extension: road:<style>, tape, painted lines
                 bool soft = name == "objects:soft", isPosts = name == "posts";
                 double limit = isPosts ? cfg.Num("markers", "post_width_m") * 75 : soft ? 0 : probe.MaxPen + tol;
                 var s = secs[i];
@@ -1346,7 +1347,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
     }
 
     /// Adds a triangle facing up (UE front face: cross(b - a, c - a) points against the normal) and accumulates normals.
-    static void AddTri(ProcMesh.Section s, int a, int b, int c)
+    internal static void AddTri(ProcMesh.Section s, int a, int b, int c)
     {
         var cr = Vector3.Cross(s.Pos[b] - s.Pos[a], s.Pos[c] - s.Pos[a]);
         if (cr.Z > 0) { (b, c) = (c, b); cr = -cr; }

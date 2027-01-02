@@ -28,6 +28,7 @@ internal static partial class StageSelfTest   // fork extension: partial (StageS
         PadLightTest(Check);   // fork extension
         NoteDistanceTest(o, Check);   // fork extension
         RoadSoilTest(root, o, Check);   // fork extension (StageSelfTest.Fork.cs)
+        RoadMarksTest(root, o, Check);   // fork extension (StageSelfTest.Fork.cs)
 
         foreach (var rel in HostPaths.All)
         {

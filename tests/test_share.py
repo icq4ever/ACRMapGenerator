@@ -92,6 +92,7 @@ def test_a_file_that_cannot_be_read_is_never_replaced(example_location, text):
 def test_the_level_of_a_stage_ir():
     assert 1 <= ir_level.OLDEST <= ir_level.LEVEL and 1 <= ir_level.NEEDS <= ir_level.LEVEL
     assert ir_level.of({"builder": ir_level.written()}) == ir_level.written()
+    assert ir_level.written()["needs"] == 1 and ir_level.written(road_marks=True)["needs"] == 2
     for b in (None, 1, {}, {"made_for": 1}, {"made_for": True, "needs": 1}, {"made_for": 1, "needs": 2}):
         assert ir_level.of({"builder": b}) is None
     assert ir_level.of({}) is None

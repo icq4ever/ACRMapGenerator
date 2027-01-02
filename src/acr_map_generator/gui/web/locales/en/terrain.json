@@ -10,7 +10,7 @@
   "terrain.stones.title": "How many loose stones lie on the gravel and dirt roads and along the asphalt, of what the game's own stages have (Off: none). To drive over, nothing to hit. Build (7) lays them",
   "terrain.stones.none": "No loose stones on this road: gravel and dirt roads have them, and asphalt with an Alsace look.",
   "terrain.markings": "Road markings",
-  "terrain.paint.title": "White lines painted on the tarmac (TarmacSmooth) stretches: along both edges, and a centre line where the road is 5 m wide or more, dashed, solid through tight bends ([road_lines] in the stage file for the rest)",
+  "terrain.paint.title": "Lines painted on the tarmac (TarmacSmooth) stretches: along both edges, and a centre line where the road is 5 m wide or more, dashed, solid through tight bends ([road_lines] in the stage file for the rest)",
   "terrain.paint.lines": "Painted lines",
   "terrain.ground": "Ground look",
   "terrain.generate": "Place all by terrain",

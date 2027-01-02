@@ -2,14 +2,15 @@
 Stage IR that matters to the builder (builder/). Build writes it into stage.json, and a stage pack carries it, so that an
 app knows whether its builder can build a stage made with another version."""
 
-LEVEL = 1  # what this app writes, and the highest its builder knows
+LEVEL = 2  # what this app writes, and the highest its builder knows
 NEEDS = 1  # the lowest level whose builder still builds properly what this app writes
+MARKS = 2  # the same with painted lines (`road_marks`): a builder below draws none, and they are not in the road's mesh
 OLDEST = 1  # the oldest Stage IR this builder still reads
 
 
-def written() -> dict:
-    """stage.json's `builder`."""
-    return {"made_for": LEVEL, "needs": NEEDS}
+def written(road_marks: bool = False) -> dict:
+    """stage.json's `builder`; road_marks: whether the Stage IR has any."""
+    return {"made_for": LEVEL, "needs": MARKS if road_marks else NEEDS}
 
 
 def of(ir: dict) -> dict | None:

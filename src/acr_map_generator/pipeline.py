@@ -718,6 +718,7 @@ STEPS: list[Step] = [
                 "export/pebbles.py",
                 "export/ir_objects.py",
                 "export/road_lines.py",
+                "export/road_marks.py",
                 "export/scenery.py",
                 "export/facades.py",
                 "process/scenery.py",

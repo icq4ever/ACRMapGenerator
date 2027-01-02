@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from acr_map_generator.export.road_outline import RoadOutline
-from acr_map_generator.export.terrain_mesh import ZONES_LIGHT, Frame, RoadLines, build_tiles
+from acr_map_generator.export.terrain_mesh import ZONES_LIGHT, Frame, build_tiles
 
 HALF = 3.0
 A = np.radians(35)  # the side road's way off the route (which runs along y 0, stage frame: X east, Y south)
@@ -39,10 +39,8 @@ def side_road(p):
 def built():
     x = np.arange(-120.0, 120.0, 2.0)
     cl, n = np.column_stack([x, 0 * x]), len(x)
-    lines = RoadLines(np.ones(n, bool), np.ones(n, bool), np.zeros(n, int))
     tiles = build_tiles(Ground(), Frame(0.0, 0.0), cl, HALF, "asphalt", road_z=50.0 + 0.02 * x, verbose=False,
-                        zones=ZONES_LIGHT, extra_road=in_cells(side_road), road_lines=lines,
-                        edge_strip=(np.full(n, 0.4),) * 2)  # fmt: skip
+                        zones=ZONES_LIGHT, extra_road=in_cells(side_road), edge_strip=(np.full(n, 0.4),) * 2)  # fmt: skip
     tri = np.vstack([t.positions[m] for t in tiles for m in t.materials.values() if len(m)])
     name = np.concatenate([np.repeat(k, len(m)) for t in tiles for k, m in t.materials.items()])
     return tri, name
@@ -72,19 +70,12 @@ def test_a_side_roads_edges_are_smooth_lines(built):
     assert np.hypot(*go.T).sum() == pytest.approx(2 * 42, rel=0.03)
 
 
-def test_the_route_keeps_its_edge_and_painted_lines_at_a_mouth(built):
+def test_the_route_keeps_its_edge_at_a_mouth(built):
     tri, name = built
     cen = tri.mean(axis=1)
     inner = np.abs(cen[:, 0]) < 100
     road = np.char.startswith(name.astype(str), "road_")
     assert road[inner & (np.abs(cen[:, 1]) < HALF)].all()
-    u, v = tri[:, 1, :2] - tri[:, 0, :2], tri[:, 2, :2] - tri[:, 0, :2]
-    area = np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) / 2
-    for y in (-1, 1):
-        k = (name == "road_line") & (cen[:, 1] * y > 0)
-        assert np.abs(tri[k][:, :, 1]).min() == pytest.approx(HALF - 0.27)
-        long = np.ptp(tri[k][:, :, 0])
-        assert area[k].sum() == pytest.approx(0.12 * long, rel=0.01)
     # the edge strip ends at the mouth, on the other side it runs on
     strip = name == "verge_edge"
     at_mouth = (cen[:, 0] > 2) & (cen[:, 0] < 7)

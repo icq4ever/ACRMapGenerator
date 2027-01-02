@@ -10,7 +10,7 @@
   "terrain.stones.title": "Cuántas piedras sueltas hay sobre las carreteras de grava y de tierra y a lo largo del asfalto, en comparación con las que tienen los tramos del propio juego (Desactivado: ninguna). Se pasa por encima de ellas, no hay nada con lo que chocar. Build (7) las coloca",
   "terrain.stones.none": "No hay piedras sueltas en esta carretera: las carreteras de grava y de tierra las tienen, y también el asfalto con aspecto de Alsacia.",
   "terrain.markings": "Marcas viales",
-  "terrain.paint.title": "Líneas blancas pintadas en las secciones de asfalto (TarmacSmooth): a lo largo de ambos bordes y una línea central donde la carretera tiene 5 m de ancho o más, discontinua y continua en las curvas cerradas ([road_lines] en el archivo del tramo para el resto)",
+  "terrain.paint.title": "Líneas pintadas en las secciones de asfalto (TarmacSmooth): a lo largo de ambos bordes y una línea central donde la carretera tiene 5 m de ancho o más, discontinua y continua en las curvas cerradas ([road_lines] en el archivo del tramo para el resto)",
   "terrain.paint.lines": "Líneas pintadas",
   "terrain.ground": "Aspecto del suelo",
   "terrain.generate": "Colocar todo según el terreno",

@@ -527,3 +527,14 @@ def test_windows_tells_a_file_type_nothing_opens():
     from acr_map_generator.gui.api import _opener
 
     assert _opener(".acrmg_no_such_type") is None
+
+
+def test_a_stage_with_painted_lines_goes_in_without_the_3d_views_picture(project):
+    from acr_map_generator.builds.view_cache import ir_paths
+
+    ir = ir_paths(stage_mod.load_stage("x_t"))[0].parent
+    (ir / "render").mkdir(exist_ok=True)
+    for name in ("road_marks.glb", "road_marks.dds", "road_marks.png"):
+        (ir / "render" / name).write_bytes(b"x")
+    files = [n for n, _ in stage_pack._ir_files(stage_mod.load_stage("x_t"), ir)]
+    assert {"render/road_marks.glb", "render/road_marks.dds"} <= set(files) and "render/road_marks.png" not in files

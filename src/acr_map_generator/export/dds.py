@@ -1,4 +1,4 @@
-"""BC1 (DXT1) DDS writer with a full mip chain, numpy only.
+"""BC1 (DXT1) and BC3 (DXT5: with alpha) DDS writer with a full mip chain, numpy only.
 
 The encoder fits each 4x4 block's colours to a line (principal axis), takes the extreme projections as the two
 endpoints, quantises them to RGB565 and picks the nearest of the four palette colours per pixel. Good enough for
@@ -14,14 +14,14 @@ import numpy as np
 
 
 def mip_chain(img: np.ndarray) -> list[np.ndarray]:
-    """img (H x W x 3 uint8, square power of two) and its 2x2 box-filtered mips down to 1 x 1."""
+    """img (H x W x channels uint8, square power of two) and its 2x2 box-filtered mips down to 1 x 1."""
     h, w = img.shape[:2]
     if h != w or h & (h - 1):
         raise ValueError(f"mips need a square power-of-two image, got {w} x {h}")
     mips = [img]
     cur = img.astype(np.float32)
     while cur.shape[0] > 1:
-        cur = cur.reshape(cur.shape[0] // 2, 2, cur.shape[1] // 2, 2, 3).mean(axis=(1, 3))
+        cur = cur.reshape(cur.shape[0] // 2, 2, cur.shape[1] // 2, 2, cur.shape[2]).mean(axis=(1, 3))
         mips.append(np.clip(np.rint(cur), 0, 255).astype(np.uint8))
     return mips
 
@@ -83,10 +83,41 @@ def decode_bc1(data: bytes, w: int, h: int) -> np.ndarray:
     return np.clip(np.rint(img[:h, :w]), 0, 255).astype(np.uint8)
 
 
+def encode_alpha(alpha: np.ndarray) -> np.ndarray:
+    """BC3's alpha blocks (n, 8 uint8) of an H x W uint8 picture: eight steps between each block's two ends."""
+    h, w = alpha.shape
+    ph, pw = max(4, (h + 3) // 4 * 4), max(4, (w + 3) // 4 * 4)
+    a = np.pad(alpha, ((0, ph - h), (0, pw - w)), mode="edge")
+    px = a.reshape(ph // 4, 4, pw // 4, 4).transpose(0, 2, 1, 3).reshape(-1, 16).astype(np.int64)
+    hi, lo = px.max(axis=1), px.min(axis=1)
+    step = np.rint((hi[:, None] - px) * 7 / np.maximum(hi - lo, 1)[:, None]).astype(np.uint64)  # 0 at hi, 7 at lo
+    code = np.where(step == 0, 0, np.where(step == 7, 1, step + 1)).astype(np.uint64)
+    bits = (code << (3 * np.arange(16, dtype=np.uint64))).sum(axis=1, dtype=np.uint64)
+    out = np.empty((len(px), 8), np.uint8)
+    out[:, 0], out[:, 1] = hi, lo
+    out[:, 2:] = bits.astype("<u8").view(np.uint8).reshape(-1, 8)[:, :6]
+    return out
+
+
+def encode_bc3(img: np.ndarray) -> bytes:
+    """BC3 blocks (row-major) of an H x W x 4 uint8 image."""
+    colour = np.frombuffer(encode_bc1(img[..., :3]), np.uint8).reshape(-1, 8)
+    return np.hstack([encode_alpha(img[..., 3]), colour]).tobytes()
+
+
+def write_bc3_dds(path: Path, img: np.ndarray) -> int:
+    """BC3 DDS of an RGBA image with the full mip chain (legacy header, FourCC DXT5). Returns the file size in bytes."""
+    return _write_dds(path, img, encode_bc3, b"DXT5")
+
+
 def write_bc1_dds(path: Path, img: np.ndarray) -> int:
     """BC1 DDS with the full mip chain (legacy header, FourCC DXT1). Returns the file size in bytes."""
+    return _write_dds(path, img, encode_bc1, b"DXT1")
+
+
+def _write_dds(path: Path, img: np.ndarray, encode, four_cc: bytes) -> int:
     mips = mip_chain(img)
-    blobs = [encode_bc1(m) for m in mips]
+    blobs = [encode(m) for m in mips]
     h, w = img.shape[:2]
     flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000  # caps, height, width, pixelformat, mipmapcount, linearsize
     header = struct.pack(
@@ -101,7 +132,7 @@ def write_bc1_dds(path: Path, img: np.ndarray) -> int:
         len(mips),
         32,  # pixel format: size
         0x4,  # DDPF_FOURCC
-        int.from_bytes(b"DXT1", "little"),
+        int.from_bytes(four_cc, "little"),
         0,
         0,
         0,

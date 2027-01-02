@@ -10,7 +10,7 @@
   "terrain.stones.title": "자갈길과 흙길 위, 아스팔트 가장자리에 깔리는 잔돌의 양입니다. 100 %가 게임의 실제 스테이지만큼입니다(끔: 없음). 밟고 지나가며 부딪히지 않습니다. 빌드(7)가 깝니다",
   "terrain.stones.none": "이 도로에는 잔자갈이 없습니다. 자갈길과 흙길, 알자스 모습의 아스팔트에만 깔립니다.",
   "terrain.markings": "노면 표시",
-  "terrain.paint.title": "아스팔트(TarmacSmooth) 구간에 칠한 흰 선: 양쪽 가장자리, 그리고 폭 5 m 이상인 곳의 중앙선(점선, 급커브에서는 실선). 나머지는 스테이지 파일의 [road_lines]",
+  "terrain.paint.title": "아스팔트(TarmacSmooth) 구간에 칠한 선: 양쪽 가장자리, 그리고 폭 5 m 이상인 곳의 중앙선(점선, 급커브에서는 실선). 나머지는 스테이지 파일의 [road_lines]",
   "terrain.paint.lines": "차선 칠하기",
   "terrain.ground": "지면 모습",
   "terrain.generate": "모두 지형으로 배치",

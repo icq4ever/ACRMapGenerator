@@ -26,7 +26,6 @@ def test_a_straight_tarmac_road_gets_edges_and_a_dashed_centre():
     assert lines.left.all() and lines.right.all()
     assert (lines.centre == rl.STYLE["dashed"]).all()
     assert lines.dash == 3.5 and lines.gap == 9.0 and lines.width == 0.12 and lines.inset == 0.15
-    assert "centre 400 m dashed" in rl.summary(lines, cl)
 
 
 def test_no_lines_off_tarmac_or_turned_off():

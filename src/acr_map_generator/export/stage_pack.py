@@ -38,6 +38,7 @@ from ..core.stage import (
 )
 from ..job import check_cancelled
 from . import pack_zip
+from .road_marks import PICTURE
 
 SCHEMA, VERSION = "acrmg/pack", 1
 ACCESS = (FREE, SUPPORTER) = ("free", "supporter")  # whom a location is for: everyone, or those who support ACRMG
@@ -313,7 +314,7 @@ def _ir_files(st: Stage, ir: Path) -> list[tuple[str, Path]]:
     out = []
     for p in sorted(ir.rglob("*")):
         rel = p.relative_to(ir)
-        if rel.parts[0] in LEFT_OUT or p.is_dir():
+        if rel.parts[0] in LEFT_OUT or rel.as_posix() == PICTURE or p.is_dir():
             continue
         if p.is_symlink() or p.suffix not in KINDS or not PATH.fullmatch(rel.as_posix()):
             raise PackError("strange_file", path=p)

@@ -434,21 +434,13 @@ def _terrain_tiles(
     stage: Stage, road: _Road, ground, frame: Frame, st: np.ndarray, surface, rs_plan, zones, drawn=None, **coarser
 ):
     """The road-adaptive terrain mesh's tiles: the road found as an area (side roads, junction corners) is road in the
-    mesh too; painted lines on the tarmac ([road_lines]); the roadside's ditches, verge looks and edge strips. drawn: the
+    mesh too; the roadside's ditches, verge looks and edge strips. drawn: the
     road's style per centreline vertex (_drawn_at), which a gravel ditch beside a dirt road takes the soil of.
     coarser: build_tiles' coarser and too_many."""
     from ..process.surface import SurfaceLabels
 
     labels = SurfaceLabels(stage.area)
     extra = (lambda x, y: labels.name_at(*frame.to_proj(x, y))) if labels.ok else None
-    paint = None
-    if stage.config.road_lines.enabled:  # edge lines, a centre line where the road is wide enough
-        from ..process.junctions import side_road_lines
-        from .road_lines import plan_lines
-        from .road_lines import summary as lines_summary
-
-        paint = plan_lines(road.cl, (road.hl, road.hr), surface, stage.config.road_lines, side_road_lines(stage))
-        print(f"  road lines: {lines_summary(paint, road.cl)}")
     banks = bank_rows(ground, road.cl, (road.hl, road.hr))
     ds = np.gradient(road.s)
     print(f"  banks meshed along the road: {ds[banks[0]].sum():.0f} m left, {ds[banks[1]].sum():.0f} m right")
@@ -468,10 +460,39 @@ def _terrain_tiles(
         verge_look=rs_plan.verge_look(drawn) if rs_plan is not None else None,
         verge_open=(rs_plan.excluded["left"], rs_plan.excluded["right"]) if rs_plan is not None else None,
         edge_strip=rs_plan.edge_strip_widths() if rs_plan is not None else None,
-        road_lines=paint,
         banks=banks,
         **coarser,
     )
+
+
+def _road_marks(
+    stage: Stage, road: _Road, surface, out: Path, frame: Frame, pos: np.ndarray, prims: dict, surfaces: dict
+):
+    """The painted lines on the road ([road_lines]) as decals on its paved triangles (export/road_marks.py): stage.json's
+    `road_marks`, None without any."""
+    from . import road_marks
+    from .mesh_ground import MeshGround
+
+    if not stage.config.road_lines.enabled:
+        return None
+    from ..process.junctions import side_road_lines
+    from .road_lines import plan_lines
+
+    hw = (road.hl, road.hr)
+    marks = road_marks.planned(
+        plan_lines(road.cl, hw, surface, stage.config.road_lines, side_road_lines(stage)), road.cl, hw
+    )
+    under = road_marks.paved(prims, surfaces)
+    if not under:
+        print("  road lines: none, no paved road")
+        return None
+    tree = cKDTree(road.cl[:, :2])
+    near = lambda p: road.cl[tree.query(p)[1], 2]  # noqa: E731
+    made = road_marks.write(out, marks, MeshGround(pos, under, (frame.ox, frame.oy)), near)
+    print(
+        f"  road lines on the whole route: {marks.summary()}; {made['triangles'] if made else 0:,} triangles in the export"
+    )
+    return made
 
 
 def _collision(tiles, tree: cKDTree, frame: Frame, rock_at, surfaces: dict) -> tuple[np.ndarray, dict]:
@@ -842,10 +863,11 @@ def export_stage_ir(
     # Ground colour from aerial imagery (optional: needs the imagery layer)
     ge, gn = frame.to_proj(g.c3[:, 0], g.c3[:, 1])
     ground_bake = write_ground_bake(area, out, ox, oy, np.column_stack([ge, gn]))
-    # What the ground is, a class per cell (only where a country's map is read), clear of the drawn road and its lines
-    road_codes = {surfaces[m] for m in (*(x.mesh_material for x in SURFACES.values()), "road_line")}
+    # What the ground is, a class per cell (only where a country's map is read), clear of the drawn road
+    road_codes = {surfaces[m] for m in (x.mesh_material for x in SURFACES.values())}
     drawn = [v for code, v in prims.items() if code in road_codes - {surfaces["terrain"]}]
     land_cover = write_land_cover(area, out, ox, oy, pos, np.vstack(drawn)) if drawn else None
+    road_marks = _road_marks(stage, road, surface, out, frame, pos, prims, surfaces)
 
     say_part("stage file")
     # Self-checks (same intent as the DR2 exporter's validation block)
@@ -873,7 +895,9 @@ def export_stage_ir(
     ir = {
         "schema": SCHEMA,
         "version": VERSION,
-        "builder": ir_level.written(),  # extension: the builder's level it is made for (docs/acrmgpack.md)
+        "builder": ir_level.written(
+            bool(road_marks)
+        ),  # extension: the builder's level it is made for (docs/acrmgpack.md)
         "id": ir_id,
         "name": name,
         "location": {
@@ -931,6 +955,7 @@ def export_stage_ir(
         "ground_bake": ground_bake,  # render/ground_bake/manifest.json summary (aerial imagery), or None
         # extension: render/land_cover/manifest.json summary; no key without a map (the rest of the file as it was)
         **({"land_cover": land_cover} if land_cover else {}),
+        **({"road_marks": road_marks} if road_marks else {}),  # extension: the painted lines (export/road_marks.py)
         "links": [x.model_dump() for x in stage.config.links],  # extension: reference pages about the real stage
         # extension: menu images copied to menu/ and where each came from ("local" ones are never released)
         "menu": menu_images.copy_to(stage, out),

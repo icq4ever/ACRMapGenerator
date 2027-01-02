@@ -2226,6 +2226,8 @@ class Api(AppApi):
         base = self._file_server().url(sc.pop("dir"))
         sc["collision"] = base + sc["collision"]
         sc["vista"] = base + sc["vista"] if sc["vista"] else None
+        if sc.get("road_marks"):
+            sc["road_marks"] = {k: base + f for k, f in sc["road_marks"].items()}
         if sc.get("roadside"):
             sc["roadside"]["file"] = base + sc["roadside"]["file"]
         if sc["ground"]:

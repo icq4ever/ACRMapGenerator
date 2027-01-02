@@ -103,11 +103,12 @@ src/acr_map_generator/
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
+    road_lines.py    the painted lines by the rules ([road_lines]); road_marks.py lays them on the road as decals
     banks.py         the ground beside the road averaged along it (BankGround), and where the mesh takes rows along a bank
     stage_ir.py      Stage IR (stage.json, collision.glb), sections, start rule
     variants.py      the stage's [[variants]] in the Stage IR: the same road, shorter or read from its other end
     vista.py         distant scenery mesh
-    ground_bake.py   ground colour tiles for the IR (render/ground_bake, schema ground_bake/1); dds.py BC1 writer
+    ground_bake.py   ground colour tiles for the IR (render/ground_bake, schema ground_bake/1); dds.py BC1 and BC3 writer
     land_cover.py    the land cover map for the IR (render/land_cover, schema land_cover/1) from the ground_classes tiles
     ir_objects.py    what the IR's objects are made of, roadside and scenery alike: quaternions, templates and their
                      colliders, the game's meshes (acr_render), boxes for the previews

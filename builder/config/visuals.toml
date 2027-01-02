@@ -272,8 +272,8 @@ ground_look_GroundRock = "rock"
 ground_rock_texture = "/Game/Props/MonteCarloProps/MonBolRockfaces/T_Rock_Surface_rmshykp0_2K_D"   # 2048 DXT1 sRGB, not VT
 ground_rock_tile_m = 4
 # fork extension: ACRMapGenerator's gravel strip at the road's edge (VergeEdge, physics PM_SurfaceGravelHard) in the
-# ditches' gravel, and its painted lines (RoadLine, physics PM_SurfaceTarmacSmooth) in a near-white texture (Monte
-# Carlo's melting snow, which reads as worn paint at road distance)
+# ditches' gravel, and painted lines that are in the road's mesh (RoadLine, physics PM_SurfaceTarmacSmooth; a Stage IR's
+# road_marks are not) in a near-white texture (Monte Carlo's melting snow, which reads as worn paint at road distance)
 ground_look_VergeEdge = "gravel"
 ground_look_RoadLine = "paint"
 ground_paint_texture = "/Game/Environments/MonteCarloShared/TerrainTextures/T_Melting_Snow_B"   # 2048 DXT1, not VT
@@ -669,6 +669,10 @@ relief_mic_normal_texture = "T_DampMoldyConcreteUgfldhalw_N"
 # fork extension (RoadSoil.cs): the gravel road the dirt roads are copies of, and what it has in its three layers
 soil_mic_template = "/Game/Environments/GreeceS3Elatia/GravelMaterial/MI_ElatiaGravel1"
 soil_mic_textures = ["/Game/Environments/GreeceShared/GravelTextures/T_DirtGround_01_BC", "/Game/Environments/GreeceShared/TerrainTextures/T_PebblesSoilGrit_BC", "/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_01_BC"]
+# fork extension (RoadMarks.cs): the game's own road markings (a deferred decal, parent M_MasterDecals), copied with a Stage IR's
+# paint in place of its colour and opacity texture, and flat maps in place of its _L and _N
+road_marks_mic_template = "/Game/Environments/AlsaceS4Saverne/DecalMaterialInstances/MI_Roadmarkings1"
+road_marks_mic_textures = ["/Game/Environments/AlsaceShared/DecalTextures/T_Roadmarks1_C", "/Game/Environments/AlsaceShared/DecalTextures/T_Roadmarks1_L", "/Game/Environments/AlsaceShared/DecalTextures/T_Roadmarks1_N"]
 # fork extension (RoadEdges.cs): the game's edge material copied with two textures changed (Dr2Materials.EdgeMic). The trim
 # texture is the one worn into; the spare is a terrain layer the material carries but has switched off (EnableMaterial1)
 edge_mic_template = "/Game/Environments/AlsaceS4Saverne/AsphaltMaterial/MI_SaverneAsphalt2SideFirstChildInner"

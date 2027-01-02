@@ -8,24 +8,39 @@ Plausible, not surveyed (no open data maps road markings), in the manner of a Sp
   come and go with every bump of a measured edge): dashed (dash_m painted, gap_m not), solid through bends tighter than
   solid_radius_m and SOLID_EXTEND m before and after them (centre "auto"); or dashed, solid or none all along.
 
-The lines are drawn into the terrain mesh (export/terrain_mesh.py RoadLines): ribbon columns along both sides of each
-line, the road triangles between them the road_line material, IR code RoadLine (core/surfaces.py), which drives as
-tarmac and which the builder draws in a paint texture ([textured] ground_look_RoadLine in its visuals.toml).
+The lines are laid on the road as decals (export/road_marks.py).
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 
 from ..core.curve import arc_length
 from .roadside import _half_widths, curvature, side_road_mouths
-from .terrain_mesh import RoadLines
 
 PAINTED = ("TarmacSmooth",)  # the road surfaces that get lines
 WIDTH_SMOOTH = 20.0  # m along the road over which the width is evened out for the centre line
 SOLID_EXTEND = 30.0  # m of solid centre line before and after a tight bend (no overtaking into it)
 STYLE = {"none": 0, "dashed": 1, "solid": 2}
+
+
+@dataclass
+class RoadLines:
+    """The painted lines per centreline vertex: an edge line on the left / right (bool), the centre line (STYLE); every
+    line `width` m wide, the edge lines `inset` m in from the edge, a dashed line `dash` m painted then `gap` m not, along
+    the road."""
+
+    left: np.ndarray
+    right: np.ndarray
+    centre: np.ndarray
+    width: float = 0.12
+    inset: float = 0.15
+    dash: float = 3.0
+    gap: float = 9.0
+    centre_colour: str = "white"
 
 
 def plan_lines(cl: np.ndarray, hw, surface, cfg, side_roads=()) -> RoadLines | None:
@@ -55,16 +70,4 @@ def plan_lines(cl: np.ndarray, hw, surface, cfg, side_roads=()) -> RoadLines | N
             reach = 2 * int(round(SOLID_EXTEND / step)) + 1  # and SOLID_EXTEND m either side
             style[maximum_filter1d(tight.astype(np.int8), reach, mode="nearest") > 0] = STYLE["solid"]
     centre = np.where(tarmac & wide, style, 0)
-    return RoadLines(left, right, centre, cfg.width_m, cfg.edge_inset_m, cfg.dash_m, cfg.gap_m)
-
-
-def summary(lines: RoadLines | None, cl: np.ndarray) -> str:
-    """How much of each line is painted (m), for the build's log."""
-    if lines is None:
-        return "none"
-    seg = np.r_[np.hypot(*np.diff(cl[:, :2], axis=0).T), 0.0]
-    m = lambda k: int(round(float(seg[k].sum())))  # noqa: E731
-    return (
-        f"edges {m(lines.left)} m left, {m(lines.right)} m right; centre {m(lines.centre == 1)} m dashed, "
-        f"{m(lines.centre == 2)} m solid"
-    )
+    return RoadLines(left, right, centre, cfg.width_m, cfg.edge_inset_m, cfg.dash_m, cfg.gap_m, cfg.centre_colour)

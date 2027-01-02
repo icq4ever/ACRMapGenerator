@@ -209,21 +209,6 @@ def verge_offsets(om, strip=None) -> np.ndarray:
 
 
 @dataclass
-class RoadLines:
-    """The painted lines per centreline vertex (export/road_lines.py): an edge line on the left / right (bool), the
-    centre line (0 none, 1 dashed, 2 solid); every line `width` m wide, the edge lines `inset` m in from the edge, a
-    dashed line `dash` m painted then `gap` m not, along the road."""
-
-    left: np.ndarray
-    right: np.ndarray
-    centre: np.ndarray
-    width: float = 0.12
-    inset: float = 0.15
-    dash: float = 3.0
-    gap: float = 9.0
-
-
-@dataclass
 class Frame:
     """Stage frame: X = E - ox, Y = -(N - oy), Z = H. ox, oy are integers so grids align."""
 
@@ -379,7 +364,6 @@ def build_tiles(
     verge_look: tuple[np.ndarray, np.ndarray] | None = None,
     verge_open: tuple[np.ndarray, np.ndarray] | None = None,
     edge_strip: tuple[np.ndarray, np.ndarray] | None = None,
-    road_lines: RoadLines | None = None,
     banks: tuple[np.ndarray, np.ndarray] | None = None,
     coarser=None,
     too_many=None,
@@ -406,7 +390,6 @@ def build_tiles(
     edge_strip: (left, right) per centreline vertex: the width (m) of the strip at the road's edge whose verge
     triangles are verge_edge (a gravel strip), a ribbon row along its outer side; a lined ditch's own material wins.
     None: no strip.
-    road_lines: the painted lines (RoadLines): ribbon columns along their sides, their road triangles road_line.
     banks: (left, right) bool per centreline vertex: rows along the road beyond the verge there (BANK_OFFS) in place of
     the grid (export/banks.py bank_rows). None: the grid begins at the verge.
     coarser: the zones taken instead of `zones` when too_many(points, holes) says so, before anything is triangulated:
@@ -438,10 +421,6 @@ def build_tiles(
     strip_d = None  # the edge strip's width per dense centreline sample (left, right)
     if edge_strip is not None:
         strip_d = tuple(np.interp(t, s, np.broadcast_to(np.asarray(v, dtype=float), (len(s),))) for v in edge_strip)
-    paint_d = None  # the painted lines per dense centreline sample (left, right, centre), nearest vertex
-    if road_lines is not None:
-        k_d = nearest_vertex(s, t)
-        paint_d = tuple(np.asarray(v)[k_d] for v in (road_lines.left, road_lines.right, road_lines.centre))
     if deck:
         cl_rz = np.interp(t, s, np.asarray(road_z, dtype=np.float64))
         cl_cf = np.interp(t, s, np.zeros(len(s)) if crossfall is None else np.asarray(crossfall, dtype=np.float64))
@@ -546,17 +525,8 @@ def build_tiles(
     nrm = -left_normals(rxy, y_south=True)
     # nrm is the right of travel in the stage frame (Y south): negative offsets are on the left
     hl_st, hr_st = np.interp(st, s, hl)[:, None], np.interp(st, s, hr)[:, None]
-    # the road's columns across it, offsets from the line (left negative): its edges, halves and the line; with
-    # painted lines also both sides of each line (the centre one in the road's middle)
-    if road_lines is None:
-        road_offs = np.hstack([-hl_st, -0.5 * hl_st, 0.0 * hl_st, 0.5 * hr_st, hr_st])
-    else:
-        i0, lw, mid = road_lines.inset, road_lines.width, (hr_st - hl_st) / 2
-        road_offs = np.sort(
-            np.hstack([-hl_st, -hl_st + i0, -hl_st + i0 + lw, -0.5 * hl_st, mid - lw / 2, mid + lw / 2, 0.5 * hr_st,
-                       hr_st - i0 - lw, hr_st - i0, hr_st]),
-            axis=1,
-        )  # fmt: skip
+    # the road's columns across it, offsets from the line (left negative): its edges, halves and the line
+    road_offs = np.hstack([-hl_st, -0.5 * hl_st, 0.0 * hl_st, 0.5 * hr_st, hr_st])
     n_road = road_offs.shape[1]
     strip_st = None if edge_strip is None else [np.interp(st, s, np.broadcast_to(v, (len(s),))) for v in edge_strip]
     profiles = verge_mid
@@ -752,20 +722,6 @@ def build_tiles(
         on_left = lat >= 0
         past = past_end(cen[:, :2], jc)  # no line, strip or ditch there
         mats = {}
-        if paint_d is not None and on_road.any():  # the painted lines: their own material
-            i0, lw = road_lines.inset, road_lines.width
-            in_l, in_r = hl_d[jc] - lat, hr_d[jc] + lat  # m in from each edge
-            paint = ((in_l > i0) & (in_l < i0 + lw) & paint_d[0][jc].astype(bool)) | (
-                (in_r > i0) & (in_r < i0 + lw) & paint_d[1][jc].astype(bool)
-            )
-            style = paint_d[2][jc]
-            dash = np.mod(t[jc], road_lines.dash + road_lines.gap) < road_lines.dash
-            on_mid = np.abs(lat - (hl_d[jc] - hr_d[jc]) / 2) < lw / 2
-            paint |= on_mid & ((style == 2) | ((style == 1) & dash))
-            paint &= on_road & ~past
-            if paint.any():
-                mats["road_line"] = tri[paint]
-            on_road = on_road & ~paint
         for name in np.unique(surf_d[jc[on_road]]) if on_road.any() else []:
             mats[f"road_{name}"] = tri[on_road & (surf_d[jc] == name)]
         off = ~on_road & (dc >= hc)
