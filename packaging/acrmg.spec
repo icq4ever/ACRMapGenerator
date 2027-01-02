@@ -47,7 +47,9 @@ a = Analysis(  # noqa: F821
     [str(ROOT / "packaging" / "gui.py"), str(ROOT / "packaging" / "cli.py")],
     pathex=[str(ROOT / "src")],
     datas=datas,
-    hiddenimports=collect_submodules("acr_map_generator") + collect_submodules("rasterio") + ["webview.platforms.edgechromium"],
+    hiddenimports=collect_submodules("acr_map_generator") + collect_submodules("rasterio")
+    + collect_submodules("zeroconf")  # compiled: its imports are not seen
+    + ["webview.platforms.edgechromium"],
     excludes=["tkinter", "PySide6", "PyQt5", "PyQt6", "IPython", "pytest"],
 )
 pyz = PYZ(a.pure)  # noqa: F821

@@ -20,6 +20,8 @@ LEGACY_MARK = Path(
     "acr/legacy-vanilla/acr/Content/Environments/WalesS4HafrenSouth/DataAssets/DA_WalesS4HafrenSouthBakedData.uasset"
 )
 VSWHERE = ("Microsoft Visual Studio", "Installer", "vswhere.exe")
+LEGACY_STAMP = Path("acr/legacy-vanilla/.source.json")  # the game's containers it came from (mods/common/vanilla.ps1)
+VANILLA = re.compile(r"(global|pakchunk\d+(optional)?-Windows)\.utoc")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -122,6 +124,25 @@ def usmap(game: Path | None, work: Path) -> tuple[Path | None, bool]:
     if result and not validated:
         return None, False
     return (found if found.is_file() else None), validated
+
+
+def legacy_outdated(game: Path, work: Path) -> bool:
+    """Whether the host level was extracted from other game files than those there now: after a game update."""
+    try:
+        there = {
+            f"{f.stem} {f.stat().st_size}"
+            for f in (game / "acr" / "Content" / "Paks").iterdir()
+            if VANILLA.fullmatch(f.name)
+        }
+    except OSError:
+        return False
+    if not there:
+        return False
+    try:
+        of = json.loads((work / LEGACY_STAMP).read_text(encoding="utf-8-sig"))["containers"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+    return {of} != there if isinstance(of, str) else set(of or []) != there
 
 
 def dotnet_sdk() -> str | None:
@@ -270,6 +291,20 @@ def requirements() -> list[dict]:
         add("state", False, "The install record", problem)
     add_closed()
     return out
+
+
+# the fix job that makes a row's piece
+FIXED_BY = {"usmap": "mappings", "legacy": "extract"}
+
+
+def to_prepare(reqs: list[dict], again: bool = False) -> list[str]:
+    """The fix jobs that these requirements ask for, in their order: what is missing, or of another game version.
+    again: both, whatever is there."""
+    ok = {r["key"]: r["ok"] for r in reqs}
+    game, work = folders.game_dir(), folders.work_dir()
+    if ok.get("legacy") and game and work and legacy_outdated(game, work):
+        ok["legacy"] = False
+    return [fix for key, fix in FIXED_BY.items() if key in ok and (again or not ok[key])]
 
 
 def blocked(reqs: list[dict], fix: str) -> dict | None:

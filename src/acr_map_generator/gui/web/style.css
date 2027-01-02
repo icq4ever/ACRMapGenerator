@@ -24,6 +24,8 @@ code, pre, kbd, samp { font-family: "JetBrains Mono", ui-monospace, Consolas, mo
   --sel: light-dark(#dae7ef, #23324a);
   --todo: light-dark(#f0bd66, #ffb300); /* a button with work waiting (Fetch, Build) */
   --todo-hover: light-dark(#f5cb84, #ffc233);
+  --there: light-dark(#7a3fb0, #b98cf5); /* 8 · Install on another PC */
+  --there-text: light-dark(#ffffff, #14091f);
   --edited: light-dark(#8f5000, #ffd400); /* a call changed by hand */
   accent-color: var(--accent); /* checkboxes, sliders */
 }
@@ -369,6 +371,12 @@ body.resizing-height { cursor: row-resize; user-select: none; }
   border-top: 1px solid var(--line); background: var(--panel); color: var(--text); }
 #statusbar #status { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #statusbar #status-detail { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the PC with the game (remote.js), at the right end: whether it answers */
+#rm-state { flex: none; padding: 0 4px; border: 0; background: none; color: var(--text); font-size: 12px; }
+#rm-state:hover { text-decoration: underline; }
+.rm-dot::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--error); }
+.rm-dot.ok::before { background: light-dark(#2e8b3d, #4cc764); }
+.rm-dot.wait::before { background: var(--muted); }
 #spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
   animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -557,6 +565,17 @@ main:has(#start-none:not([hidden])) :is(#view-switch, #route-views, #terrain-vie
 body.step-install #step-pane { padding: 16px 20px; }
 
 /* Install */
+.inst-target { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); }
+.inst-target svg { flex: none; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* on another PC: its own colour, on all that says where it goes */
+body:not(.inst-there) .inst-target svg { margin-left: -26px; }
+body:not(.inst-there) .inst-target .other { display: none; }
+body.inst-there .inst-target { border: 2px solid var(--there); background: color-mix(in srgb, var(--there) 12%, var(--panel)); }
+body.inst-there .inst-target svg { stroke: var(--there); }
+body.inst-there #inst-target-kind { color: var(--there); }
+body.inst-there #install-all { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--there); border-color: var(--there); color: var(--there-text); }
+body.inst-there #steps [data-step="8"] .n { background: var(--there); color: var(--there-text); }
+body.inst-there #steps [data-step="8"]::after { content: "⇄"; color: var(--there); font-weight: 700; }
 #inst-error { color: var(--error); margin: 8px 0; white-space: pre-wrap; }
 #inst-stages tr.inst-fail td { color: var(--error); font-size: 0.92em; white-space: normal; padding-top: 0; }
 .inst-lost { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--error); }
@@ -1345,3 +1364,10 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .logo-preview .opts { display: flex; flex-wrap: wrap; gap: 6px 18px; color: #e8e8e8; font-size: 13px; }
 .logo-preview .opts .check { display: flex; align-items: center; gap: 6px; }
 .logo-preview .opts .check.muted { color: #8a8d93; }
+.rm-pair { display: grid; gap: 6px; margin: 6px 0; }
+.rm-pair > button { justify-self: end; }
+.rm-key-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+#rm-key { display: flex; align-items: center; gap: 4px; }
+#rm-key input { flex: none; box-sizing: border-box; width: 30px; height: 34px; padding: 0; text-align: center; text-transform: uppercase; font: 600 16px ui-monospace, Consolas, monospace; }
+.rm-pair #rm-list label { display: block; }
+.rm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }

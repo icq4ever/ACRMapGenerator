@@ -178,9 +178,10 @@ def read_cars() -> list[dict]:
 # --- the session chosen, kept per project in the app's settings ---
 
 
-def clean_choice(choice: dict | None) -> dict:
+def clean_choice(choice: dict | None, among: list[dict] | None = None) -> dict:
     """A choice as kept: variant (its name, "" the full stage), known car and weather, hour 0-24, wet (how wet the road is
-    at the start, or how much snow lies on it when it snows) 0-1; the default for what is not."""
+    at the start, or how much snow lies on it when it snows) 0-1; the default for what is not. among: the game's cars,
+    when it is on another PC (here and below)."""
     c = {**DEFAULT, **{k: v for k, v in (choice or {}).items() if k in DEFAULT}}
 
     def number(key: str, top: float) -> float:
@@ -192,44 +193,48 @@ def clean_choice(choice: dict | None) -> dict:
 
     return {
         "variant": c["variant"] if isinstance(c["variant"], str) else "",
-        "car": c["car"] if c["car"] in {x["id"] for x in cars()} else DEFAULT["car"],
+        "car": c["car"] if c["car"] in _ids(among) else DEFAULT["car"],
         "weather": c["weather"] if c["weather"] in WEATHERS else DEFAULT["weather"],
         "hour": number("hour", 23.99),
         "wet": number("wet", 1.0),
     }
 
 
-def preferred_car() -> str | None:
+def _ids(among: list[dict] | None) -> set[str]:
+    return {x["id"] for x in (cars() if among is None else among)}
+
+
+def preferred_car(among: list[dict] | None = None) -> str | None:
     """The car kept as the preferred one; None without one, or when the game does not have it."""
     car = paths.load_settings().get(PREFERRED)
-    return car if car in {x["id"] for x in cars()} else None
+    return car if car in _ids(among) else None
 
 
-def prefer_car(car: str | None) -> str | None:
+def prefer_car(car: str | None, among: list[dict] | None = None) -> str | None:
     """Keep a car as the preferred one, for every project (None: none any more)."""
-    if car is not None and car not in {x["id"] for x in cars()}:
+    if car is not None and car not in _ids(among):
         raise ValueError(f"no such car in the game: {car}")
     s = paths.load_settings()
     s.pop(PREFERRED, None)
     if car:
         s[PREFERRED] = car
     paths.save_settings(s)
-    return preferred_car()
+    return preferred_car(among)
 
 
-def read_choice(project: Path | None, stage_id: str) -> dict:
+def read_choice(project: Path | None, stage_id: str, among: list[dict] | None = None) -> dict:
     """The choice made last: the car, weather, time and road of the project's, the variant of this stage's. The
     preferred car, when there is one, goes before the project's last."""
     s = paths.load_settings()
     kept = s.get("play", {}).get(str(Path(project).resolve()), {}) if project else {}
-    if car := preferred_car():
+    if car := preferred_car(among):
         kept = {**kept, "car": car}
-    return clean_choice({**kept, "variant": (kept.get("variants") or {}).get(stage_id, "")})
+    return clean_choice({**kept, "variant": (kept.get("variants") or {}).get(stage_id, "")}, among)
 
 
-def write_choice(project: Path | None, stage_id: str, choice: dict) -> dict:
+def write_choice(project: Path | None, stage_id: str, choice: dict, among: list[dict] | None = None) -> dict:
     """Keep the choice (without a project, a route file not saved as one yet, nothing is kept)."""
-    choice = clean_choice(choice)
+    choice = clean_choice(choice, among)
     if project:
         s = paths.load_settings()
         every = s.setdefault("play", {})
@@ -283,25 +288,27 @@ def missing(reqs: list[dict]) -> list[dict]:
     return [r for r in reqs if r["key"] in NEEDS and not r["ok"]]
 
 
-def options(project: Path | None, stage_id: str, acr: str) -> dict:
-    """What the Test play dialog shows of an installed stage: its variants, the cars, the weather types its region has,
-    and the choice made last, with what is not there any more (a variant, a weather) back to the default."""
+def offered(acr: str) -> dict:
+    """What the game has to play an installed stage with: its variants, the cars, the weather types of its region."""
     stage = installed(acr, folders.work_dir(), folders.game_dir())
     if stage is None:
         raise RuntimeError("the stage is not in the game: install it first")
-    kinds, choice = weathers(stage["weather"]), read_choice(project, stage_id)
-    if choice["weather"] not in kinds:
-        choice["weather"] = DEFAULT["weather"]
-    if choice["variant"] not in {v["name"] for v in stage["variants"]}:
-        choice["variant"] = ""
     return {
         "variants": [{k: v[k] for k in ("name", "label")} for v in stage["variants"]],
         "cars": cars(),
-        "preferred": preferred_car(),
-        "weathers": kinds,
-        "snow": list(SNOW),
-        "choice": choice,
+        "weathers": weathers(stage["weather"]),
     }
+
+
+def options(project: Path | None, stage_id: str, has: dict) -> dict:
+    """What the Test play dialog shows: what the game has (offered), and the choice made last, with what is not there any
+    more (a variant, a weather) back to the default."""
+    choice = read_choice(project, stage_id, has["cars"])
+    if choice["weather"] not in has["weathers"]:
+        choice["weather"] = DEFAULT["weather"]
+    if choice["variant"] not in {v["name"] for v in has["variants"]}:
+        choice["variant"] = ""
+    return {**has, "preferred": preferred_car(has["cars"]), "snow": list(SNOW), "choice": choice}
 
 
 # --- the start ---
@@ -320,6 +327,16 @@ def clean(game: Path | None = None) -> bool:
         return False
     os.rmdir(link)
     return True
+
+
+def clean_left() -> None:
+    """clean, as the app or remote mode starts and ends: the game started from Steam would go straight to a session left
+    there. Never stops the program."""
+    try:
+        if clean():
+            print("Test play: a session left in the game's mods folder was taken out")
+    except Exception as e:  # noqa: BLE001 - no game, a folder that cannot be read
+        print(f"Test play: the game's mods folder was not checked ({e})")
 
 
 def _drop_old(folder: Path) -> None:

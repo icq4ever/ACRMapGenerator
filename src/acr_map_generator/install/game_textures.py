@@ -8,7 +8,7 @@ Any file of the game can be asked for, by (WANTED):
 - its package and .json: all that is read in it, whatever it is;
 - its own path, acr/Content/....uasset, Engine/Config/....ini (find has them all): its bytes.
 No other file of this PC has such a name. Each is read when it is first asked for, and again when the game's build
-changes. The game is never started for it: until an install made the usmap of this build, the ones kept
+changes. The game is never started for it: until an install, or remote mode, made the usmap of this build, the ones kept
 are all there is, and `why` says what is missing. It takes none of an install's locks: it writes only its own tool's
 folder, and an install can run meanwhile."""
 
@@ -58,7 +58,7 @@ BUILD_S = (
 @dataclass
 class Found:
     """The files there are, by what was asked for (WANTED), and why some are not there or may be of an older game: "" (nothing
-    to say), "game", "prepare" or "failed" (`detail`)."""
+    to say), "game", "prepare" or "failed" (`detail`); from another PC also "noAnswer", "unpaired", "version"."""
 
     files: dict[str, Path] = field(default_factory=dict)
     why: str = ""
@@ -85,10 +85,10 @@ def _index() -> dict[str, list]:
         kept = json.loads((folder() / "index.json").read_text(encoding="utf-8")).items()
     except (OSError, ValueError, AttributeError):
         return {}
-    return {p: v for p, v in kept if WANTED.fullmatch(p) and _is_entry(v)}
+    return {p: v for p, v in kept if WANTED.fullmatch(p) and is_entry(v)}
 
 
-def _is_entry(v) -> bool:
+def is_entry(v) -> bool:
     return (
         isinstance(v, list)
         and [type(x) for x in v] == [str, int, str]
@@ -141,7 +141,7 @@ def _materials(file: Path, written: int) -> list[dict]:
 
 
 def entries(wanted: Iterable[str]) -> dict[str, list]:
-    """Those of the wanted textures that are there already, as _index has them."""
+    """Those of the wanted textures that are there already, as _index has them: what another PC has to know of them."""
     have = _index()
     return {p: have[p] for p in _known(wanted) if p in have and _there(p, have[p])}
 
@@ -165,6 +165,13 @@ def drop_damaged(wanted: Iterable[str]) -> None:
                 file.unlink()
         except OSError:
             continue
+
+
+def by_sha(sha: str) -> Path | None:
+    """The kept file with this content, None without one."""
+    same = [p for p, v in _index().items() if v[0] == sha]
+    drop_damaged(same)
+    return next(iter(kept(same).values()), None)
 
 
 def missing(wanted: Iterable[str], game: str) -> list[str]:

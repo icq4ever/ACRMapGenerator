@@ -4,6 +4,7 @@ download (check_cancelled). BuildJob (builds/build_job.py) and InstallJob (insta
 
 from __future__ import annotations
 
+import contextvars
 import threading
 import time
 from collections.abc import Callable
@@ -48,7 +49,9 @@ class Job:
 
     def start(self) -> Self:
         self.state = "running"
-        self._thread = threading.Thread(target=self._work, name=self.thread_name, daemon=True)
+        self._thread = threading.Thread(
+            target=contextvars.copy_context().run, args=(self._work,), name=self.thread_name, daemon=True
+        )
         self._thread.start()
         return self
 
@@ -80,7 +83,7 @@ class Job:
         return {}
 
     def _work(self) -> None:
-        _cancel_of.set(self._cancel)  # a new thread has a context of its own
+        _cancel_of.set(self._cancel)  # in the thread's own copy of the context
         self._run()
 
     def _run(self) -> None:

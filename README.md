@@ -190,7 +190,8 @@ uv run acr-map-generator uninstall rally_ss1             # take one stage out of
 uv run acr-map-generator uninstall --all rally           # all the stages of the project rally
 ```
 
-`install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists. `list`,
+`install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists;
+`install` and `uninstall` act on the other PC when the game is on one ([docs/remote-mode.md](docs/remote-mode.md)). `list`,
 `status`, `install` and `uninstall` take `--json`, for scripts. The Windows installer has the same commands, as
 `acr-map-generator.exe` in the app's folder.
 
@@ -265,6 +266,7 @@ folder, never in the repository ([docs/menu-images.md](docs/menu-images.md)).
 - [docs/game-files.md](docs/game-files.md): find and read the files of your installed game
 - [docs/stage-format.md](docs/stage-format.md): the stage file (`acrmg/stage`), modelled on ACR's tables
 - [docs/route-import.md](docs/route-import.md): a stage's route, timing and surfaces from a GPX / KML / KMZ / GeoJSON file
+- [docs/remote-mode.md](docs/remote-mode.md): the game on another PC than the one you draw on
 - [docs/how-it-works.md](docs/how-it-works.md): centreline, road width and profile, bridges, terrain mesh, vista
 - [docs/stage-ir.md](docs/stage-ir.md): the Stage IR export and building it with acr-extrastages
 - [docs/acrmgpack.md](docs/acrmgpack.md): the stage pack (`.acrmgpack`), a location's stages in one file to share

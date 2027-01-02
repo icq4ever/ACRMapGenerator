@@ -1,6 +1,7 @@
 {
   "play.heading": "Test play: {{stage}}",
   "play.intro": "Opens the game straight at the stage's service park, without its logos and menus. The session is offline: no time is uploaded.",
+  "play.there": "The game opens on {{name}}.",
   "play.variant": "Variant",
   "play.car": "Car",
   "play.prefer": "Remember as my preferred car",

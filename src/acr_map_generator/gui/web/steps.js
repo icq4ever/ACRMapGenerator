@@ -396,6 +396,7 @@ function wireProjects() {
     $("st-builder-work").textContent = s.builder_work || t("settings.notChosen");
     $("st-builder-warning").textContent = s.builder_work_problem ? `⚠ ${s.builder_work_problem}` : "";
     $("st-builder-warning").hidden = !s.builder_work_problem;
+    remote.draw(s.remote);
   };
   // the open project's LiDAR download (shared by its stages: read through the first one with a stage file)
   let lidarOf = null; // {label, bytes}
@@ -433,6 +434,7 @@ function wireProjects() {
   state.showSettings = async () => {
     showSettings(await api("settings"));
     if (!sd.open) sd.showModal();
+    remote.open();
     showLidar();
     authorKey.show(); // pack.js
     hubAccount.show(); // account.js

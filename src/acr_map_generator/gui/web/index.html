@@ -66,7 +66,7 @@
     <label class="row tight" title="Run every step again, even those that are up to date" data-i18n-title="build.force.title"><input type="checkbox" id="build-force"> <span data-i18n="build.force">Rebuild all steps</span></label>
   </div>
   <div class="toolbar step-tools" data-step="8" hidden>
-    <button id="install-all" class="primary" title="Build and install every stage of the project that has a Stage IR and is not installed, or is out of date" data-i18n-title="install.all.title" disabled data-i18n="install.all">Install all</button>
+    <button id="install-all" class="primary" title="Build and install every stage of the project that has a Stage IR and is not installed, or is out of date" data-i18n-title="install.all.title" disabled><span data-i18n="install.all">Install all</span><span id="install-all-pc"></span></button>
     <button id="install-cancel" title="Stop after the step that is running (the copy into the game's mods folder, once started, finishes)" data-i18n-title="install.cancel.title" hidden data-i18n="install.cancel">Cancel</button>
     <span id="install-wait" class="muted small" data-i18n="install.wait" hidden>A build or a fetch is running: install once it is done.</span>
     <span class="sep"></span>
@@ -429,6 +429,12 @@
       </div>
       <div class="step-card wide" data-step="8" hidden>
         <h2 data-i18n="install.heading">8 · Install</h2>
+        <div id="inst-target" class="inst-target">
+          <svg viewBox="0 0 44 24" width="44" height="24" aria-hidden="true"><g class="other"><rect x="1" y="5" width="13" height="9" rx="1.5"/><path d="M5 18h5M7.5 14v4M17 10h6M20.5 7l3 3-3 3"/></g><rect x="27" y="3" width="16" height="12" rx="1.5"/><path d="M31 20h8M35 15v5"/></svg>
+          <b id="inst-target-kind"></b>
+          <span id="inst-target-pc" class="rm-dot"></span>
+          <span id="inst-target-where" class="muted small"></span>
+        </div>
         <p data-i18n-html="install.intro">Builds each stage's ACR mod from its Stage IR (6 · Build) with the bundled builder, and installs it in the game's <code>~mods</code> folder as <code>zz_acrmg_*</code> files, next to the other stage mods. A stage takes a few minutes; the game must be closed. For offline play only.</p>
         <div id="inst-progress" hidden><div class="bar"><span id="inst-bar"></span></div><span id="inst-progress-text" class="muted"></span></div>
         <div id="inst-error" class="error" hidden></div>
@@ -655,6 +661,21 @@
     <p id="st-builder-warning" class="warning small" hidden></p>
     <p id="st-install-error" class="error small" hidden></p>
     <div class="actions"><button type="button" id="st-builder-change" data-i18n="settings.change">Change…</button></div>
+    <label data-i18n="settings.remote">The game on another PC</label>
+    <p class="muted small" data-i18n-html="settings.remote.help">Draw and build here, and play on another PC of the same network. There, install this same version of the app, then start its remote mode (Start menu, or <code>acr-map-generator --remote</code>).</p>
+    <label id="rm-on-row" hidden><input type="checkbox" id="rm-on"> <span id="rm-on-text"></span></label>
+    <div class="actions"><button type="button" id="rm-forget" hidden data-i18n="settings.remote.forget">Forget this PC</button><button type="button" id="rm-find" data-i18n="settings.remote.find">Find the PC…</button></div>
+    <div id="rm-pair" class="rm-pair" hidden>
+      <p id="rm-found" class="small"></p>
+      <div id="rm-list"></div>
+      <input id="rm-address" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.20" data-i18n-placeholder="settings.remote.address" title="Its address, when it is not in the list: 192.168.1.20 or 192.168.1.20:47600" data-i18n-title="settings.remote.address.title">
+      <div class="rm-key-row"><span id="rm-key-label" data-i18n="settings.remote.key">Pairing key</span>
+        <div id="rm-key" role="group" aria-labelledby="rm-key-label" title="The 8 letters and digits it shows" data-i18n-title="settings.remote.key.title"></div></div>
+      <button type="button" id="rm-go" class="primary" data-i18n="settings.remote.pair">Pair</button>
+    </div>
+    <p id="rm-error" class="error small" hidden></p>
+    <div id="rm-copies"></div>
+
     <label data-i18n="pack.key.heading">Author's key</label>
     <p id="st-key-state" class="small"></p>
     <p class="muted small" data-i18n="pack.key.help">Each .acrmgpack file is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your stages on the hub from another PC.</p>
@@ -800,6 +821,7 @@
   <form method="dialog">
     <h2 id="play-heading"></h2>
     <p class="muted small" data-i18n="play.intro">Opens the game straight at the stage's service park, without its logos and menus. The session is offline: no time is uploaded.</p>
+    <p id="play-there" hidden></p>
     <label id="play-variant-row"><span data-i18n="play.variant">Variant</span><select id="play-variant"></select></label>
     <label><span data-i18n="play.car">Car</span><select id="play-car"></select></label>
     <label id="play-prefer-row" data-i18n-title="play.prefer.title" title="Every project's Test play starts with this car. Not ticked for any car: with the one the project was played with last"><input type="checkbox" id="play-prefer"><span data-i18n="play.prefer">Remember as my preferred car</span></label>
@@ -824,6 +846,7 @@
   <span id="spinner" title="working…" hidden data-i18n-title="map.status.working"></span>
   <span id="status"></span>
   <span id="status-detail"></span>
+  <button type="button" id="rm-state" hidden></button>
 </footer>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="safe_html.js"></script>
@@ -853,6 +876,7 @@
 <script src="build.js"></script>
 <script src="install_words.js"></script>
 <script src="install.js"></script>
+<script src="remote.js"></script>
 <script src="play.js"></script>
 <script src="weather.js"></script>
 <script src="logo.js"></script>

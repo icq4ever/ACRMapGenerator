@@ -19,7 +19,11 @@ from .. import native_terrain_texturing as ntt
 from ..core.english import in_english
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, kept, lock, moved, needs, prebuilt, stage_spec, status
+from . import folders, kept, lock, moved, needs, prebuilt, stage_spec, status, tied, work_lock
+
+# steps that go on when the app ends, the work folder locked until then: those that write in ~mods, and the one that
+# starts the game, with Steam when it is closed
+LET_FINISH = {"install", "uninstall", "mappings"}
 
 # a job's steps: (stage or None for them all, the step's name, what it does: InstallJob)
 Steps = Sequence[tuple[str | None, str, "list[str] | Callable"]]
@@ -185,6 +189,7 @@ class InstallJob(Job):
         self.cwd = cwd
         self._proc: subprocess.Popen | None = None
         self._in_game = False  # a step of IN_GAME has started
+        self._held: work_lock.WorkLock | None = None
         self.steps: list[dict] = [{"stage": s, "step": n, "status": "waiting"} for s, n, _ in steps]
         self.error: str | None = None
         self.exit_code: int | None = None  # the last command's
@@ -202,7 +207,12 @@ class InstallJob(Job):
         super().cancel()
         with self._lock:
             proc, finish = self._proc, self._in_game
-        if proc and proc.poll() is None and not finish:  # pwsh, and the dotnet / retoc it started
+        if proc:
+            self._stop(proc, finish)
+
+    @staticmethod
+    def _stop(proc: subprocess.Popen, finish: bool) -> None:
+        if proc.poll() is None and not finish:  # pwsh, and the dotnet / retoc it started
             if needs._run(["taskkill", "/T", "/F", "/PID", str(proc.pid)]) is None:  # no taskkill (CI on Linux)
                 proc.kill()
 
@@ -218,7 +228,7 @@ class InstallJob(Job):
         }
 
     def _command(self, args: list[str]) -> int:
-        proc = subprocess.Popen(
+        proc = (self._held.popen if self._held and self.step in LET_FINISH else subprocess.Popen)(
             args,
             cwd=self.cwd,
             env=self.env,
@@ -227,8 +237,12 @@ class InstallJob(Job):
             stdin=subprocess.DEVNULL,
             creationflags=needs.NO_WINDOW,
         )
+        if self.step not in LET_FINISH:
+            tied.tie(proc)
         with self._lock:
-            self._proc = proc
+            self._proc, finish = proc, self._in_game
+        if self._cancel.is_set():  # while it was started: cancel did not have it yet
+            self._stop(proc, finish)
         self._output = []
         try:
             for raw in iter(proc.stdout.readline, b""):
@@ -248,6 +262,7 @@ class InstallJob(Job):
         try:
             if work := self.env.get("ACRXS_WORK"):
                 held.enter_context(lock.held(Path(work)))
+                self._held = held.enter_context(work_lock.WorkLock(Path(work)))
             if prebuilt.READY in self.env and prebuilt.there():
                 prebuilt.place(Path(self.env["ACRXS_WORK"]), self.log)
             for i, (stage, name, what) in enumerate(self.plan):
@@ -470,9 +485,11 @@ def _record(it: Item, spec: Path, work: Path) -> None:
     kept.keep(spec, it.ir, kept.pending(it.acr, work))
 
 
-def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callable[[str], None]) -> InstallJob:
+def install_job(
+    stages: list[tuple[str, Path, str]], options: dict, log: Callable[[str], None], prepare: bool = False
+) -> InstallJob:
     """Install these stages of a project (stage id, its Stage IR, its ACR id): see install_items."""
-    return install_items(stages, lambda work: project_items(stages, options, work), log)
+    return install_items(stages, lambda work: project_items(stages, options, work), log, prepare=prepare)
 
 
 def install_items(
@@ -481,13 +498,17 @@ def install_items(
     log: Callable[[str], None],
     first: Steps = (),
     last: Steps = (),
+    prepare: bool = False,
 ) -> InstallJob:
     """Spec and container of each stage (stage id, its Stage IR, its ACR id; items(work): the same ones, with what their
     specs take), then the install of every spec there is. The spec is written to pending_dir and goes to specs_dir once
     its container is built (keep_spec). first, last: the caller's own steps before and after. Raises when something it
     needs is missing, and while stages built before the AcrMg prefix are there (status.old_named): the install would put
-    them in the game again."""
-    missing = needs.ready(needs.requirements())
+    them in the game again. prepare: the mappings and the host level are made first when they are missing or of another
+    game version (needs.to_prepare)."""
+    reqs = needs.requirements()
+    fixes = needs.to_prepare(reqs) if prepare else []
+    missing = needs.ready(_but_fixed(reqs, fixes))
     if missing:
         raise RuntimeError(missing)
     game, work, found = _setup()
@@ -503,8 +524,10 @@ def install_items(
     unknown = moved.unknown(work, game, {acr.lower() for _, _, acr in stages})
     if unknown:
         raise RuntimeError(unknown)
-    kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
-    steps: list = list(first)
+    with work_lock.WorkLock(work):
+        kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
+    env = environment(game, work, found)
+    steps: list = [*(s for what in fixes for s in _fix_steps(what, game, work, env)), *first]
     pending = folders.pending_dir(work)
     for i, it in enumerate(items(work)):
         spec = pending / f"{it.acr.lower()}.json"
@@ -530,7 +553,7 @@ def install_items(
 
     steps.append((None, "install", install_all))
     steps += last
-    return InstallJob("install", steps, env=environment(game, work, found), cwd=folders.BUILDER, log=log)
+    return InstallJob("install", steps, env=env, cwd=folders.BUILDER, log=log)
 
 
 def uninstall_job(acr_ids: list[str], log: Callable[[str], None], last: Steps = ()) -> InstallJob:
@@ -550,10 +573,11 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None], last: Steps = 
     def remove() -> None:
         remove_ids(work, drop, log)
 
-    kept.keep_missing(work, drop, log)
+    with work_lock.WorkLock(work):
+        kept.keep_missing(work, drop, log)
     rest = [f for f in status.installed_with(work, log) if f.stem.lower() not in drop]
 
-    def install_rest() -> list[str]:
+    def install_rest() -> list[str]:  # once the job has the work folder: a running install reads these files
         name_locations(rest, work, log)
         return pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=kept.menu_specs(work, rest))
 
@@ -579,14 +603,42 @@ def check_job(log: Callable[[str], None]) -> InstallJob:
 
 
 def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
-    """A missing piece the app can make: "mappings" (acr-mappings dump: starts the game, reads its types, closes it;
-    then validate, which reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the
-    host level and texture templates from the game's paks). Refused while a row it needs first is missing
-    (needs.FIX_AFTER)."""
+    """A missing piece the app can make: "mappings" or "extract" (_fix_steps). Refused while a row it needs first is
+    missing (needs.FIX_AFTER)."""
     game, work, found = _setup()
     first = needs.blocked(needs.requirements(), what)
     if first is not None:
         raise RuntimeError(f"{first['title']} is needed first: {first['detail']}")
+    env = environment(game, work, found)
+    return InstallJob(what, _fix_steps(what, game, work, env), env=env, cwd=folders.BUILDER, log=log)
+
+
+def prepare_job(fixes: list[str], log: Callable[[str], None]) -> InstallJob:
+    """These fixes (needs.to_prepare) one after the other, with no window to ask for them (remote mode)."""
+    game, work, found = _setup()
+    missing = needs.ready(_but_fixed(needs.requirements(), fixes))
+    if missing:
+        raise RuntimeError(missing)
+    env = environment(game, work, found)
+    steps = [s for what in fixes for s in _fix_steps(what, game, work, env)]
+    return InstallJob("prepare", steps, env=env, cwd=folders.BUILDER, log=log)
+
+
+def _but_fixed(reqs: list[dict], fixes: list[str]) -> list[dict]:
+    return [r for r in reqs if needs.FIXED_BY.get(r["key"]) not in fixes]
+
+
+def _use_mappings(game: Path, work: Path, env: dict) -> None:
+    """The mappings there are now, for the job's steps to come: they may have been read since it was made."""
+    found, _ = needs.usmap(game, work)
+    if found:
+        env["ACR_USMAP"] = str(found)
+
+
+def _fix_steps(what: str, game: Path, work: Path, env: dict) -> list:
+    """The steps of "mappings" (acr-mappings dump: starts the game, reads its types, closes it; then validate, which
+    reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the host level and texture
+    templates from the game's paks). env: the job's, which gets the mappings once they are read."""
     if what == "mappings":
         tool = prebuilt.mappings_tool(work)
         if needs.game_running():
@@ -595,25 +647,35 @@ def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
         if not finished and needs.dotnet_sdk() is None:
             raise RuntimeError("the .NET SDK 10 was not found: install it first (the mappings are checked with it)")
         where = ["--game", str(game), "--cache-dir", str(work / "mappings")]
-        additive = work / "bin" / "acr-additive"  # where mods/additive/build.ps1 builds it too
+        tool_dir = work / "bin" / "acr-additive"  # where mods/additive/build.ps1 builds it too
         project = folders.BUILDER / "tools" / "acr-additive" / "AcrAdditive.csproj"
         build = [
             # first, so that the game is not started for nothing when it does not build
             (
                 None,
                 "check tool",
-                ["dotnet", "publish", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
+                ["dotnet", "publish", str(project), "-c", "Release", "-o", str(tool_dir), "--nologo", "-v", "q"],
             ),
         ]
-        steps = [
+
+        def validate() -> list[str]:
+            _use_mappings(game, work, env)  # the steps after this one too, with an extraction or not
+            return [str(tool), "validate", *where, "--tool", str(tool_dir / "acr-additive.exe")]
+
+        return [
             *([] if finished else build),
             # any game build: the one acr-mappings was verified on is older than the game soon after each update, and
             # validate tells whether the mappings are good. --force: those that failed it are not taken from the cache.
             (None, "mappings", [str(tool), "dump", *where, "--allow-build-mismatch", "--force"]),
-            (None, "validate", [str(tool), "validate", *where, "--tool", str(additive / "acr-additive.exe")]),
+            (None, "validate", validate),
         ]
-    elif what == "extract":
-        steps = [(None, "extract", pwsh("mods/stage/build.ps1", "-ExtractOnly"))]
-    else:
-        raise ValueError(f"nothing to do for {what!r}")
-    return InstallJob(what, steps, env=environment(game, work, found), cwd=folders.BUILDER, log=log)
+    if what == "extract":
+
+        def extract() -> list[str]:
+            _use_mappings(game, work, env)
+            # without its stamp the script extracts all of it again; with it, only the files that are not there
+            (work / needs.LEGACY_STAMP).unlink(missing_ok=True)
+            return pwsh("mods/stage/build.ps1", "-ExtractOnly")
+
+        return [(None, "extract", extract)]
+    raise ValueError(f"nothing to do for {what!r}")

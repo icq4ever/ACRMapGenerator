@@ -1,6 +1,7 @@
 {
   "play.heading": "Essai : {{stage}}",
   "play.intro": "Ouvre le jeu directement au parc d'assistance de la spéciale, sans ses logos ni ses menus. La session est hors ligne : aucun temps n'est envoyé.",
+  "play.there": "Le jeu s'ouvre sur {{name}}.",
   "play.variant": "Variante",
   "play.car": "Voiture",
   "play.prefer": "Retenir comme voiture préférée",

@@ -17,7 +17,9 @@ acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
-acr-map-generator game-files find WORD ... | extract PATH ... [--out DIR]   files of your installed game
+acr-map-generator game-files find WORD ... | extract PATH ... [--out DIR]   files of the installed game, here or on the other PC
+acr-map-generator --remote [--port N] [--regenerate-pairing-key] [--refresh-game-data] [--game DIR] [--work DIR]
+                                             remote mode: installs the stages of an app on another PC (remote/)
 """
 
 from __future__ import annotations
@@ -197,6 +199,9 @@ def _chosen(args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
     return pids[0], ids, stages[pids[0]]
 
 
+NO_ANSWER_S = 300.0  # the PC with the game silent for so long: a script does not wait for ever
+
+
 def _run_job(make, as_json: bool) -> None:
     """Run an install's job to its end, its log shown as it goes (with --json on stderr, the result on stdout). make(log)
     gives the job, or raises with what is missing. Ends with exit code 1 when it failed, 130 when stopped by Ctrl+C."""
@@ -205,7 +210,9 @@ def _run_job(make, as_json: bool) -> None:
         print(line, file=sys.stderr if as_json else sys.stdout, flush=True)
 
     try:
-        job = make(log).start()
+        job = make(log)
+        job.patience = NO_ANSWER_S
+        job.start()
     except (RuntimeError, ValueError, OSError) as e:
         if as_json:
             print(json.dumps({"state": "failed", "error": str(e)}, indent=1, ensure_ascii=False))
@@ -224,18 +231,39 @@ def _run_job(make, as_json: bool) -> None:
         raise SystemExit(130 if job.state == "cancelled" else 1)
 
 
+def _other_pc(log, answers: bool = True):
+    """The PC with the game, when Settings has 8 · Install put the stages there; None: this one. answers: it must."""
+    from .remote.client import machine
+    from .remote.installer import RemoteInstaller
+
+    there = machine()
+    if there is None:
+        return None
+    log(f"on {there.name} (Settings, The game on another PC)")
+    installer = RemoteInstaller(there)
+    if answers:
+        installer.check_link()
+    return installer
+
+
 def cmd_install(args: argparse.Namespace) -> None:
     from . import install
     from .core.stage import project_dir, read_location
     from .install import project
+    from .install.installer import Project
+    from .remote.installer import check_name
 
     def make(log):
         pid, ids, every = _chosen(args)
+        there = _other_pc(log)
         read = {sid: install.read_stage(sid) for sid in every}  # the menu's info box is of all the project's stages
         todo = []
         for sid in ids:
             try:
-                todo += project.to_install(pid, [(sid, sid)], read)
+                one = project.to_install(pid, [(sid, sid)], read)
+                if there is not None:
+                    check_name(sid)
+                todo += one
             except RuntimeError as e:
                 if not args.all:
                     raise
@@ -244,7 +272,10 @@ def cmd_install(args: argparse.Namespace) -> None:
             raise RuntimeError(f"{pid}: no stage to install: build one first")
         loc = project.location(read_location(project_dir(pid)) or {"id": pid})
         loc["lat"] = next((round(st.line[0][1], 4) for st, _ in read.values() if st is not None), None)
-        return install.install_job(todo, install.spec_options(loc, every, read), log=log)
+        whole = Project(loc, [(sid, sid) for sid in every])
+        if there is not None:
+            return there.install_job(whole, [sid for sid, _, _ in todo], log)
+        return install.install_job(todo, whole.options(read), log=log)
 
     _run_job(make, args.json)
 
@@ -252,26 +283,30 @@ def cmd_install(args: argparse.Namespace) -> None:
 NOT_READ = {  # game_textures.Found.why, said
     "game": "the game was not found",
     "prepare": "8 · Install has to get the builder ready for this version of the game first",
+    "noAnswer": "the PC with the game does not answer",
+    "unpaired": "this app is no longer paired with the PC with the game",
+    "version": "the PC with the game has another version of the app",
 }
 
 
 def cmd_game_files(args: argparse.Namespace) -> None:
-    from .install import game_textures
+    from .install.installer import Installer
 
     def log(line: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
     try:
+        installer = _other_pc(log, answers=args.action == "find") or Installer()  # what is kept here needs no answer
         if args.action == "find":
             with redirect_stdout(sys.stderr):  # what the reading says is not a result
-                found = game_textures.find(" ".join(args.what))
+                found = installer.find_files(" ".join(args.what))
             for name, size in found.files:
                 print(f"{name}\t{size}")
             if found.total > len(found.files):
                 log(f"the first {len(found.files)} of {found.total}: add a word")
         else:
             with redirect_stdout(sys.stderr):
-                found = game_textures.read(args.what)
+                found = installer.game_textures(args.what)
             for path, file in found.files.items():
                 if args.out:
                     to = Path(args.out) / (path.strip("/") + ("" if file.suffix in (".raw", ".json") else file.suffix))
@@ -292,14 +327,32 @@ def cmd_game_files(args: argparse.Namespace) -> None:
 
 def cmd_uninstall(args: argparse.Namespace) -> None:
     from . import install
+    from .install.installer import Project
+    from .remote.installer import check_name
 
     def make(log):
         pid, ids, _ = _chosen(args)
-        there = {i.lower() for i in install.read_state().get("ids") or []}
+        there = _other_pc(log)
         chosen = {sid: install.acr_id(pid, sid) for sid in ids}
-        out = [sid for sid, acr in chosen.items() if acr.lower() not in there]
+        if there is not None:
+            whole = Project({"id": pid}, [(sid, sid) for sid in ids])
+            has = there.recorded(whole)
+            for sid in sorted(has):
+                try:
+                    check_name(sid)
+                except RuntimeError as e:
+                    if not args.all or len(has) == 1:
+                        raise
+                    log(f"left out: {e}")
+                    has.remove(sid)
+            out = [sid for sid in ids if sid not in has]
+        else:
+            has = {i.lower() for i in install.read_state().get("ids") or []}
+            out = [sid for sid, acr in chosen.items() if acr.lower() not in has]
         if out and (not args.all or len(out) == len(ids)):
             raise RuntimeError(f"not installed: {', '.join(out)}")
+        if there is not None:
+            return there.uninstall_job(whole, [sid for sid in ids if sid not in out], log)
         return install.uninstall_job([acr for sid, acr in chosen.items() if sid not in out], log=log)
 
     _run_job(make, args.json)
@@ -422,7 +475,32 @@ def cmd_tts_voice(args: argparse.Namespace) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="acr-map-generator", description="Rally stages for ACR from open geodata.")
-    sub = ap.add_subparsers(dest="command", required=True)
+    ap.add_argument(
+        "--remote",
+        action="store_true",
+        help="remote mode, on the PC with the game: installs the stages that the app on another PC sends",
+    )
+    ap.add_argument("--port", type=int, help="with --remote: the port it listens on")
+    ap.add_argument(
+        "--regenerate-pairing-key",
+        action="store_true",
+        help="with --remote: a new pairing key in place of the one kept; the apps already paired stay paired",
+    )
+    ap.add_argument(
+        "--refresh-game-data",
+        action="store_true",
+        help="with --remote: read the game's mappings and extract its base files again, even when they look up to date",
+    )
+    ap.add_argument(
+        "--game", dest="game_dir", metavar="DIR", help="with --remote: the game's folder, kept for the next times"
+    )
+    ap.add_argument(
+        "--work",
+        dest="work_dir",
+        metavar="DIR",
+        help="with --remote: the builder's work folder, on the game's drive, kept as well",
+    )
+    sub = ap.add_subparsers(dest="command")
     steps = [s.name for s in pipeline.STEPS]
 
     p = sub.add_parser("new", help="a new project (with --name and --country), or an empty stage in one")
@@ -548,7 +626,7 @@ def main() -> None:
 
     p = sub.add_parser(
         "game-files",
-        help="files of your installed game: find them by name, extract them",
+        help="files of the installed game, here or on the PC with the game: find them by name, extract them",
         description="find WORD...: the files of the game with each of these words in their path (* and ? allowed), with "
         "their bytes. extract PATH...: a package (/Game/...) as the 3D view has it, a texture as .dds, a mesh or a material as "
         ".model; /Game/....json: all that is read in it; any other path, as acr/Content/....uasset: its bytes. They are "
@@ -566,6 +644,34 @@ def main() -> None:
     p.set_defaults(func=cmd_sources)
 
     args = ap.parse_args()
+    if args.remote:
+        from . import remote
+        from .remote import server
+
+        if args.command:
+            ap.error("--remote goes alone")
+        from .install import folders
+
+        try:
+            if args.game_dir:
+                folders.set_game_dir(args.game_dir)
+            if args.work_dir:
+                folders.set_work_dir(args.work_dir)
+        except (ValueError, RuntimeError, OSError) as e:
+            ap.error(str(e))
+        return server.main(
+            args.port or remote.PORT, new_key=args.regenerate_pairing_key, refresh=args.refresh_game_data
+        )
+    for option, given in (
+        ("--regenerate-pairing-key", args.regenerate_pairing_key),
+        ("--refresh-game-data", args.refresh_game_data),
+        ("--game", args.game_dir),
+        ("--work", args.work_dir),
+    ):
+        if given:
+            ap.error(f"{option} goes with --remote")
+    if not args.command:
+        ap.error("a command is needed, or --remote")
     migrate_old_work()
     if getattr(args, "stage", None) is not None and stage_path(args.stage) is None:
         sys.exit(f"no stage {args.stage!r} (see: acr-map-generator list)")

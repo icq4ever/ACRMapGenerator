@@ -547,12 +547,22 @@ def discard_draft(project: Path) -> bool:
     return had
 
 
+COPIED_LOCAL = "_local"  # in a copy of a project from another PC (remote/): that PC's local/ images of it
+
+
+def local_image(project: Path, name: str) -> Path:
+    """Where a location's private menu image is, put there by hand: local/ in the app data folder; for a copy of
+    another PC's project, what that PC has there."""
+    from .core.stage import copied_projects
+    from .export.menu_images import LOCAL
+
+    return project / COPIED_LOCAL / name if copied_projects() else LOCAL / "locations" / project.name / name
+
+
 def own_logo(project: Path, draft: bool = False) -> Path | None:
     """The location's own logo.png, as the Stage IR export takes it (export.menu_images): local/ first, then the
     project folder (draft: 7 · Menu's draft over it). With one, the style is not used."""
-    from .export.menu_images import LOCAL
-
-    p = LOCAL / "locations" / project.name / "logo.png"
+    p = local_image(project, "logo.png")
     return p if p.is_file() else _image(project, "logo.png", draft)
 
 

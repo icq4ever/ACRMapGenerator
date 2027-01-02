@@ -222,6 +222,15 @@ def lost_stages(work: Path | None = None, keep: set[str] = frozenset()) -> list[
     return lost
 
 
+def spec_ir(acr: str, work: Path) -> Path | None:
+    """Where the Stage IR is that an installed stage's spec was made from; None without a spec."""
+    try:
+        spec = json.loads((folders.specs_dir(work) / f"{acr.lower()}.json").read_text(encoding="utf-8-sig"))
+        return Path(spec["IrDir"]).resolve()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def menu_location(location: dict, options: dict, rows: dict) -> dict:
     """The location the stages are listed under in the game's menu: its name (up to the first comma, as gen-ir-spec.ps1
     takes it), its row, its country and the surfaces of its stages (rows: stage_states')."""
@@ -321,7 +330,11 @@ def logo_changed(loc: dict, own: Path | None, options: dict | None = None) -> bo
 
 
 def stage_states(
-    stages: list[tuple[str, str]], location_id: str, options: dict, read: dict[str, stage_spec.Read] | None = None
+    stages: list[tuple[str, str]],
+    location_id: str,
+    options: dict,
+    read: dict[str, stage_spec.Read] | None = None,
+    here: bool = True,
 ) -> dict:
     """Per stage (label, stage id): its ACR id, its Stage IR and whether it is installed:
     - "no_ir": no Stage IR yet (6 · Build makes it);
@@ -333,8 +346,9 @@ def stage_states(
       of its own place (installed before the sky followed the stage), a new container was built and not installed
       (an install whose last step failed), the menu's info box changed (the project's description, its author or its
       stages' data credit), or the builder has changed since (an update of the app).
-    read: the stages already read by the caller (stage_spec.read_stage); each is read once here otherwise."""
-    work, game = folders.work_dir(), folders.game_dir()
+    read: the stages already read by the caller (stage_spec.read_stage); each is read once here otherwise.
+    here: False leaves out what is installed on this PC (the game is on another one: remote/installer.py)."""
+    work, game = (folders.work_dir(), folders.game_dir()) if here else (None, None)
     state = read_state(work) if work else {}
     ids = set(state.get("ids") or [])
     mods = folders.mods_dir(game) if game else None

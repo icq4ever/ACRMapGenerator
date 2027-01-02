@@ -714,7 +714,7 @@ async function gameSet(name) {
     if (set.models?.drawn === places.length) return note(null);
     const r = files.why ? files : textures;
     const lacking = Object.keys(files.urls).length < paths.length || r.why;
-    note(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { error: r.detail || "" });
+    note(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { name: r.name, error: r.detail || "" });
     set.asked = 0;
   }
 }
@@ -781,7 +781,7 @@ async function gameTextures() {
   const left = lacking();
   if (!left.length) return groundNote(null);
   const undrawn = left.some((p) => p in r.urls);
-  groundNote(`map.v3.ground.why.${undrawn ? "undrawable" : r.why || "failed"}`, { error: r.detail || left[0] });
+  groundNote(`map.v3.ground.why.${undrawn ? "undrawable" : r.why || "failed"}`, { name: r.name, error: r.detail || left[0] });
   v3.mapsFor = 0;
 }
 

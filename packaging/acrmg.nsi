@@ -92,6 +92,7 @@ Section "Install"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
+  CreateShortcut "$SMPROGRAMS\${NAME} (remote mode).lnk" "$INSTDIR\acr-map-generator.exe" "--remote"
 
   ; Windows' apps list
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${NAME}"
@@ -131,6 +132,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"  ; only when empty
   Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$SMPROGRAMS\${NAME} (remote mode).lnk"
   DeleteRegKey HKCU "${UNINST_KEY}"
 
   DeleteRegKey HKCU "${CLASSES}\${PROGID}"
