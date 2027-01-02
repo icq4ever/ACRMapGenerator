@@ -147,6 +147,8 @@
   "map.leave.help": "No guardar los descarta: el proyecto se abre la próxima vez tal como se guardó por última vez.",
   "map.leave.save": "Guardar",
   "map.leave.discard": "No guardar",
+  "map.readOnly.banner": "Este proyecto necesita ACR Map Generator {{version}} o posterior, así que está abierto en solo lectura: puedes verlo, pero no modificarlo, compilarlo ni instalarlo aquí. Actualiza la aplicación para trabajar en él.",
+  "map.readOnly.refused": "Sin cambios: este proyecto necesita ACR Map Generator {{version}} o posterior y aquí es de solo lectura. Actualiza la aplicación para trabajar en él.",
   "map.restore.heading": "Cambios sin guardar de la última vez",
   "map.restore.help": "{{name}} se cerró la última vez sin Guardar ni No guardar (la aplicación se detuvo o falló, o la cerró una versión anterior a 0.12.0): estos cambios no se guardaron ni se descartaron. Restaurar: vuelven a aparecer, aún sin guardar, y Guardar los conserva. Descartar: el proyecto tal como se guardó por última vez.",
   "map.restore.restore": "Restaurar",

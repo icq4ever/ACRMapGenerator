@@ -198,6 +198,25 @@ build and install it again.
 When a project opens, the app warns when it is in a folder OneDrive syncs (builds are many large files) or was saved
 by a newer version of the app.
 
+## A project from a newer app
+
+Projects are passed around, so one can come from a newer version of the app than yours.
+
+- **What your app does not know in a route file is kept.** A feature with another `role`, or a property it does not read,
+  is neither shown nor built, and Save writes it back as it was. A property of a feature you change stays with that
+  feature; one of a feature you delete goes with it. A side road that no longer reaches the stage's line is left
+  out, as before. Apps up to 0.15.3 drop what they do not know on Save.
+- **A project your app would build wrong opens read-only.** It is marked `"needs_version": "0.17.0"`, among the
+  properties of a stage's route file or at the top of the project file. An app older than that shows the project and says
+  which version it needs, but does not change, fetch, build, install or export it, on the command line too. The project
+  can still be zipped to pass it on, and looking at it may fill its caches (the OSM roads the map shows). Apps up to
+  0.15.3 do not know the mark.
+
+For who adds something to the format: put it in the route file, as a new `role` or a new property, never as another
+meaning of one there is, and never as a third coordinate, which is not kept. The stage file (`<stage>.toml`) is strict: an
+older app does not load a stage with a key it does not know. Write `needs_version` only where a feature is used that an
+older app would build wrong, and take it out again with the last of them.
+
 ## Route files
 
 Each stage's route is in its own file, `<stage>/<stage>.route.geojson`: GeoJSON (RFC 7946, WGS84 longitude and

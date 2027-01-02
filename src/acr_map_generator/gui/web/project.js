@@ -36,10 +36,7 @@ async function openFile(result, keepView = false, saved = false) {
   state.preview = null;
   showFileLine();
   $("file").classList.remove("muted");
-  // the project is in OneDrive, or was saved by a newer app
-  const warns = result.warnings || [];
-  $("file-warnings").replaceChildren(...warns.map((w) => el("div", { textContent: `⚠ ${w}` })));
-  $("file-warnings").hidden = !warns.length;
+  showWarnings();
   if (result.notice) setTimeout(() => alert(result.notice)); // once, as it opens (an older project's caches moved)
   $("stage-box").hidden = true;
   $("toml-panel").hidden = true;
@@ -71,6 +68,33 @@ async function askRestore(result) {
     d.addEventListener("close", () => done(d.returnValue), { once: true });
     d.showModal();
   });
+}
+
+// over the steps: the project is read-only (it needs a newer app), is in OneDrive, was saved by a newer app
+function showWarnings() {
+  const f = state.file;
+  if (!f) return;
+  const warns = [...(f.read_only ? [t("map.readOnly.banner", { version: f.read_only })] : []), ...(f.warnings || [])];
+  $("file-warnings").replaceChildren(...warns.map((w) => el("div", { textContent: `⚠ ${w}` })));
+  $("file-warnings").hidden = !warns.length;
+}
+
+// a read-only project's change refused: the page shows the project as it is in its files again, the same stage selected,
+// and says why. Once for the calls one change makes.
+let showingAsSaved = null;
+function showAsSaved(msg) {
+  clearTimeout(showingAsSaved);
+  const file = state.file;
+  showingAsSaved = setTimeout(async () => {
+    if (state.file !== file) return; // another project is open meanwhile
+    forgetStages(); // the line, the edges as changed: read again from the files
+    try {
+      await afterSave({ file }, "");
+    } catch (e) {
+      return reportError(e.message);
+    }
+    setStatus(msg);
+  }, 50);
 }
 
 // the project bar's file: its path (a route file opened as its saved copy says so)
@@ -241,6 +265,7 @@ function redrawTree() {
 onLanguage(() => {
   redrawTree();
   showFileLine();
+  showWarnings();
   projectBar();
 });
 

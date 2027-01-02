@@ -93,6 +93,8 @@ class TraceFile:
     meta: dict = field(default_factory=dict)  # a project (format "acrmg"): description, author, colors (by code)
     # a project's road edges drawn, by stage code: [{side, coords, vertices: [(lon, lat), ...]}] (core/road_edges.py)
     road_edges: dict[str, list[dict]] = field(default_factory=dict)
+    # what a project's route files have that the app does not read, by stage code (core/newer.py)
+    unread: dict[str, dict] = field(default_factory=dict)
 
 
 @dataclass

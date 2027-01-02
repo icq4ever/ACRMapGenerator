@@ -45,7 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from pyproj import Transformer
 
 from ..native_terrain_texturing import NativeGroundConfig
-from . import paths
+from . import newer, paths
 from .area import Area
 from .curve import arc_length
 from .files import read_line
@@ -1168,10 +1168,6 @@ def stamp_app_version(folder: Path) -> None:
         path.write_text(new, encoding="utf-8", newline="\n")
 
 
-def _version(v: str) -> tuple[int, ...]:
-    return tuple(int(n) for n in re.findall(r"\d+", v.split("+")[0])[:3])
-
-
 def project_warnings(folder: Path) -> list[str]:
     """What to tell the user when a project opens: in a folder OneDrive syncs, or saved by a newer app."""
     out = []
@@ -1181,10 +1177,11 @@ def project_warnings(folder: Path) -> list[str]:
             "slow and can lock files mid-build. A folder outside OneDrive is better (Settings: projects folder)."
         )
     saved, this = project_app_version(folder), paths.app_version()
-    if saved and _version(saved) > _version(this):
+    newer_app = saved and newer.version_of(saved) > newer.version_of(this)
+    if newer_app and not newer.needs(folder):  # read-only says more (Api._file_info)
         out.append(
-            f"This project was saved by ACR Map Generator {saved}, newer than this one ({this}): settings this "
-            "version does not know are ignored, and saving here can drop them."
+            f"This project was saved by ACR Map Generator {saved}, newer than this one ({this}): what this "
+            "version does not know is not shown or built here. Update the app to work on it."
         )
     return out
 
@@ -2004,6 +2001,7 @@ def new_stage(stage_id: str, location_id: str | None = None) -> Path:
     if stage_path(stage_id) is not None:
         raise FileExistsError(stage_path(stage_id))
     out = stage_file_for(stage_id, location_id)
+    newer.check(out.parent.parent)
     write_location(out.parent.parent, {"id": out.parent.parent.name})
     out.parent.mkdir(parents=True, exist_ok=True)
     text = TEMPLATE.read_text(encoding="utf-8").replace("{{stage_id}}", stage_id)

@@ -430,6 +430,7 @@ function anyEdits() {
   // edits, a route file opened that is not the project yet (Save writes it into the project), pacenotes, Terrain
   // choices and 7 · Menu's pictures not saved
   const f = state.file;
+  if (f && f.read_only) return false; // nothing of it can be saved (the project needs a newer app)
   return (
     state.outlines.some((x) => x.edited) ||
     !!(f && (f.location_edited || !f.saved || (f.pacenotes_unsaved || []).length || (f.terrain_unsaved || []).length || f.menu_unsaved))

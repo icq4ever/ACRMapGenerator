@@ -30,7 +30,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from . import pipeline
-from .core import registry
+from .core import newer, registry
+from .core.newer import NewerProject
 from .core.stage import StageError, list_stages, load_stage, new_project, new_stage, stage_path
 from .core.surfaces import SURFACE_NAMES
 
@@ -58,8 +59,8 @@ def cmd_new(args: argparse.Namespace) -> None:
             print(f"next: import-route {args.id}_ss1 <file> (its first stage, from a GPX, KML, KMZ or GeoJSON file)")
             return
         p = new_stage(args.id, args.location)
-    except (StageError, FileExistsError) as e:
-        print(e if isinstance(e, StageError) else f"{e} exists")
+    except (StageError, FileExistsError, NewerProject) as e:
+        print(f"{e} exists" if isinstance(e, FileExistsError) else e)
         raise SystemExit(1) from None
     print(f"created {p}")
     print(f"next: import-route {args.id} <file> (or fill in the TODOs), then build {args.id}")
@@ -89,7 +90,7 @@ def cmd_import_route(args: argparse.Namespace) -> None:
             stage, file = args.args
             loc = {k: v for k, v in (("name", args.location), ("country", args.country)) if v}
             results = [import_route(stage, file, pick=args.pick, location=loc or None, **kw)]
-    except (TraceError, RouteImportError, StageError) as e:
+    except (TraceError, RouteImportError, StageError, NewerProject) as e:
         print(f"import-route: {e}")
         raise SystemExit(1) from None
     if args.dry_run:
@@ -231,6 +232,7 @@ def cmd_install(args: argparse.Namespace) -> None:
 
     def make(log):
         pid, ids, every = _chosen(args)
+        newer.check(project_dir(pid))
         read = {sid: install.read_stage(sid) for sid in every}  # the menu's info box is of all the project's stages
         todo = []
         for sid in ids:
@@ -332,6 +334,7 @@ def cmd_pack(args):
     if not is_project(project):
         sys.exit(f"no project {args.project!r}")
     try:
+        newer.check(project)
         if signing.locked() or not signing.has_key():
             _author_key(signing)
         if args.key_backup:
@@ -363,6 +366,7 @@ def cmd_stage_ir(args: argparse.Namespace) -> None:
     from .export.stage_ir import export_all, export_stage_ir, longest_fitting_section
 
     stage = load_stage(args.stage)
+    newer.check(stage.path.parent.parent)
     if args.from_m is None and args.to_m is None and not args.fit_host and not args.id:
         for p in export_all(stage):  # every configured variant
             print(f"wrote {p}")
@@ -571,7 +575,7 @@ def main() -> None:
         sys.exit(f"no stage {args.stage!r} (see: acr-map-generator list)")
     try:
         args.func(args)
-    except StageError as e:  # a stage file that does not load: it says what is wrong
+    except (StageError, NewerProject) as e:  # a stage file that does not load, a project for a newer app: it says why
         sys.exit(str(e))
 
 

@@ -200,7 +200,9 @@ def test_cancel_stops_a_point_cloud_download(tmp_path, monkeypatch):
         optional=lambda st: True,
         run=lambda st: reader.chunks("u", tmp_path, [(i * 100, 100, 1) for i in range(50)]),
     )
-    monkeypatch.setattr(pipeline, "_resolve", lambda s: SimpleNamespace(area=None))
+    monkeypatch.setattr(
+        pipeline, "_resolve", lambda s: SimpleNamespace(area=None, path=tmp_path / "p" / "s" / "s.toml")
+    )
     monkeypatch.setattr(pipeline, "_closure", lambda targets: ["scenery"])
     monkeypatch.setattr(pipeline, "BY_NAME", {"scenery": step})
     monkeypatch.setattr(pipeline.manifest, "load", lambda area: {})

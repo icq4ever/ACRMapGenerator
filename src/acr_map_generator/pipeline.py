@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .core import manifest, registry
+from .core import manifest, newer, registry
 from .core import rally as rally_mod
 from .core.stage import Stage, ir_dir, load_stage
 from .job import Cancelled
@@ -960,6 +960,7 @@ def build(
     their inputs must exist). Stops at the first failure. A step that only waits for its server (status: "waiting") runs
     where targets name it."""
     st = _resolve(stage)
+    newer.check(st.path.parent.parent)
     emit = on_event or (lambda e: None)
     results = []
     names = [s.name for s in STEPS if s.name in set(only)] if only else _closure(targets)
