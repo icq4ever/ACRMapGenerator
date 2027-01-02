@@ -305,7 +305,7 @@ day. A Build does not wait for the server; `build <stage> --to landuse` asks it.
 ### France
 
 With Corsica; of the overseas departments La Réunion only, [below](#la-réunion). From IGN's Géoplateforme WFS (`https://data.geopf.fr/wfs/ows`, no key;
-checked 2026-12-17). No map of France has all of it, so seven layers are laid over each other, the upper ones first (but crops, vines
+checked 2026-12-17). No map of France has all of it, so eight layers are laid over each other, the upper ones first (but crops, vines
 and sown grass lie over the woods, below):
 
 | Layer | Sorts of land | Class |
@@ -319,6 +319,7 @@ and sown grass lie over the woods, below):
 | | Lande herbacée | meadow |
 | | Haie (hedges) | none |
 | `TOURBIERES_ZONES-HUMIDES.BCAE:bcae` | tourbière, zone humide effective | wetland |
+| `BDTOPO_V3:limite_terre_mer` | the shore's lines at the highest and the lowest tide | none: says where the sea is |
 | `surface_hydrographique` again | Marais (marsh) | wetland |
 | `RPG.LATEST:parcelles_graphiques` | cereals, maize, oil crops, vegetables, ... | field: green or ripe, by the aerial photo |
 | | permanent and temporary grass (PPH, PTR), pasture with bushes (SPH), hay of clover and lucerne, fallow, orchards, olives | meadow |
@@ -339,6 +340,10 @@ and sown grass lie over the woods, below):
 - **Water** lies over all but cemeteries: the wetland zones take in whole ponds and lagoons (in 2 x 2 km of the Camargue,
   236 of 283 ha of water would be wetland). A pond drained and sown for a year, as in the Dombes, has no class either: of
   11 large ones declared as fields there, the photo shows 5 under water.
+- **The sea** is not in `surface_hydrographique`. It is what lies on the left of the shore's lines at the highest tide
+  (`niveau` Plus hautes eaux): checked on six coasts against the communes' outlines, the land is on their right along 93
+  to 99 % of them. Salt lagoons (Thau), the basins of Saint-Malo's harbour and the Gironde are on their left too. The
+  beach between the tides is drawn dry, down to the level the water had when the terrain was flown.
 - **Rock and scree in the high mountains** are inside the summer pastures, parcels of hundreds of hectares. The BD CARTO
   takes out what is larger than 25 ha, with coarse outlines: at the Col du Galibier (2 x 2 km) 87 of 324 ha of meadow.
   Smaller scree and bare slopes are still drawn as meadow.

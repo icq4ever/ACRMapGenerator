@@ -539,7 +539,7 @@ materials, vertex colours and UV0..UV3, sections matching `game_mesh_skip_materi
 
 - `[objects] decor` is true (false: none drawn, `decor_not_drawn_off`);
 - the stage is built with `--visuals-textured 1` (no game mesh otherwise: `decor_without_game_mesh`; the glb mesh of a
-  decor template is never drawn);
+  decor template is drawn only with an `acr_material` or `acr_texture`, below);
 - the mesh has at most `max_game_mesh_triangles` triangles (else `decor_dropped_too_heavy`);
 - placed, it reaches no further into the road corridor than a solid render mesh may (`road_overlap_tolerance_m` past
   `max_penetration_m`, car height up): else it is dropped (`decor_dropped_road`), never drawn as a proxy;
@@ -755,6 +755,16 @@ mesh with the mesh's own UVs (`TEXCOORD_0` in `render/objects.glb`) in that text
 Stage IR folder (`VisualObjects.OwnTexture.cs`). Templates that name the same file share one section,
 `objects:facade:<texture>`, and one generated MIC, as the façades do; without the MIC writer, or with the file missing,
 it is drawn in the flat concrete colour. Collision is the template's shapes as for any template.
+
+#### objects.templates.*.acr_material (fork extension)
+
+A template with `"acr_material": "/Game/.../MI_..."` is drawn as its render mesh with the mesh's own UVs in that
+MaterialInstanceConstant of the game's, in its section `objects:acr:<material>`, shared with the game meshes drawn in it
+(`acr_render`). Like them it needs `--visuals-textured 1` without DR2 textures; else it is drawn in its class's flat
+colour. Collision is the template's shapes as for any template.
+
+With `"decor": true` and no shapes (ACRMapGenerator's water), its render mesh is drawn in that material,
+or in its `acr_texture`, without a collider: wherever it is, over or under the road, and with `[objects] decor` false too.
 
 ### pacenotes for non-DR2 IRs
 

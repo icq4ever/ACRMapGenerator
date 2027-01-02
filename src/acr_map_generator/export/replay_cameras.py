@@ -60,6 +60,7 @@ CELL = 1.0  # m: the grid of what stands beside the road
 BAND_M = 60.0  # m from the road the grid reaches; beyond it nothing is seen
 TILE = 64  # cells along a side of the blocks the grid is kept in
 ROOM_M = 0.5  # nothing nearer above or below a camera than this
+WATER = "acr-map-generator water"  # the source of export/water.py's templates
 LOW_M = 0.6  # what is lower than this hides nothing (grass, small stones)
 CHUNK = 1_000_000  # points looked up in the grid at a time
 GAP_M = 10.0  # m of road out of sight that are worth a line
@@ -261,7 +262,12 @@ def _scene(folder: Path, ir: dict, road: _Road) -> Sight:
         by.setdefault(x["template"], []).append(x["transform"])
     for name, placed in by.items():
         shape = shapes.get(name)
-        if shape is None or "acr_strip" in objects["templates"][name]:  # a tape: thin, its box is not
+        # a tape is thin and water flat, their boxes are not
+        if (
+            shape is None
+            or "acr_strip" in objects["templates"][name]
+            or objects["templates"][name].get("source") == WATER
+        ):
             continue
         at = np.array([t["position"] for t in placed], float)
         scale = np.array([t["scale"] or (1, 1, 1) for t in placed], float)

@@ -112,6 +112,8 @@ WATER = {
     "Marais": "wetland",
     **dict.fromkeys(("Conduit buse", "Conduit forcé", "Mangrove"), ""),  # in a pipe; overseas
 }
+# BD TOPO limite_terre_mer, `niveau`: the shore's lines, the sea on their left (export/water.py); no ground's class
+SHORE = dict.fromkeys(("Plus hautes eaux", "Plus basses eaux", ""), "")
 # BD CARTO occupation_du_sol, `nature`: only what is bare in the high mountains, from 25 ha; the rest is better elsewhere
 SMALL_SCALE = {
     **dict.fromkeys(("Rocher, éboulis", "Glacier, névé"), CLEAR),
@@ -211,6 +213,7 @@ class FranceIgn(WfsLandUse):
             levels={"Vigne": 1, "Verger": 1, "Bois": 8},
         ),
         Layer("BDTOPO_V3:surface_hydrographique", "cleabs", "nature", WATER, level=9, levels={"Marais": 5}),
+        Layer("BDTOPO_V3:limite_terre_mer", "cleabs", "niveau", SHORE),
         Layer("BDTOPO_V3:cimetiere", "cleabs", "", {"": "yard"}, level=10),
     )
     timeouts = ((10, 20), (10, 60))

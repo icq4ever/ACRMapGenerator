@@ -383,6 +383,7 @@ def build_tiles(
     banks: tuple[np.ndarray, np.ndarray] | None = None,
     coarser=None,
     too_many=None,
+    sunk=None,
 ) -> list[Tile]:
     """centre_xy: centreline in the stage frame (X, Y). half_width: road half width per centreline
     vertex (or one value), or (left, right): m from the line to each edge, left and right of travel. Per-centreline-
@@ -412,6 +413,8 @@ def build_tiles(
     coarser: the zones taken instead of `zones` when too_many(points, holes) says so, before anything is triangulated:
     the mesh's points and those left out for want of a height, (n, 2) in the stage frame. The same distances as `zones`,
     each spacing a multiple of the one there, so that its grid is part of the other. None: always `zones`.
+    sunk: (E, N) -> how far (m) the ground is under the DTM's there (a bed under water: export/water.py), which the
+    verges do not follow: z_corr is from the DTM. None: nowhere.
     """
     # Dense centreline for distances
     s = arc_length(centre_xy)
@@ -582,7 +585,10 @@ def build_tiles(
     road_col = np.r_[np.zeros(n_side, bool), np.ones(n_road, bool), np.zeros(n_side, bool)]
     px = rxy[:, 0:1] + nrm[:, 0:1] * offs
     py = rxy[:, 1:2] + nrm[:, 1:2] * offs
-    pz = _smooth_rows(height(px, py) + np.interp(st, s, zc)[:, None], ROAD_Z_SIGMA / RIBBON_STEP)
+    pz = height(px, py) + np.interp(st, s, zc)[:, None]
+    if sunk is not None:
+        pz = pz + sunk(*frame.to_proj(px, py))
+    pz = _smooth_rows(pz, ROAD_Z_SIGMA / RIBBON_STEP)
     rib = np.column_stack([px.ravel(), py.ravel(), pz.ravel()])
     nc = offs.shape[1]
     dist_rib, j_rib = tree.query(rib[:, :2])

@@ -526,6 +526,14 @@ class RoadLinesConfig(_Strict):
     gap_m: float = Field(default=9.0, gt=0)  # ... then this long not
 
 
+class WaterConfig(_Strict):
+    """Rivers, lakes and ponds of the land cover's map, in the game's water material (export/water.py)."""
+
+    enabled: bool = True
+    look: Literal["auto", "river", "sea"] = "auto"  # which of the game's waters (export/water.LOOKS); auto: by the map
+    depth_m: float = Field(default=1.5, gt=0, le=10)  # the bed under the water's level
+
+
 # The app's choices for [scenery] max_distance_m: metres from the road's edge out to which trees and buildings are
 # placed (the nearer, the fewer objects for the game to draw)
 SCENERY_DISTANCES: tuple[int, ...] = (15, 30, 60, 100, 150, 250)
@@ -713,6 +721,7 @@ class StageConfig(_Strict):
     notes: str = ""  # free text about the real stage; never used for geometry
     roadside: RoadsideConfig = RoadsideConfig()  # procedural ditches, guardrails and walls (off by default)
     road_lines: RoadLinesConfig = RoadLinesConfig()  # painted lines on the tarmac (on by default)
+    water: WaterConfig = WaterConfig()  # rivers and lakes (on by default)
     scenery: SceneryConfig = SceneryConfig()  # trees and buildings from the LiDAR (off by default)
     export: ExportConfig = ExportConfig()
     install: InstallConfig = InstallConfig()  # how 8 · Install builds the mod (the road's look)

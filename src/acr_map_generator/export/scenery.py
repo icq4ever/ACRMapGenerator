@@ -1519,15 +1519,19 @@ def _low_points(grass: list, share: float) -> np.ndarray:
 
 
 def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tuple[float, float], s0: float, s1: float,
-                  roadside=None, mesh=None, loose=None, road_mesh=None):  # fmt: skip
+                  roadside=None, mesh=None, loose=None, road_mesh=None, water=None):  # fmt: skip
     """The IR `objects` block of the trees and buildings (None when there are none), the render prototypes
     (template -> (positions, normals, triangles, material)) and what was placed (plan; for the preview). roadside:
     the roadside plan (export/roadside.py), whose lined ditches and walls the ground cover keeps out of. mesh: the
     ground as it is built (mesh_ground.MeshGround), which the grass stands on, in the ditches too (None: ground).
     loose(along) -> bool: where the road is not tarmac (place_cover). road_mesh: mesh's road alone (a MeshGround too),
-    which the ground cover keeps off; without it, off the road found in the imagery and the points (_road_areas)."""
+    which the ground cover keeps off; without it, off the road found in the imagery and the points (_road_areas).
+    water: export/water.Water, where no tree found in the points stands, or None."""
     on = stage.config.scenery.enabled  # off: the trees planted by hand only
     trees, blds = load(stage) if on else ([], [])
+    if water is not None and trees:
+        wet = water.covers(*(np.array([t[k] for t in trees], float) for k in ("x", "y", "ground")))
+        trees = [t for t, w in zip(trees, wet) if not w]
     cover_pts = load_cover(stage) if on else {}
     by_ref = by_reference()
     filled = fields_filled(stage) if by_ref else []  # copied into the visuals, there is no room for them

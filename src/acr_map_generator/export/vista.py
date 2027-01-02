@@ -20,7 +20,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from ..core import manifest
-from ..core.raster import LayeredRaster, open_raster
+from ..core.raster import LayeredRaster, Raster, open_raster
 from .terrain_mesh import Frame, triangulate
 
 ZONES = ((750.0, 16), (3000.0, 32), (float("inf"), 64))  # (max distance from route, grid spacing m)
@@ -38,6 +38,17 @@ SKIRT = 300.0  # m
 MAX_TRIANGLES = 600_000
 
 
+def distant_ground(area) -> tuple[Raster, Raster | LayeredRaster]:
+    """The terrain_vista layer, and the same with the base DTM where it exists."""
+    vista_path = manifest.layer_path(area, "terrain_vista")
+    base_path = manifest.layer_path(area, "terrain")
+    if vista_path is None:
+        raise FileNotFoundError(f"no terrain_vista layer; run: build {area.name}")
+    far = open_raster(vista_path)
+    # the base DTM is shared with the corridor mesh's (load_terrain): read once
+    return far, LayeredRaster(far, [open_raster(base_path)]) if base_path else far
+
+
 def build_vista(
     area,
     frame: Frame,
@@ -45,16 +56,12 @@ def build_vista(
     cover_xy: np.ndarray | None = None,
     cover_m: float = 0.0,
     max_triangles: int = MAX_TRIANGLES,
+    sea=None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """route_xy: full centreline in the stage frame. cover_xy, cover_m: the drawn corridor, as the points it is
-    measured from (the exported part's) and its radius. Returns (positions (n, 3) stage frame, triangles (m, 3))."""
-    vista_path = manifest.layer_path(area, "terrain_vista")
-    base_path = manifest.layer_path(area, "terrain")
-    if vista_path is None:
-        raise FileNotFoundError(f"no terrain_vista layer; run: build {area.name}")
-    far = open_raster(vista_path)
-    # the base DTM is shared with the corridor mesh's (load_terrain): read once
-    dem = LayeredRaster(far, [open_raster(base_path)]) if base_path else far
+    measured from (the exported part's) and its radius. sea: far_sea.FarSea, which the ground is put
+    down under, or None. Returns (positions (n, 3) stage frame, triangles (m, 3))."""
+    far, dem = distant_ground(area)
 
     g = ZONES[-1][1]
     h, w = far.z.shape
@@ -80,7 +87,9 @@ def build_vista(
     edge = (gx == x_lo) | (gx == x_hi) | (gy == y_lo) | (gy == y_hi)
 
     def z_at(px: np.ndarray, py: np.ndarray) -> np.ndarray:
-        return dem.sample(*frame.to_proj(px, py))
+        e, n = frame.to_proj(px, py)
+        z = dem.sample(e, n)
+        return z if sea is None else sea.lowered(e, n, z)
 
     pts, tri, step = fit_mesh(gx, gy, d, d_cov, edge, cover_m, z_at, max_triangles)
     if step:

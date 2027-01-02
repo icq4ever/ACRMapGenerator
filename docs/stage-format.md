@@ -551,6 +551,23 @@ drawn in gravel; a lined ditch keeps its lining there. The pieces go in the IR's
 limits: in towns the rules can mistake a pavement edge for a wall and a street for a cut; tracks that are not in
 `[junctions]` or OSM are not left open.
 
+### `[water]` (optional, on by default)
+
+Rivers, lakes and ponds of the land cover's map (France: BD TOPO), drawn in one of the game's own water materials
+within 250 m of the road and under its bridges. The sea comes from the map's shore line, with the salt lagoons,
+harbours and estuaries behind it, and is drawn in the game's sea; all other water in its river. The sea alone goes on
+past the 250 m, as far as the distant scenery does (5 km). The level is the terrain model's, which is filled over
+water there, each river's and lake's by itself; at a weir or a dam of more than 1 m the water has a level on each side
+(a reach shorter than about 160 m takes the next one's). What stands 40 cm above it, a sandbank or an island, stays
+dry. The ground is put down under the water, and is what a car drives on there.
+
+```toml
+[water]
+# enabled = false  # no water
+# look = "auto"   # by the map: "river" (the water of the game's Saverne river) or "sea" (Loutraki's bay, with waves)
+# depth_m = 1.5   # the bed under the water's level (up to 10)
+```
+
 ### `[road_lines]` (optional, on by default)
 
 White lines painted on the road's `TarmacSmooth` stretches (not on gravel, snow, concrete or cobbles), plausible, not

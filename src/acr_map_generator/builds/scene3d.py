@@ -116,10 +116,11 @@ def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
     items of the drive shown are there too (`drive_objects`, #512): the full stage's, from the main stage.json, or
     those of the variant whose stage.json is `drive`."""
     from ..export import roadside as rs
+    from ..export import water
     from ..export.rally_objects import PREFIX as RALLY
 
     kinds = (RALLY, rs.GUARD_TEMPLATE, rs.WALL_TEMPLATE, rs.PARAPET_TEMPLATE, rs.BLOCK_TEMPLATE, rs.ROCK_TEMPLATE,
-             rs.LINE_TEMPLATE)  # fmt: skip
+             rs.LINE_TEMPLATE, water.TEMPLATE)  # fmt: skip
     obj = ir.get("objects") or {}
     own = ((ir if drive is None else drive).get("drive_objects") or {}).get("instances", [])
     pieces: dict[str, list] = {}

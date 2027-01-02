@@ -494,3 +494,12 @@ def test_the_full_stages_own_objects_hide_too(tmp_path):
     sight = rc._scene(folder, ir, rc._Road(ir))
     a, b = np.array([[90.0, 102, 15], [92, 102, 5]]), np.array([[110.0, 102, 15], [108, 102, 5]])
     assert sight.sees(a, b).tolist() == [False, True]
+
+
+def test_water_that_slopes_hides_nothing(tmp_path):
+    folder = _ir(tmp_path, _straight(200), [("box", 100, 20, [20, 5, 1], np.pi / 2)])
+    ir = json.loads((folder / "stage.json").read_text(encoding="utf-8"))
+    for t in ir["objects"]["templates"].values():
+        t["source"] = rc.WATER
+    sight = rc._scene(folder, ir, rc._Road(ir))
+    assert sight.sees(np.array([[90.0, 102, 15]]), np.array([[110.0, 102, 15]])).all()

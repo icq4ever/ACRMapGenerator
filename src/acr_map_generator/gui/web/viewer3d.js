@@ -946,6 +946,25 @@ const ROADSIDE_COLOURS = {
   rally_paint_green: 0x1b6b2a,
   rally_paint_orange: 0xf4793a,
 };
+// the water's surface (export/water.py), in place of the game's water material: the sky in it, more of it the flatter it is
+// seen, over its own dark green, with small waves that fade out into the distance
+const waterMaterial = () => {
+  const material = new THREE.MeshLambertMaterial({ color: 0x35483f, transparent: true, opacity: 0.9 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("void main() {", "varying vec3 vAt;\nvoid main() {").replace("#include <begin_vertex>", "#include <begin_vertex>\n  vAt = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", "varying vec3 vAt;\nfloat wave(vec2 p) { return sin(p.x * 1.3 + 1.7 * sin(p.y * 0.7)) * sin(p.y * 1.1 + 1.3 * sin(p.x * 0.9)); }\nvoid main() {")
+      .replace("#include <opaque_fragment>", `vec3 seen = vAt - cameraPosition;
+  float away = length(seen), calm = 1.0 / (1.0 + away / 40.0);
+  vec2 slope = calm * 0.06 * vec2(wave(vAt.xz) + 0.6 * wave(vAt.zx * 2.7), wave(vAt.zx + 9.0) + 0.6 * wave(vAt.xz * 2.3));
+  float facing = clamp(dot(normalize(-seen), normalize(vec3(slope.x, 1.0, slope.y))), 0.0, 1.0);
+  float mirror = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
+  outgoingLight = mix(outgoingLight, vec3(0.62, 0.72, 0.82), mirror);
+  diffuseColor.a = mix(opacity, 1.0, mirror);
+  #include <opaque_fragment>`);
+  };
+  return material;
+};
 const RALLY_TEMPLATE = "acrmg_rally_"; // export/rally_objects.py PREFIX
 async function addRoadside(rs, parent, loader) {
   const [group, day, places] = await roadsidePieces(rs, loader, parent.position);
@@ -986,6 +1005,7 @@ async function roadsidePieces(rs, loader, offset) {
       console.error(tpl, e); // its box then
     }
     const colour = ROADSIDE_COLOURS[node.material?.name] ?? 0x9a9a9a;
+    if (node.material?.name === "water") shape = [{ geometry: node.geometry, material: waterMaterial() }];
     shape = shape || [{ geometry: node.geometry, material: new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide }) }];
     const placed = ([x, y, z, qx, qy, qz, qw, sx, sy, sz]) => m.compose(p.set(x, y, z), q.set(qx, qy, qz, qw), k.set(sx, sy, sz));
     const meshes = shape.map(({ geometry, material }) => {

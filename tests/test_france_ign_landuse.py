@@ -116,6 +116,7 @@ def test_requests(monkeypatch):
         "TOURBIERES_ZONES-HUMIDES.BCAE:bcae": {"type_zone": "tourbière"},
         "BDTOPO_V3:zone_de_vegetation": {"cleabs": "ZONEVEGE1", "nature": "Bois"},
         "BDTOPO_V3:surface_hydrographique": {"cleabs": "SURF_EAU1", "nature": "Mare"},
+        "BDTOPO_V3:limite_terre_mer": {"cleabs": "TRONLAIS1", "niveau": "Plus hautes eaux"},
         "BDCARTO_V5:occupation_du_sol": {"nature": "Prairie"},  # its name for the object gone: the answer's own id
         "BDTOPO_V3:cimetiere": {"cleabs": "CIMETIER1", "nature": "Civil"},
         "LANDCOVER.FORESTINVENTORY.V2:formation_vegetale": {"id": "F1", "tfv_g11": "Lande"},
@@ -136,11 +137,11 @@ def test_requests(monkeypatch):
     p = _provider()
     got = {f["id"]: f for f in p.features(*LA_FAUGE)}
     assert sorted(got) == [
-        "bcae.5", "cimetiere.CIMETIER1", "formation_vegetale.F1", "occupation_du_sol.5", "parcelles_graphiques.5",
+        "bcae.5", "cimetiere.CIMETIER1", "formation_vegetale.F1", "limite_terre_mer.TRONLAIS1", "occupation_du_sol.5", "parcelles_graphiques.5",
         "surface_hydrographique.SURF_EAU1", "zone_de_vegetation.ZONEVEGE1",
     ]  # fmt: skip
     assert got["cimetiere.CIMETIER1"]["type"] == "" and got["bcae.5"]["layer"] == "bcae"
-    assert len(asked) == 8
+    assert len(asked) == 9
     assert {a["BBOX"] for a in asked} == {"704000.0,6416000.0,708000.0,6420000.0,EPSG:2154"}
     assert p.answers(*LA_FAUGE)
 
