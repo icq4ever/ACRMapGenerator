@@ -480,7 +480,14 @@ SIDE_CODE = _code(
     ROUTE_CODE,
 )
 CENTRELINE_CODE = _code(
-    ("process/centreline.py", "process/road_image.py", "process/imagery.py", "core/road_edges.py"), SIDE_CODE
+    (
+        "process/centreline.py",
+        "process/bridge_decks.py",
+        "process/road_image.py",
+        "process/imagery.py",
+        "core/road_edges.py",
+    ),
+    SIDE_CODE,
 )
 
 STEPS: list[Step] = [
@@ -548,8 +555,8 @@ STEPS: list[Step] = [
         _pointcloud_params,
         _pointcloud,
         _layer("pointcloud"),
-        code=_code(("process/pointcloud.py", "core/laz.py", "{pointcloud}"), SIDE_CODE),
-        doc="LiDAR ground intensity along the route (where the road shows)",
+        code=_code(("process/pointcloud.py", "process/bridge_decks.py", "core/laz.py", "{pointcloud}"), SIDE_CODE),
+        doc="LiDAR ground intensity along the route (where the road shows), bridge decks",
         optional=lambda st: _provider(st, "pointcloud") is not None,
     ),
     Step(

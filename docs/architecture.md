@@ -100,6 +100,7 @@ src/acr_map_generator/
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
     tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
     centreline.py  LiDAR road centreline, width, crossfall, bridges
+    bridge_decks.py the road's height on a bridge, from its deck's points in the point cloud
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
