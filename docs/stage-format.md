@@ -381,7 +381,9 @@ smooth curve through them); once changed, the side is the line drawn, all along.
 route file with its line and placemarks, a feature with the role `edge` ([projects.md](projects.md)). The centre
 line keeps the edges as measured (`left_m` / `right_m`, and `left_source` / `right_source`: 0 DTM, 1 imagery); the
 Stage IR's gates and terrain mesh (and the package's) take a side drawn in their place, where it crosses the line's
-cross-sections (within 15 m of the line). A change of them makes Build update the Stage IR; Fetch is not needed.
+cross-sections (within 15 m of the line). Beyond its edges the stage's road goes on only into
+side roads: what the point cloud shows as road elsewhere (ground as bright as the road, a lay-by) is ground. To have a
+lay-by, draw the edge around it. A change of the edges makes Build update the Stage IR; Fetch is not needed.
 
 ### Pacenote edits: `<stage>.pacenotes.json` (optional, written by the app)
 

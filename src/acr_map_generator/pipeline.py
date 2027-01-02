@@ -233,9 +233,11 @@ def _surface(st: Stage):
 
 
 def _surface_params(st: Stage) -> dict:
+    from .core.road_edges import read_edges
     from .process import surface as s
 
     return {
+        "edges": read_edges(st.path),  # drawn by hand, in the place of the measured ones
         # the road cells are labelled with the stage file's surfaces: a surface tag moved or removed labels them again
         "route_surface": st.config.route.surface,
         "route_surfaces": [x.model_dump() for x in st.config.route.surfaces],
@@ -553,16 +555,6 @@ STEPS: list[Step] = [
         optional=lambda st: _provider(st, "pointcloud") is not None,
     ),
     Step(
-        "surface",
-        ("terrain", "route", "junctions", "corridor", "pointcloud"),
-        _surface_params,
-        _surface,
-        _surface_out,
-        code=("process/surface.py", "core/curve.py", "core/raster.py"),
-        doc="road surface as an area, grown from the line and the side roads over the point cloud (first cut)",
-        optional=lambda st: _provider(st, "pointcloud") is not None,
-    ),
-    Step(
         "vista",
         ("reach",),
         _vista_params,
@@ -618,6 +610,16 @@ STEPS: list[Step] = [
         _layer("centreline"),
         code=CENTRELINE_CODE,
         doc="the road's centre line (the stage's line): width, profile, LiDAR suggestion",
+    ),
+    Step(
+        "surface",
+        ("terrain", "route", "junctions", "corridor", "pointcloud", "centreline"),
+        _surface_params,
+        _surface,
+        _surface_out,
+        code=_code(("process/surface.py", "core/curve.py", "core/raster.py"), CENTRELINE_CODE),
+        doc="road surface as an area, the route's to its edges, the side roads' grown over the point cloud",
+        optional=lambda st: _provider(st, "pointcloud") is not None,
     ),
     Step(
         "scenery",
