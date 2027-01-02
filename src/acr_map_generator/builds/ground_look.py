@@ -233,7 +233,7 @@ def code_looks() -> dict[str, str]:
             continue
         if m in ("verge", "verge_edge", "ditch_gravel"):
             out[code] = "verge"
-        elif m.startswith("ditch_concrete"):
+        elif m == "bridge" or m.startswith("ditch_concrete"):
             out[code] = CONCRETE
         elif m.startswith(("ditch_dirt", "ditch_earth")):
             out[code] = "dirt"

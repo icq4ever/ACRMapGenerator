@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from ..core.rally import COPIED_KINDS, DRIVE_KINDS, GROUPS, LINES, MODELS, livery_of
+from . import bridge_gap
 from .ir_objects import box, collider, game_mesh, quad_mesh, quat, template, unique_ids, yaw_quat
 from .rally import TENT_LEG, TENT_SCALE, SideRoads, Track, Where, drive_place, in_buildings, place
 from .roadside import (
@@ -38,6 +39,7 @@ from .roadside import (
     piece_transform,
     tape_lines,
 )
+from .terrain_mesh import VERGE
 
 PROPS = "/Game/Props/RallyProps/"
 SIGNS = PROPS + "Signs/"
@@ -641,6 +643,7 @@ def build(objects: list[dict], track: Track, origin, livery: str = "spain", wint
     about = xy[lie] + far[lie, None] * np.array([[1, 0], [-1, 0], [0, 1], [0, -1]], float)[:, None]
     z, around, foot = np.split(stand(np.vstack([xy, about.reshape(-1, 2), p])), np.cumsum([len(xy), 4 * lie.sum()]))
     around, grade = around.reshape(4, -1), np.zeros((len(xy), 2))
+    around = np.where(z[lie] - around >= bridge_gap.OPEN_FROM, z[lie], around)  # past a deck's rim: no slope
     grade[lie] = ((around[[0, 2]] - around[[1, 3]]) / (2 * far[lie])).T.clip(-0.35, 0.35)
     for (i, o), piece, (e, n), h, t, g in zip(points, names, xy, z, lie, grade):
         kind = o["kind"]
@@ -989,11 +992,7 @@ def stage_objects(
     winter = on_snow(stage)  # the spectators' clothes
     livery = livery_of(stage.config.location.country)
 
-    def stand(xy):
-        z = track.height(xy)
-        on = z if mesh is None else mesh.height(xy, z)
-        return np.where(np.isnan(on), z, on)
-
+    stand = stand_on(track, mesh)
     obj, meshes = build(objs, track, origin, livery, winter, cfg.seed, roads, stand)
     mine: dict[str, list[dict]] = {}
     if drives and cfg.enabled:
@@ -1002,6 +1001,23 @@ def stage_objects(
         meshes |= more
         notes += said
     return obj, meshes, notes, mine
+
+
+def stand_on(track: Track, mesh):
+    """points (E, N) -> the heights things stand at: on the collision mesh (mesh_ground.MeshGround; None: the track's)."""
+
+    def stand(xy) -> np.ndarray:
+        z = track.height(xy)
+        if mesh is None or not len(z):
+            return z
+        m, lat, off = track.locate(xy)
+        o, left = np.minimum(off, VERGE - bridge_gap.RIM), (lat >= 0)[:, None]
+        rim = np.where(left, track.point(m, "left", o), track.point(m, "right", o))
+        edge = np.where(left[:, 0], track.edge(m, "left"), track.edge(m, "right"))
+        on = bridge_gap.stand_height(mesh, xy, z, off, VERGE, rim, edge)
+        return np.where(np.isnan(on), z, on)
+
+    return stand
 
 
 def drive_lists(stage, full: list[dict], track: Track, sec, drives, ground) -> tuple[dict, list[str]]:

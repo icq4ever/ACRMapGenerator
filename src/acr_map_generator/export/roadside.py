@@ -49,7 +49,7 @@ from scipy.ndimage import distance_transform_edt, maximum_filter1d, median_filte
 from scipy.spatial import cKDTree
 
 from ..core.curve import arc_length, left_normals, resample
-from . import concrete_blocks
+from . import bridge_gap, concrete_blocks
 from .game_assets import GameMesh
 from .ir_objects import box, collider, game_mesh, quads, quat, template, unique_ids, yaw_quat
 from .terrain_mesh import DITCH_RISE, GRADE_REACH, GRADE_SLOPE, LIP_FULL, LIP_NONE, VERGE, VERGE_MID, VergeProfile
@@ -1138,7 +1138,7 @@ def build_objects(
     def at(t, arr):
         return np.interp(t, s, arr)
 
-    def point(t: np.ndarray, sg: float, o: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def point(t: np.ndarray, sg: float, o) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Plan points o m beyond the edge, the edge height there, and the outward plan direction."""
         lx, ly = at(t, left[:, 0]), at(t, left[:, 1])
         nl = np.hypot(lx, ly)
@@ -1153,11 +1153,12 @@ def build_objects(
         z = g.sample(en[:, 0], en[:, 1])
         return np.where(np.isnan(z), z_edge, z)
 
-    def on_built(en: np.ndarray, near: np.ndarray) -> np.ndarray:
-        z = sample(ground, en, near)
+    def on_built(en: np.ndarray, t: np.ndarray, sg: float, off: np.ndarray) -> np.ndarray:
+        rim, edge, _ = point(t, sg, np.minimum(off, VERGE - bridge_gap.RIM))
+        z = sample(ground, en, edge)
         if built is None:
             return z
-        on = built.height(en, z)
+        on = bridge_gap.stand_height(built, en, z, off, VERGE, rim, edge)
         return np.where(np.isnan(on), z, on)
 
     def drop(u: float, sg: float) -> float:
@@ -1218,8 +1219,9 @@ def build_objects(
             t = np.linspace(a, b, max(2, int(np.ceil((b - a) / FINE)) + 1))
             en, _, away = point(t, sg, PARAPET_FOOT + concrete_blocks.THICK / 2)
             # they stand on the level shoulder, by its height just behind their faces (it may fall away further back)
-            shoulder, z_edge, _ = point(t, sg, PARAPET_FOOT + 0.1)
-            z, d = on_built(shoulder, z_edge), arc_length(en)
+            foot = PARAPET_FOOT + 0.1
+            shoulder, _, _ = point(t, sg, foot)
+            z, d = on_built(shoulder, t, sg, np.full(len(t), foot)), arc_length(en)
             for i, (u, c, x, turned, v) in enumerate(_blocks(en, rng)):
                 c = c + away[np.argmin(np.abs(d - u))] * rng.uniform(0.0, BLOCK_JITTER[1])
                 za, zb = np.interp([max(u - half, 0.0), min(u + half, d[-1])], d, z)  # along the grade
@@ -1252,8 +1254,11 @@ def build_objects(
             tpl = LINE_TEMPLATE + r["kind"]
             used.add(tpl)
             t = np.linspace(a, b, max(2, int(np.ceil((b - a) / FINE)) + 1))
-            en, z_edge, away = point(t, sg, r.get("offset_m", lp.offset))
-            z = feet_height(lambda q, z_edge=z_edge: on_built(q, np.tile(z_edge, 3)), en, away, lp.feet)
+            o = r.get("offset_m", lp.offset)
+            en, _, away = point(t, sg, o)
+            t3 = np.tile(t, 3)  # as feet_height asks: the middle, then each foot
+            off = np.repeat([o, o + lp.feet, o - lp.feet], len(t))
+            z = feet_height(lambda q, t3=t3, sg=sg, off=off: on_built(q, t3, sg, off), en, away, lp.feet)
             p = ir(en, z - lp.sink)
             away3 = np.column_stack([away[:, 0], np.zeros(len(away)), -away[:, 1]])
             cut = pieces(en, lp.seg)

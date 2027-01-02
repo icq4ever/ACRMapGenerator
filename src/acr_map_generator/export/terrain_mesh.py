@@ -29,6 +29,7 @@ from scipy.spatial import Delaunay, cKDTree
 
 from ..core.curve import arc_length, left_normals, resample
 from ..core.raster import Ground
+from . import bridge_gap
 from .road_outline import APART, CELL, RoadOutline, fit, outside
 
 TILE = 1024.0  # m
@@ -381,6 +382,7 @@ def build_tiles(
     edge_strip: tuple[np.ndarray, np.ndarray] | None = None,
     road_lines: RoadLines | None = None,
     banks: tuple[np.ndarray, np.ndarray] | None = None,
+    bridges: list[tuple[float, float]] | None = None,
     coarser=None,
     too_many=None,
 ) -> list[Tile]:
@@ -409,6 +411,8 @@ def build_tiles(
     road_lines: the painted lines (RoadLines): ribbon columns along their sides, their road triangles road_line.
     banks: (left, right) bool per centreline vertex: rows along the road beyond the verge there (BANK_OFFS) in place of
     the grid (export/banks.py bank_rows). None: the grid begins at the verge.
+    bridges: (from, to) m along the line of the bridged spans: open below where the ground is far enough down, the
+    road's band there a deck (bridge) with level verges (bridge_gap.py). None: the ground comes up to the road.
     coarser: the zones taken instead of `zones` when too_many(points, holes) says so, before anything is triangulated:
     the mesh's points and those left out for want of a height, (n, 2) in the stage frame. The same distances as `zones`,
     each spacing a multiple of the one there, so that its grid is part of the other. None: always `zones`.
@@ -599,6 +603,11 @@ def build_tiles(
             for c in cols:
                 z2[:, c] = verge_height(np.abs(verge[:, c]), z2[:, c_edge], z2[:, c_out], dz, om, w)
         rib[:, 2] = z2.ravel()
+    gap = None  # rows of the band that are a bridge's deck
+    if bridges:
+        under = height(px, py)
+        z2 = rib[:, 2].reshape(len(rxy), nc)
+        gap = bridge_gap.open_rows(st, z2[:, road_col], under, bridges)
     off_rib = np.abs(offs.ravel())
     if banks is not None:  # the rows along the banks: the ground as it is (export/banks.py smooths it)
         k_row = nearest_vertex(s, st)
@@ -656,6 +665,19 @@ def build_tiles(
         add, drop, off_grid, sides = fit(parts, ground_height, rib, on_edge, fixed)
         rib, ok = np.vstack([rib, add]), np.r_[ok & ~drop, np.ones(len(add), dtype=bool)]
         sides = (np.cumsum(ok) - 1)[sides]
+        if gap is not None and len(add):  # a road area's outline within the band: closed there
+            d, j = tree.query(add[:, :2])
+            row = np.round(t[j[d < half_at(add[:, :2], j) + VERGE]] / RIBBON_STEP).astype(int)
+            gap[np.clip(row[:, None] + np.arange(-1, 2), 0, len(gap) - 1)] = False
+    gap_runs = []
+    if gap is not None:
+        in_band = ok[: len(rxy) * nc].reshape(len(rxy), nc)
+        gap_runs = bridge_gap.runs_of(gap & in_band.all(axis=1))
+        band_ids = (np.cumsum(ok) - 1)[: len(rxy) * nc].reshape(len(rxy), nc)
+        z2 = rib[: len(rxy) * nc, 2].reshape(len(rxy), nc)  # a view: the open rows' verges level with the road
+        for a, b in gap_runs:
+            z2[a : b + 1, :n_side] = z2[a : b + 1, n_side, None]
+            z2[a : b + 1, nc - n_side :] = z2[a : b + 1, nc - n_side - 1, None]
     rib = rib[ok]
 
     # Centreline raster for distance fields (1 m cells, global integer grid)
@@ -736,6 +758,11 @@ def build_tiles(
     pts = np.vstack([*grid, rib])
     mesh = triangulate_grid(pts[:, :2], len(pts) - len(rib), np.vstack(cells))
     beside = None if area is None else _beside(mesh, sides + len(pts) - len(rib), len(pts))
+    kind = np.zeros(len(mesh), dtype=np.int8)
+    if gap_runs:
+        pts, mesh, kind = bridge_gap.split(pts, mesh, band_ids + len(pts) - len(rib), under, gap_runs)
+        if beside is not None:
+            beside = np.r_[beside, np.zeros(len(mesh) - len(beside), dtype=beside.dtype)]
     normals = _vertex_normals(pts, mesh)  # of the whole mesh: no shading seams between tiles
     mesh_cen = pts[mesh].mean(axis=1)
     tile_of, of_tri = np.unique(np.floor(mesh_cen[:, [1, 0]] / TILE).astype(np.int64), axis=0, return_inverse=True)
@@ -747,7 +774,8 @@ def build_tiles(
         tri, cen = tri.reshape(-1, 3), mesh_cen[in_tile]
         dc, jc = tree.query(cen[:, :2], workers=-1)
         hc = half_at(cen[:, :2], jc)
-        on_road = dc < hc
+        own = kind[in_tile]
+        on_road = (dc < hc) & (own == bridge_gap.TOP)
         lat = ((cen[:, :2] - cl[jc]) * cl_left[jc]).sum(axis=1)  # m to the left of the line
         on_left = lat >= 0
         past = past_end(cen[:, :2], jc)  # no line, strip or ditch there
@@ -768,7 +796,7 @@ def build_tiles(
             on_road = on_road & ~paint
         for name in np.unique(surf_d[jc[on_road]]) if on_road.any() else []:
             mats[f"road_{name}"] = tri[on_road & (surf_d[jc] == name)]
-        off = ~on_road & (dc >= hc)
+        off = ~on_road & (dc >= hc) & (own == bridge_gap.TOP)
         if area is not None and off.any():  # road areas beyond the band: side roads, corners, widenings
             ex = np.full(len(tri), None, dtype=object)
             k = np.flatnonzero(off)
@@ -793,7 +821,9 @@ def build_tiles(
             mats["verge_edge"] = tri[e]
             vg &= ~e
         mats["verge"] = tri[vg]
-        mats["terrain"] = tri[off & (dc >= hc + VERGE)]
+        mats["terrain"] = tri[(off & (dc >= hc + VERGE)) | (own == bridge_gap.GROUND)]
+        if (own == bridge_gap.DECK).any():
+            mats["bridge"] = tri[own == bridge_gap.DECK]
         tiles.append(Tile(ix, iy, pts[used], normals[used], mats))
         if verbose:
             n_road = sum(len(v) for k, v in mats.items() if k.startswith("road_"))

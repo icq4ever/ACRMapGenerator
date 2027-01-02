@@ -192,7 +192,8 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                 double cx = 0, cz = 0;
                 foreach (var v in new[] { a0, b0, c0 }) { var p = pl.ToPhysics(prim.Positions[v * 3], prim.Positions[v * 3 + 1], prim.Positions[v * 3 + 2]); cx += p.X / 3; cz += p.Z / 3; }
                 if (cx < StageBuild.PhysMinX || cx > StageBuild.PhysMaxX || cz < StageBuild.PhysMinZ || cz > StageBuild.PhysMaxZ) continue;
-                AddTri(target, Add(a0), Add(b0), Add(c0));
+                // fork extension: a producer's mesh is wound as it faces, a bridge deck's underside down
+                if (ir.FromProducer) AddTriKeep(target, Add(a0), Add(b0), Add(c0)); else AddTri(target, Add(a0), Add(b0), Add(c0));
                 if (target == road) roadTriCodes.Add(prim.Material);   // fork extension
             }
         }

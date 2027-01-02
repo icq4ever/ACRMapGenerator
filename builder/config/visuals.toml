@@ -241,6 +241,8 @@ steep_tile_m = 4
 # soil, a brownish grey). DitchConcreteHard: a concrete ditch that drives as concrete (PM_SurfaceTarmacSmooth).
 ground_look_DitchConcrete = "concrete"
 ground_look_DitchConcreteHard = "concrete"
+# the underside and sides of a bridge's deck (ACRMapGenerator's BridgeDeck, physics PM_SurfaceConcrete)
+ground_look_BridgeDeck = "concrete"
 ground_look_DitchGravel = "gravel"
 ground_look_DitchEarth = "earth"
 ground_concrete_texture = "/Game/Environments/MonteCarloShared/TileableMaterialsTextures/T_ConcreteWall01_B"   # 2048 DXT1 sRGB, not VT
