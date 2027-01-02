@@ -36,6 +36,8 @@ import pickle
 import re
 import threading
 import tomllib
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -898,8 +900,30 @@ def old_projects() -> list[Path]:
     return [p for p in sorted(old.iterdir()) if p.is_dir() and is_project(p)] if old.is_dir() else []
 
 
+_only_in: ContextVar[Path | None] = ContextVar("acrmg_only_in", default=None)
+
+
+@contextmanager
+def projects_in(folder: Path):
+    """The projects are those in this folder, and no other, for the code run inside (this thread, and the jobs started
+    from it): remote mode's copies of another PC's projects (remote/), kept apart from this PC's own."""
+    token = _only_in.set(Path(folder))
+    try:
+        yield
+    finally:
+        _only_in.reset(token)
+
+
+def copied_projects() -> bool:
+    """Whether the projects are another PC's copies (projects_in)."""
+    return _only_in.get() is not None
+
+
 def project_dirs() -> list[Path]:
     """Every project: the folders in the projects folder that are one, and the remembered ones elsewhere."""
+    only = _only_in.get()
+    if only is not None:
+        return [p for p in sorted(only.iterdir()) if p.is_dir() and is_project(p)] if only.is_dir() else []
     found = []
     if PROJECTS_DIR.is_dir():
         found = [p for p in sorted(PROJECTS_DIR.iterdir()) if p.is_dir() and is_project(p)]
@@ -921,7 +945,7 @@ def project_dir(location_id: str) -> Path:
     for p in project_dirs():
         if p.name == location_id:
             return p
-    return PROJECTS_DIR / location_id
+    return (_only_in.get() or PROJECTS_DIR) / location_id
 
 
 def stage_files() -> dict[str, Path]:

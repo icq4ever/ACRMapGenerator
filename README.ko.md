@@ -179,7 +179,8 @@ uv run acr-map-generator uninstall rally_ss1             # 스테이지 하나�
 uv run acr-map-generator uninstall --all rally           # rally 프로젝트의 스테이지 모두 제거
 ```
 
-`install`은 8 · Install과 같은 일을 합니다. 앱의 Settings에서 고른 폴더를 쓰고, 그 단계에 나오는 준비물이 필요합니다. `list`, `status`,
+`install`은 8 · Install과 같은 일을 합니다. 앱의 Settings에서 고른 폴더를 쓰고, 그 단계에 나오는 준비물이 필요합니다. 게임이
+다른 PC에 있으면 `install`과 `uninstall`은 그 PC에서 실행됩니다([docs/remote-mode.md](docs/remote-mode.md)). `list`, `status`,
 `install`, `uninstall`에 `--json`을 붙이면 스크립트에서 쓰기 좋습니다. Windows 설치판에도 앱 폴더의 `acr-map-generator.exe`로 같은
 명령이 들어 있습니다.
 

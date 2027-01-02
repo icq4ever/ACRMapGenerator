@@ -15,7 +15,7 @@ classifiers = [
     "Topic :: Games/Entertainment :: Simulation",
 ]
 dependencies = [
-    "cryptography>=51.0.1",  # the author's key and the signature of a stage pack (core/signing.py)
+    "cryptography>=51.0.1",  # the author's key, a stage pack's signature (core/signing.py), remote mode's certificate
     "lazrs>=0.9.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
@@ -26,6 +26,7 @@ dependencies = [
     "requests>=2.34.2",
     "scipy>=1.18.1",
     "tzdata>=2025.2",  # the sky's legal time at a stage (install.sky_time_zone; Apache-2.0)
+    "zeroconf>=0.154.1",  # remote mode: the PC with the game found on the network (LGPL-2.1-or-later)
 ]
 
 [project.urls]

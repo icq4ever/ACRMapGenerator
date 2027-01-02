@@ -312,20 +312,20 @@ def test_a_stage_not_in_the_game_is_not_installed(tmp_path, game, gone):
         spec.write_text("{", encoding="utf-8")
     assert _installed(tmp_path) is None
     with pytest.raises(RuntimeError, match="not in the game"):
-        play.options(None, "p_ss4", ACR)
+        play.offered(ACR)
 
 
 def test_the_dialog_starts_from_the_last_choice_that_is_still_there(tmp_path, game):
     project = tmp_path / "projects" / "perafort"
     _put_in(tmp_path, variants=("short",))
     play.write_choice(project, "p_ss4", {"variant": "short", "weather": "storm"})
-    o = play.options(project, "p_ss4", ACR)
+    o = play.options(project, "p_ss4", play.offered(ACR))
     assert (o["choice"]["variant"], o["choice"]["weather"]) == ("short", "storm")
     assert o["variants"] == [{"name": "", "label": ""}, {"name": "short", "label": "Short"}]
     assert "heavySnow" not in o["weathers"]
     _put_in(tmp_path)  # installed again without it
     play.write_choice(project, "p_ss4", {"variant": "short", "weather": "heavySnow"})
-    o = play.options(project, "p_ss4", ACR)
+    o = play.options(project, "p_ss4", play.offered(ACR))
     assert (o["choice"]["variant"], o["choice"]["weather"]) == ("", "clear")
 
 

@@ -68,6 +68,9 @@ async function openTestPlay(o) {
   testPlay.s = s;
   const c = s.choice, row = installRow(o) || {};
   $("play-heading").textContent = t("play.heading", { stage: [shown(o), row.name].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ") });
+  const there = inst.states.remote; // the game on another PC
+  $("play-there").hidden = !there;
+  $("play-there").textContent = there ? t("play.there", { name: there.name }) : "";
   $("play-variant").replaceChildren(...s.variants.map((v) => el("option", { value: v.name, textContent: v.label || t("route.variants.full") })));
   $("play-variant").value = c.variant;
   $("play-variant-row").hidden = s.variants.length < 2;

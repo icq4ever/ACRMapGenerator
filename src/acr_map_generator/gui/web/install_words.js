@@ -9,7 +9,7 @@ function jobWords(kind) {
 }
 // the requirements' titles the app translates, by key (install/needs.py); the others are names (the game, PowerShell 7,
 // .NET SDK 10, Rust, retoc, acr-mappings...), shown as the app gives them
-const REQ_TITLES = ["work", "usmap", "legacy", "state", "closed"];
+const REQ_TITLES = ["work", "usmap", "legacy", "state", "closed", "preparing", "remote", "version", "remote_error", "remote_files"];
 // a requirement's detail: a path, or a few fixed words (install/needs.py), these in the language chosen
 function reqDetail(d) {
   const fixed = {

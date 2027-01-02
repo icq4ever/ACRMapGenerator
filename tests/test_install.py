@@ -388,6 +388,20 @@ def test_an_installed_stage_whose_ir_is_gone_stops_the_install_before_the_builds
     assert install.lost_ir(work, set()) is None
 
 
+def test_the_steps_after_the_mappings_have_them(tmp_path, monkeypatch):
+    """With the base files there already, no extraction follows them: the builds need them all the same."""
+    usmap = tmp_path / "1.usmap"
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0")
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (usmap if usmap.is_file() else None, False))
+    env: dict = {}
+    steps = install.jobs._fix_steps("mappings", tmp_path, tmp_path, env)
+    assert "ACR_USMAP" not in env
+    usmap.write_text("")  # what "mappings" does
+    (validate,) = [what for _, name, what in steps if name == "validate"]
+    assert validate()[1] == "validate" and env["ACR_USMAP"] == str(usmap)
+
+
 @pytest.mark.parametrize("running", [False, True])
 def test_the_game_is_looked_for_once(builder, monkeypatch, running):
     """The row and its detail are of the same look: the game may close between two."""
@@ -418,7 +432,8 @@ def test_stages_deleted_from_their_project_are_taken_out_from_the_app(builder, m
     assert "AcrMgPerafortSS1" in api.uninstall_lost(["AcrMgPerafortSS1"])["error"]  # its Stage IR is there
     assert api.uninstall_lost(lost)["kind"] == "uninstall"
     steps = api._install.plan
-    assert "acrmgperafortss1.json" in steps[0][2]()[-1] and "acrmgperafortss2" not in steps[0][2]()[-1]
+    command = steps[0][2]()[-1]
+    assert "acrmgperafortss1.json" in command and "acrmgperafortss2" not in command
     steps[1][2]()
     assert install.lost_stages(work) == []
 
@@ -438,6 +453,17 @@ def _job(kind, steps, tmp_path, lines):
 
 def py(code: str) -> list[str]:
     return [sys.executable, "-c", code]
+
+
+def test_cancel_as_a_step_starts_stops_it(tmp_path, monkeypatch):
+    lines = []
+    plan = [("s1", "build", py("import time; time.sleep(60)")), (None, "install", py("print('no')"))]
+    job = install.InstallJob("install", plan, env=dict(os.environ), cwd=tmp_path, log=lines.append)
+    monkeypatch.setattr(install.jobs.tied, "tie", lambda proc: job.cancel())  # started, not yet known to cancel
+    job.start()
+    job.wait(20)
+    assert job.snapshot()["state"] == "cancelled"
+    assert [s["status"] for s in job.snapshot()["steps"]] == ["cancelled", "waiting"]
 
 
 def test_the_job_runs_its_steps_in_order(tmp_path):
@@ -597,7 +623,7 @@ def test_the_mappings_are_read_on_any_game_build_then_checked(builder, monkeypat
     monkeypatch.setattr(install.needs, "requirements", lambda: [])  # acr-mappings is there
     job = install.fix_job("mappings", log=lambda line: None)
     assert [name for _, name, _ in job.plan] == ["check tool", "mappings", "validate"]
-    tool, dump, validate = (command for _, _, command in job.plan)
+    tool, dump, validate = (command() if callable(command) else command for _, _, command in job.plan)
     assert dump[1] == "dump" and "--allow-build-mismatch" in dump and "--force" in dump
     assert validate[1] == "validate"
     assert Path(validate[validate.index("--tool") + 1]).parent == Path(tool[tool.index("-o") + 1])
@@ -622,6 +648,18 @@ def test_a_fix_waits_for_the_rows_it_needs_first(builder, monkeypatch, fix, miss
     for r in reqs:
         r["ok"] = True
     assert install.needs.blocked(reqs, fix) is None
+
+
+def test_extracting_starts_over_with_the_mappings_of_now(tmp_path, monkeypatch):
+    stamp, usmap = tmp_path / install.needs.LEGACY_STAMP, tmp_path / "2.usmap"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text("{}")
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (usmap, True))
+    env = {"ACR_USMAP": "1.usmap"}
+    ((_, _, extract),) = install.jobs._fix_steps("extract", tmp_path, tmp_path, env)
+    assert stamp.is_file()  # until it starts
+    assert "-ExtractOnly" in extract()
+    assert env["ACR_USMAP"] == str(usmap) and not stamp.exists()
 
 
 def test_the_rows_with_a_fix_name_what_they_wait_for(builder, monkeypatch):

@@ -136,7 +136,8 @@ def test_the_lidar_download_in_the_language_chosen(tmp_path):
     none, size, korean, asked = use(
         tmp_path,
         """
-  app.answers.settings = () => ({ language: "fr", view3d: {} });
+  app.answers.settings = () => ({ language: "fr", view3d: {}, remote: { on: false, name: null, where: "" } });
+  app.answers.remote_copies = () => ({ apps: [], copies: [] });
   app.answers.scenery = () => ({ data: { lidar: 5e6 } });
   let asked = "";
   window.confirm = (text) => ((asked = text), false);

@@ -113,15 +113,13 @@ def art_file(stage_file: Path) -> Path:
 def found(kind: str, project: Path, stage_file: Path | None = None) -> tuple[Path, str] | None:
     """The picture Install uses and where it is: (path, "local") from local/ in the app data folder (put there by hand,
     private), else (path, "project"); None: the template's. stage_file: the stage's, for its art."""
-    from .export.menu_images import LOCAL
-
     if _kind(kind) == "tile":
         name, own = "tile.png", tile_file(project)
     else:
         if stage_file is None:
             raise ValueError("a stage's art needs its stage file")
         name, own = art_file(stage_file).name, art_file(stage_file)
-    for p, origin in ((LOCAL / "locations" / project.name / name, "local"), (own, "project")):
+    for p, origin in ((logo_style.local_image(project, name), "local"), (own, "project")):
         if p.is_file():
             return p, origin
     return None

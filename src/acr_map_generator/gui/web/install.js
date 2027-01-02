@@ -11,7 +11,7 @@ const inst = {
 };
 
 // a stage's install state: its class (the words: install.state.<state>, and .title, t() when drawn)
-const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted" };
+const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted", unknown: "muted" };
 // a date and time as the language writes them
 const instLocale = () => (document.documentElement.lang === "en" ? "en-GB" : document.documentElement.lang);
 
@@ -64,7 +64,7 @@ async function pollGame() {
   try {
     const running = await window.pywebview.api.game_running();
     const q = inst.states.requirements.find((x) => x.key === "closed");
-    if (!q || !shownNow() || q.ok === !running) return;
+    if (running == null || !q || !shownNow() || q.ok === !running) return;
     q.ok = !running;
     q.detail = running ? "Assetto Corsa Rally is running" : ""; // install/needs.py
     renderInstallReqs(inst.states.requirements);
@@ -79,9 +79,24 @@ async function pollGame() {
 function installReady() {
   return inst.states && inst.states.requirements.every((q) => q.ok);
 }
+// what Install all takes: not in the game as it is now, and nothing in the way
+function installable(s) {
+  return !!s && !s.renamed && !s.taken && (s.state === "none" || s.state === "outdated");
+}
 function installRow(o) {
   return inst.states && inst.states.stages ? inst.states.stages[o.label] : null;
 }
+
+// where step 8 installs, this PC or the one with the game (remote/), told apart at a glance: over the stages, on the
+// step's own button and on Install all. Drawn with the status bar (remote.drawState), from what it knows
+inst.drawTarget = ({ name, where, state: now }) => {
+  document.body.classList.toggle("inst-there", !!name);
+  $("inst-target-kind").textContent = t(name ? "install.target.there" : "install.target.here");
+  $("inst-target-pc").className = name ? `rm-dot ${remote.dot(now)}` : "";
+  $("inst-target-pc").textContent = name ? t(`settings.remote.state.${now}`, { name }) : t("install.target.here.pc");
+  $("inst-target-where").textContent = name ? where : "";
+  $("install-all-pc").textContent = name ? ` → ${name}` : "";
+};
 
 function renderInstallReqs(reqs) {
   // folded once everything is there; open while something is missing
@@ -91,12 +106,13 @@ function renderInstallReqs(reqs) {
   if (missing) $("inst-reqs-box").open = true;
   $("inst-reqs").replaceChildren(
     ...reqs.map((q) => {
+      const detail = q.key === "closed" && q.ok ? t("install.req.closed.why") : q.say ? t(q.say.key, q.say) : q.detail && reqDetail(q.detail);
       const li = el(
         "li",
         { className: q.ok ? "ok" : "missing" },
         el("span", { className: "mark", textContent: q.ok ? "✓" : "✗" }),
         el("b", { textContent: reqTitle(q) }),
-        q.detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(q.detail) ? "muted mono" : "muted", textContent: ` ${reqDetail(q.detail)}` }) : null // a path: monospace
+        detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(detail) ? "muted mono" : "muted", textContent: ` ${detail}` }) : null // a path: monospace
       );
       if (!q.ok && q.fix) {
         const fix = q.fix === "mappings" ? "install.fix.mappings" : "install.fix.extract";
@@ -118,6 +134,12 @@ function renderInstallReqs(reqs) {
           state.showSettings();
         };
         li.append(" ", a);
+      }
+      if (!q.ok && q.there) li.append(" ", el("span", { className: "muted", textContent: t("install.remote.there", { name: inst.states.remote.name }) }));
+      if (!q.ok && q.again) {
+        const b = el("button", { textContent: t("install.remote.again") });
+        b.onclick = () => inst.refresh();
+        li.append(" ", b);
       }
       if (!q.ok && q.command) li.append(el("div", {}, el("code", { textContent: q.command })));
       return li;
@@ -260,7 +282,7 @@ function renderInstallStages(r) {
     const s = r.stages[o.label] || { state: "none" };
     const known = s.state in INST_STATES;
     const [text, cls, title] = known ? [t(`install.state.${s.state}`), INST_STATES[s.state], t(`install.state.${s.state}.title`)] : [s.state, "", ""];
-    const why = s.why ? `${title}: ${s.why.join(", ")}` : title;
+    const why = s.taken ? t("install.remote.taken", { whose: s.taken }) : s.why ? `${title}: ${s.why.join(", ")}` : title;
     const tr = el(
       "tr",
       {},
@@ -305,6 +327,7 @@ function rowActions(o, s) {
   const out = [];
   // renamed since Build: the game would list the old name, a stage the project no longer has; Build again first
   if (s.renamed) out.push(el("span", { className: "warn small", textContent: t("install.row.renamed", { name: s.renamed }) }));
+  else if (s.taken) out.push(el("span", { className: "warn small", textContent: t("install.remote.taken", { whose: s.taken }) }));
   else if (s.state === "none" || s.state === "outdated") {
     const word = s.state === "outdated" ? "update" : "install";
     const b = el("button", {
@@ -397,9 +420,9 @@ function updateInstallButtons() {
     const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === { install: "install", remove: "uninstall", play: "play" }[act];
     b.textContent = t(`install.row.${b.dataset.word}${mine ? ".running" : ""}`);
   }
-  $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
+  $("install-all").disabled = busy || !ready || !rows.some(installable);
   $("uninstall-all").disabled = busy || !rows.some(isIn);
-  $("install-check").disabled = busy || !inst.states || !inst.states.requirements.find((q) => q.key === "game").ok;
+  $("install-check").disabled = busy || !inst.states || !inst.states.requirements.some((q) => q.key === "game" && q.ok);
   $("pack-open").disabled = busy || !(state.file && state.file.project);
   $("install-cancel").hidden = !running;
   $("install-wait").hidden = !busy || running;
@@ -512,10 +535,7 @@ function startsOk(list) {
 window.addEventListener("pywebviewready", () => {
   setInterval(pollGame, GAME_POLL_MS);
   $("install-all").onclick = () => {
-    const todo = state.outlines.filter((o) => {
-      const s = installRow(o);
-      return s && !s.renamed && (s.state === "none" || s.state === "outdated");
-    });
+    const todo = state.outlines.filter((o) => installable(installRow(o)));
     if (todo.length && startsOk(todo)) startInstallJob("install", todo.map((o) => o.label));
   };
   $("uninstall-all").onclick = () => {
