@@ -714,6 +714,8 @@ COVER_COLOURS = {
     "scrub": "#a58a2a",
     "yard": "#ff7fc4",
     "wetland": "#38b6d8",
+    "sealed": "#c9ccd6",
+    "unsealed": "#e0a070",
 }
 COVER_ALPHA = 130  # the background shows through: to check the classes against the photo
 
@@ -724,7 +726,7 @@ def land_cover_view(stage_id: str) -> dict:
     their hectares; the source's title. `failed`: its server did not answer for some of it at the last Fetch."""
     import rasterio
 
-    from ..process.landuse import failed
+    from ..process import groundcover, landuse
 
     st = load_stage(stage_id)
     index = manifest.layer_path(st.area, "ground_classes")
@@ -759,7 +761,7 @@ def land_cover_view(stage_id: str) -> dict:
         "classes": [{"class": n, "color": COVER_COLOURS[n], "ha": round(a / 10000, 1)} for n, a in by],
         "band_m": meta["band_m"],
         "title": meta["title"],
-        "failed": failed(st.area) is not None,
+        "failed": landuse.failed(st.area) is not None or bool(groundcover.failed(st.area)),
     }
 
 
@@ -792,10 +794,12 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
     `imagery_fallback`: where the imagery came from Sentinel-2 because its national server failed ({"failed",
     "made", "title", "res"}). Fetching it again is something to do only once that server answers again: `answers`
     (provider id -> True / False, what the app found); not known or False: the imagery is not counted to fetch.
+    `can_fetch`: a Fetch gets something the stage goes without meanwhile, though the state is current.
     `landuse_failed`: the same for the land use, where its server failed ({"failed", "title"}): the stage goes without it
     meanwhile. With "again" (process/landuse.failed) it is not counted to fetch, whatever the server answers."""
     from scipy.spatial import cKDTree
 
+    from ..core import registry
     from ..core import stage as stage_mod
 
     never = [
@@ -843,24 +847,36 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
             lon, lat = inv.transform(seg[:, 0], seg[:, 1])
             missing.append([[round(float(x), 7), round(float(y), 7)] for x, y in zip(lon, lat)])
             a = None
-    # the trees and buildings: to fetch when never found; out of date (the road's edges drawn since), the build does it
-    todo = [k for k, v in rows.items() if v != "ok" and (k not in ("scenery", "tree_heights") or v == "missing")]
+    # the trees and buildings, the pavements: to fetch when never found; out of date (the road's edges drawn since), the
+    # build does it
+    todo = [
+        k
+        for k, v in rows.items()
+        if v != "ok" and (k not in ("scenery", "tree_heights", "pavements") or v == "missing")
+    ]
     fb = _imagery_fallback_view(st)
     if fb and "imagery" in todo:
         fb["answers"] = (answers or {}).get(fb["failed"])
         if not fb["answers"]:
             todo.remove("imagery")
-    down = _landuse_failed_view(st) if any(r.get("waiting") for r in steps) else None
+    waiting = {r["step"] for r in steps if r.get("waiting")}
+    more = waiting & {"groundcover", "pavements"}  # the next Fetch gets them, no reason for one
+    todo = [k for k in todo if k not in more]
+    down = _landuse_failed_view(st) if "landuse" in waiting else None
     if down:
         down["answers"] = (answers or {}).get(down["failed"])
         if not down["answers"] or down.get("again"):
             todo.remove("landuse")
     state = "update" if missing or todo else "current"
     out = {"state": state, "missing": missing, "todo": todo, "steps": steps, "have": have, "none": none}
+    if more or rows.get("pavements") == "stale":
+        out["can_fetch"] = True
     if fb:
         out["imagery_fallback"] = fb
     if down:
         out["landuse_failed"] = down
+    if "groundcover" in waiting:
+        out["groundcover_failed"] = {"title": registry.select("groundcover", st.area).info.title}
     return out
 
 

@@ -1291,19 +1291,21 @@ class Session:
     def roadside_generate(self, key: str, kinds: list[str] | None = None) -> dict:
         """Place the roadside by the rules now and write the runs into the stage file (the Terrain draft): the given
         run kinds (Place by terrain), or without them the kinds turned on. They replace the runs of those kinds; the
-        other kinds' runs stay (placed by hand, or before), and the new ones keep clear of them. The view after."""
-        from .export.roadside import generate_runs
+        other kinds' runs stay (placed by hand, or before), and the new ones keep clear of them. The view after, with
+        `left_out`: the kinds asked for that were not placed (pavements not measured), `to_measure`: a Fetch measures them."""
+        from .export.roadside import generate_runs, measurable, placeable
 
         st = self._roadside_stage(key)
         rs = st.config.roadside
         if kinds is None:
             chosen = {kind for kind, toggle in ROADSIDE_KIND_TOGGLE.items() if getattr(rs, toggle)}
         else:
-            chosen = set(kinds)
+            chosen = placeable(st, kinds)
         kept = [r.model_dump(exclude_none=True) for r in rs.runs or () if r.kind not in chosen]
         runs = kept + generate_runs(st, kinds)
         self._edit_stage_file(st.name, lambda text: stage_mod.set_roadside_runs(text, runs))
-        return self.roadside_view(key)
+        left_out = sorted(set(kinds or ()) - chosen)
+        return {**self.roadside_view(key), "left_out": left_out, "to_measure": bool(left_out) and measurable(st)}
 
     def set_roadside_runs(self, key: str, runs: list[dict] | None) -> dict:
         """The stage's placed runs as edited on the map ({kind, side, start: [lon, lat], end: [lon, lat]}, a ditch's
@@ -1311,6 +1313,7 @@ class Session:
         Save); the view after."""
         st = self._roadside_stage(key)
         keys = ("kind", "side", "start", "end", "depth_m", "finish", "offset_m", "color", "poles")
+        keys += ("height_m", "width_m", "surface", "style")
         clean = None if runs is None else [{k: r[k] for k in keys if r.get(k) is not None} for r in runs]
         self._edit_stage_file(st.name, lambda text: stage_mod.set_roadside_runs(text, clean))
         return self.roadside_view(key)

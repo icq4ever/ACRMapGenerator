@@ -157,7 +157,7 @@ function showFetchChecks(o, v) {
   if (!v.built) return box.replaceChildren(el("div", { className: "muted", textContent: t("route.checks.none") }));
   const kids = checkItems(v, false);
   if (lineNow(v)) kids.unshift(el("div", { className: "muted", textContent: t("route.checks.oldLine") }));
-  kids.unshift(...[imageryNote(o.label), landuseNote(o.label)].filter(Boolean));
+  kids.unshift(...[imageryNote(o.label), landuseNote(o.label), groundcoverNote(o.label)].filter(Boolean));
   box.replaceChildren(...kids);
 }
 // stages whose imagery came from Sentinel-2 because their country's server failed at Fetch: whether that server
@@ -205,6 +205,11 @@ function landuseNote(label) {
   if (f.again) return el("div", { className: "muted", textContent: `${was} ${t("route.landuse.again")}` });
   if (f.answers) return el("div", { className: "notice", textContent: `${was} ${t("route.landuse.answers")}` });
   return el("div", { className: "muted", textContent: `${was} ${f.answers === false ? t("route.imagery.stillDown") : t("route.imagery.asking")}` });
+}
+// and on its map of tarmac and gravel, whose missing part each Fetch asks for
+function groundcoverNote(label) {
+  const f = state.fetch[label] && state.fetch[label].groundcover_failed;
+  return f ? el("div", { className: "muted", textContent: t("route.groundcover.failed", { server: f.title }) }) : null;
 }
 // the files a stage needs that the country's site gives to a person only (Spain): what is missing, where they go
 const siteFiles = { o: null, v: null, open: false };
@@ -305,6 +310,11 @@ function fetchNeed(label) {
   const f = state.fetch[label];
   return f ? f.state : null; // null: not known yet
 }
+// whether Fetch gets something: also what the stage goes without meanwhile
+function canFetch(label) {
+  const f = state.fetch[label];
+  return fetchNeed(label) !== "current" || !!(f && f.can_fetch);
+}
 function updateFetchButtons() {
   if (!$("fetch-stage")) return;
   const running = !!(build.job && build.job.running);
@@ -312,9 +322,9 @@ function updateFetchButtons() {
   const o = state.stage;
   const code = o ? codeOf(o) || t("route.fetch.theStage") : "";
   const need = o ? fetchNeed(o.label) : null;
-  $("fetch-stage").textContent = !o ? t("route.fetch") : need === "current" ? t("route.fetch.done", { stage: code }) : t("route.fetch.stage", { stage: code });
-  $("fetch-stage").disabled = busy || !o || need === "current";
-  const any = state.outlines.some((x) => fetchNeed(x.label) !== "current");
+  $("fetch-stage").textContent = !o ? t("route.fetch") : !canFetch(o.label) ? t("route.fetch.done", { stage: code }) : t("route.fetch.stage", { stage: code });
+  $("fetch-stage").disabled = busy || !o || !canFetch(o.label);
+  const any = state.outlines.some((x) => canFetch(x.label));
   $("fetch-all").textContent = any ? t("route.fetch.all") : t("route.fetch.allDone");
   $("fetch-all").disabled = busy || !state.outlines.length || !any;
   if (running && build.job.fetch) $(build.job.stages.length > 1 ? "fetch-all" : "fetch-stage").textContent = t("route.fetch.running", { stage: jobStage() });
@@ -323,8 +333,8 @@ function updateFetchButtons() {
   $("sf-fetch").disabled = $("fetch-stage").disabled;
   $("sf-coarse").disabled = busy;
   // something to fetch: the buttons stand out (orange, as the tree's ◐ and the map's red dashes say)
-  $("fetch-stage").classList.toggle("todo", !$("fetch-stage").disabled);
-  $("fetch-all").classList.toggle("todo", !$("fetch-all").disabled);
+  $("fetch-stage").classList.toggle("todo", !$("fetch-stage").disabled && need !== "current");
+  $("fetch-all").classList.toggle("todo", !$("fetch-all").disabled && state.outlines.some((x) => fetchNeed(x.label) !== "current"));
   $("fetch-cancel").hidden = !running;
 }
 // the stretches of the lines with no data yet: red dashes (the rest of each line has its data)

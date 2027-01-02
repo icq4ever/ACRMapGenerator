@@ -70,7 +70,7 @@ internal static partial class VisualObjects
         var counts = Classes.ToDictionary(c => c, _ => 0);
 
         var meshes = new Dictionary<string, Mesh>();
-        foreach (var g in new Glb(Path.Combine(ir.Dir, "render", "objects.glb")).Primitives(withUv: dr2Materials is not null || HasOwnTexture(ir.Objects)).GroupBy(p => p.Mesh))
+        foreach (var g in new Glb(Path.Combine(ir.Dir, "render", "objects.glb")).Primitives(withUv: dr2Materials is not null || HasOwnTexture(ir.Objects) || HasOwnMaterial(ir.Objects)).GroupBy(p => p.Mesh))
         {
             var pos = new List<Vector3>(); var idx = new List<uint>(); var uv = new List<Vector2>(); var triMat = new List<string>();
             foreach (var p in g)
@@ -94,7 +94,7 @@ internal static partial class VisualObjects
         var templates = stage["templates"]!.AsObject();
         var gameMeshes = new JsonObject();   // fork extension: the game meshes read (acr_render), for the report
         var facades = new Facades(templates, sec);   // fork extension: buildings drawn with façades (VisualObjects.Facades.cs)
-        var ownTextures = new OwnTextures(templates, sec);   // fork extension: a mesh in its own texture (VisualObjects.OwnTexture.cs)
+        var ownTextures = new OwnTextures(templates, sec, gameMesh is not null);   // fork extension: a mesh in its own texture (VisualObjects.OwnTexture.cs)
         var strips = new Strips(templates, sec, byRef);   // fork extension: tape (VisualObjects.Strips.cs)
         foreach (var (tname, tpl) in templates)   // fork extension: each template's acr_render game mesh
         {
@@ -153,6 +153,7 @@ internal static partial class VisualObjects
             if (!inPhysicsBounds(pl.ToPhysics(origin.X, origin.Y, origin.Z))) { outside++; continue; }
             if (strips.Draw(tname, m, sec, Ue)) { perTemplate.TryAdd(tname, "strip"); continue; }   // fork extension: VisualObjects.Strips.cs
             meshes.TryGetValue(tname, out var mesh);
+            if (ownTextures.DrawDecor(tname, templates[tname], mesh, m, sec, Ue)) { perTemplate.TryAdd(tname, $"decor in its own material: render mesh ({mesh!.Idx.Length / 3} triangles)"); continue; }   // fork extension: VisualObjects.OwnTexture.cs
             // fork extension: decor is collected here and drawn after the loop, within its byte budget
             if (decor.Collect(tname, mesh, m, Ue(origin), inst["id"]!.GetValue<string>(), maxGameTris, x => MeshDepth(x, m, Ue, objs.Probe, overhang), meshPenLimit)) continue;
             var shapes = kept.GetValueOrDefault(inst["id"]!.GetValue<string>()) ?? [];

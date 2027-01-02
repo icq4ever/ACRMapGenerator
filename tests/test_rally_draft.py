@@ -177,3 +177,24 @@ def test_a_stage_file_read_again_is_the_callers_own():
     text = "[location]\nid = 'x'\n"
     stage_mod._toml(text)["location"]["id"] = "changed"
     assert stage_mod._toml(text) == {"location": {"id": "x"}}
+
+
+def test_the_road_is_read_again_when_its_pavements_change(tmp_path, monkeypatch):
+    from acr_map_generator.core import route_store
+    from acr_map_generator.core.stage import RoadsideConfig
+    from acr_map_generator.export import stage_ir
+
+    layers = {k: tmp_path / f"{k}.json" for k in ("centreline", "pavements")}
+    for p in (*layers.values(), tmp_path / "route.json"):
+        p.write_text("{}")
+    monkeypatch.setattr(manifest, "layer_path", lambda area, kind: layers.get(kind))
+    monkeypatch.setattr(route_store, "route_file", lambda folder: tmp_path / "route.json")
+    reads = []
+    monkeypatch.setattr(stage_ir, "_read_road", lambda stage: reads.append(1) or len(reads))
+    config = SimpleNamespace(export=SimpleNamespace(package=None), roadside=RoadsideConfig())
+    stage = SimpleNamespace(name="pavements_t", path=tmp_path / "s.toml", area=None, config=config)
+    assert [rally_draft._stage_road(stage) for _ in range(2)] == [1, 1]
+    config.roadside = RoadsideConfig(enabled=True, runs=[])
+    assert rally_draft._stage_road(stage) == 2
+    layers["pavements"].write_text('{"sides": {}}')
+    assert rally_draft._stage_road(stage) == 3

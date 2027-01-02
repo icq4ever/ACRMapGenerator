@@ -84,7 +84,7 @@ internal static partial class StageSelfTest
     static void OwnTextureTest(Action<bool, string> check)
     {
         var bad = VisualObjects.OwnTextureSelfTest();
-        check(bad is null, "acr_texture: a mesh drawn with its own UVs in its texture's section" + (bad is null ? "" : $": {bad}"));
+        check(bad is null, "acr_texture, acr_material: a mesh drawn with its own UVs in its texture's or the game material's section" + (bad is null ? "" : $": {bad}"));
     }
 
     /// The ground levelled for the service park (ServicePark.FlattenGround): where two of its sections meet, on the slope

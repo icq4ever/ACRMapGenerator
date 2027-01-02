@@ -20,7 +20,10 @@ CLASSES = (
     "yard",
     "wetland",
     "forest_broadleaf",
+    "sealed",
+    "unsealed",
 )
+# "sealed": tarmac and paving (streets, car parks, squares); "unsealed": gravel and bare earth between houses
 # the woods of one kind of tree -> that kind (export/scenery.py: the trees found there are of it)
 TREE_KIND = {"forest_broadleaf": "broadleaf", "forest_conifer": "conifer"}
 # what a provider calls arable land: the ground_classes step makes it "crop" or "straw" by the aerial photo

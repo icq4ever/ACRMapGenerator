@@ -27,10 +27,14 @@ DIR = "variants"  # in the Stage IR's folder: <name>/stage.json each
 BEFORE = 150.0  # m of road before the start line: the game's own car stands up to 127 m before it (Hafren South)
 
 
+SWAP = {"left": "right", "right": "left"}
+
+
 def reversed_road(road):
     """The road driven from its end: its vertices, half widths, crossfall and distances turned round."""
     from .stage_ir import _Road
 
+    end = float(road.s[-1])
     return _Road(
         feat=road.feat,
         cl=road.cl[::-1],
@@ -39,11 +43,9 @@ def reversed_road(road):
         hw=road.hw[::-1],
         cf=-road.cf[::-1],  # the left edge is the one that was the right
         zcorr=road.zcorr[::-1],
-        s=road.s[-1] - road.s[::-1],
+        s=end - road.s[::-1],
+        pavements={SWAP[side]: [r.turned(end) for r in reversed(runs)] for side, runs in road.pavements.items()},
     )
-
-
-SWAP = {"left": "right", "right": "left"}
 
 
 def reversed_runs(runs: list[dict], length: float) -> list[dict]:

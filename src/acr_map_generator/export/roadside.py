@@ -20,6 +20,10 @@ terrain model across the road at every centreline sample (2 m), on each side, fr
   ends the beam slopes down into the ground over GUARD_RAMP m (a sloped end, abatimiento).
 - **parapet** (pretil): a low stone wall instead of the guardrail above the sea (parapets on), PARAPET_HEIGHT above
   the road, its face PARAPET_FOOT m beyond the edge on the same level shoulder, reaching down to the ground behind.
+- **railing** on a bridge, at the deck's edge: on a side with a pavement (RAILING_PAVED), or where the point cloud shows
+  an open railing RAILING_FROM high or more (process/bridge_guards.py); a measured wall is a parapet there. Each as high
+  as measured, in place of the guardrail. One placed by hand has a style (bars, rails, guarded: bars behind a guardrail,
+  wall_bars: on a low wall), a colour and a height (export/railings.py).
 - **concrete_block** (malecones): worn white concrete blocks with gaps between them, where the parapet would stand, on
   the same level shoulder; placed by hand only (concrete_blocks.py makes them).
 - **retaining wall** at the foot of a cut steeper than wall_min_slope_deg right next to the road, its face at the
@@ -30,7 +34,7 @@ terrain model across the road at every centreline sample (2 m), on each side, fr
   high as the wall would be, each turned at random, with a box collider a little inside it.
 
 Runs are cleaned along the road (short gaps closed, short pieces dropped) and nothing is placed where a side road
-leaves. Guardrails, parapets, walls and rockfaces go into the Stage IR as `objects` in the builder's object format (templates + instances,
+leaves. Guardrails, parapets, railings, walls and rockfaces go into the Stage IR as `objects` in the builder's object format (templates + instances,
 box colliders, render prototypes in render/objects.glb), the same path DR2 objects take; ditches only change the
 ground. The guardrail template names the game's own guardrail mesh and material (acr_render), which the builder draws
 instead of the home-made mesh when it can read the game. Small variations (the ditches' depth and width) come from a
@@ -49,10 +53,22 @@ from scipy.ndimage import distance_transform_edt, maximum_filter1d, median_filte
 from scipy.spatial import cKDTree
 
 from ..core.curve import arc_length, left_normals, resample
-from . import concrete_blocks
+from ..core.surfaces import PAVEMENT_MATERIALS
+from ..process.pavements import LOWERED_M, RAMP_M, WIDTHS
+from . import bridge_gap, concrete_blocks, game_assets, railings
 from .game_assets import GameMesh
 from .ir_objects import box, collider, game_mesh, quads, quat, template, unique_ids, yaw_quat
-from .terrain_mesh import DITCH_RISE, GRADE_REACH, GRADE_SLOPE, LIP_FULL, LIP_NONE, VERGE, VERGE_MID, VergeProfile
+from .terrain_mesh import (
+    DITCH_RISE,
+    GRADE_REACH,
+    GRADE_SLOPE,
+    LIP_FULL,
+    LIP_NONE,
+    VERGE,
+    VERGE_MID,
+    PavementProfile,
+    VergeProfile,
+)
 
 STEP = 2.0  # m between the samples the rules read (the centreline's spacing)
 OFFSETS = np.arange(0.5, 8.01, 0.5)  # m beyond the road edge where the terrain is read
@@ -103,6 +119,8 @@ SHOULDER_TAPER = 6.0  # m beyond a guardrail run over which its level shoulder f
 START_AREA = (120.0, 8.0)  # m before and after the start line
 START_OM = 1.0  # m beyond the edge the ground is level there (then up or down to the terrain at VERGE)
 GUARD_RAMP = 8.0  # m of sloped end at each end of a guardrail run (at most a third of the run)
+FALL_M = 6.0  # m along the road: a fall this long beside a drive keeps its barrier
+FALL_GAP_M = 5.0  # m: gaps shorter than this do not end it
 GUARD_RAMP_DROP = 0.8  # m the beam's base sinks over the ramp: its top (0.75 m) ends in the ground
 # (close gaps shorter than, drop runs shorter than) in metres along the road
 CLEAN = {
@@ -120,6 +138,11 @@ SEA_MIN_DROP = 1.0  # m the ground must also fall within DROP_REACH of the edge
 PARAPET_FOOT = 0.5  # m beyond the edge: the parapet's face (on the level shoulder)
 PARAPET_HEIGHT = 0.8  # m: its top above the road's edge
 PARAPET_THICK = 0.45  # m
+RAILING_FROM = 0.9  # m: what is measured that high at a bridge's edge and is no wall is a railing, pavement or not
+RAILING_PAVED = 1.0  # m of pavement a side of a bridge has at least to get a railing rather than a guardrail
+RAILING_SHARE = 0.5  # of the bridge, there
+GAME_SPARE = 1.04  # the line at the bridge's edge can be this much longer than the road, outside a bend
+AT_BACK = 0.1  # m from a pavement's back edge, or the deck's, to the middle of a railing
 PARAPET_SEG = 2.0  # m per parapet piece
 PARAPET_SINK = 0.3  # m below the lowest ground under it
 PARAPET_TALL = 4.0  # m from its top to its base at most (a cliff below it: the rest is the cliff)
@@ -144,6 +167,7 @@ def _half_widths(hw) -> dict[str, np.ndarray]:
 
 
 GUARD_TEMPLATE, WALL_TEMPLATE, PARAPET_TEMPLATE = "acrmg_guardrail", "acrmg_retaining_wall", "acrmg_parapet"
+RAILING_TEMPLATE = "acrmg_railing_"  # + the mesh and the colour (railings.template)
 ROCK_TEMPLATE = "acrmg_rockface_"  # + the boulder's name
 # The game's big boulders (Props/Nature): name -> (package, extent along the mesh's x and its y, bottom and top, the
 # centre of its plan in its frame (x, y); m, from the LOD0 bounds (acr-ref export); LOD0 triangles). Origin at the
@@ -240,6 +264,7 @@ NET_GAP = 6.0
 CONCRETE_BLOCK = "concrete_block"
 BLOCK_TEMPLATE = "acrmg_concrete_block_"  # + the variant (concrete_blocks.VARIANTS)
 BLOCK_JITTER = (0.05, 0.04, 1.5)  # m along, m outward, degrees turned: at most, set down by hand
+EXACT_KINDS = ("pavement", "dropped_kerb")  # built to where their ends are, not to the line's nearest sample
 LINE_KINDS = (*LINE_PROPS, TAPE_LINE, BARBED_WIRE, SAFETY_NET, CONCRETE_BLOCK)  # placed by hand only
 # m: a ditch's lip held down (Plan.lip_hold) fades out as the terrain GRADE_REACH m behind it comes within this much of
 # the graded slope's top there, so the slope always meets the terrain before its reach ends
@@ -247,6 +272,7 @@ LIP_MEET = 0.5
 # beside tarmac (Plan.lip_slope): the graded slope is this much steeper (rise per m) than just meets the terrain, which
 # the mesh samples a little smoothed along the road (banks.BankGround)
 LIP_SLOPE_SPARE = 0.05
+SHARP_M = 0.05  # m along the road over which a pavement begins and ends, at a kerb already down to the road
 OTHER_LEG = 0.5  # m: ground this much nearer to another part of the road than to its own sample is beside that part
 
 
@@ -264,7 +290,9 @@ class Plan:
     runs: list[dict] = field(default_factory=list)  # {kind, side, from_m, to_m}, a ditch's {finish} too
     ditch_finish: dict[str, np.ndarray] = field(default_factory=dict)  # lining per sample (object), None = no ditch
     parapet: dict[str, np.ndarray] = field(default_factory=dict)  # bool
+    railing: dict[str, np.ndarray] = field(default_factory=dict)  # bool
     blocks: dict[str, np.ndarray] = field(default_factory=dict)  # bool: concrete blocks
+    bridge: np.ndarray | None = None  # bool: on a bridged span
     rockface: dict[str, np.ndarray] = field(default_factory=dict)  # m above the foot, 0 = none
     concrete_hard: bool = False  # a concrete-lined ditch drives as concrete ([roadside] ditch_concrete_hard)
     edge_strip: dict[str, np.ndarray] = field(default_factory=dict)  # m of gravel strip along the edge (empty: none)
@@ -275,6 +303,9 @@ class Plan:
     # rise per m of the slope from a held lip up to the terrain (NaN: none meets it, or no ditch near), per side and sample (_lip_need)
     lip_need: dict[str, np.ndarray] = field(default_factory=dict)
     level: dict[str, np.ndarray] = field(default_factory=dict)  # bool: level ground for the start's marshals
+    # (left, right) the pavements for terrain_mesh, or None: none; and m each is wide per side and sample
+    pavement: tuple[PavementProfile, PavementProfile] | None = None
+    paved: dict[str, np.ndarray] = field(default_factory=dict)
 
     def lip_hold(self) -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
         """((left, right) hold, (left, right) grade) per sample for terrain_mesh.HeldGround: along a ditch, how much of
@@ -345,6 +376,7 @@ class Plan:
             dz[d], om[d], w[d] = -self.ditch_depth[side][d], self.ditch_om[side][d], self.ditch_w[side][d]
             none = np.zeros(len(self.s), dtype=bool)  # a shoulder under all three:
             g = self.guardrail[side] | self.parapet.get(side, none) | self.blocks.get(side, none)
+            g = g | self.railing.get(side, none)
             lev = self.level.get(side, np.zeros(len(self.s), dtype=bool)) & ~d & ~g
             dz[lev], om[lev], w[lev] = SHOULDER_DZ, START_OM, 1.0
             if self.excluded[side].any():  # fading out towards a side road's mouth, whose verge is the plain one
@@ -372,6 +404,15 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
     m = np.r_[False, mask, False].astype(np.int8)
     d = np.diff(m)
     return list(zip(np.where(d == 1)[0], np.where(d == -1)[0] - 1))
+
+
+def _alike(mask: np.ndarray, *values: np.ndarray) -> list[tuple[int, int]]:
+    """The runs of the mask, cut where one of the values changes: one ends where the next begins."""
+    out = []
+    for a, b in _runs(mask):
+        cuts = [k for k in range(a + 1, b + 1) if any(v[k] != v[k - 1] for v in values)]
+        out += zip([a, *cuts], [*cuts, b])
+    return out
 
 
 def clean(mask: np.ndarray, step: float, close_m: float, min_m: float) -> np.ndarray:
@@ -505,6 +546,29 @@ def side_road_mouths(cl: np.ndarray, hw, side_roads) -> dict[str, np.ndarray]:
     return out
 
 
+def pavement_profile(runs) -> PavementProfile:
+    """One side's pavements (process/pavements.Run) for the terrain mesh: the kerb at its height, down and up again at each
+    lowered stretch, and down to the road at both ends."""
+    out = [np.zeros((0, 4))]
+    end = -np.inf
+    for r in sorted(runs, key=lambda r: r.from_m):
+        a, b = max(r.from_m, end), r.to_m
+        if b - a < 2 * RAMP_M + 0.2:
+            continue
+        end = b + 2 * SHARP_M
+        at = [a, a + RAMP_M, b - RAMP_M, b, *(v for d in r.drops for v in d[:4])]
+        s = np.unique(np.clip(at, a, b).round(3))
+        kerb = np.interp(s, [a, a + RAMP_M, b - RAMP_M, b], [LOWERED_M, r.height_m, r.height_m, LOWERED_M])
+        for d in r.drops:
+            x = np.maximum.accumulate(np.array(d[:4]) + (0.0, 1e-6, 2e-6, 3e-6))
+            kerb = np.minimum(kerb, np.interp(s, x, [r.height_m, d.height_m, d.height_m, r.height_m]))
+        back = np.interp(s, [a, a + RAMP_M, b - RAMP_M, b], [LOWERED_M, r.height_m, r.height_m, LOWERED_M])
+        wide = np.full(len(s), min(WIDTHS, key=lambda w: abs(w - r.width_m)))
+        rows = np.column_stack([s, kerb, back, wide])
+        out += [[[a - SHARP_M, 0, 0, 0]], rows, [[b + SHARP_M, 0, 0, 0]]]
+    return PavementProfile(*np.vstack(out).T, tuple((r.from_m, r.to_m, PAVEMENT_MATERIALS[r.surface]) for r in runs))
+
+
 def no_ditch_span(start_m: float) -> tuple[float, float]:
     """(from, to) m along the line without a ditch round the start line: START_AREA and room for its level ground to
     fade out."""
@@ -524,6 +588,28 @@ def dug_runs(runs: list[dict], start_m: float) -> list[dict]:
     return out
 
 
+def _open(barrier: np.ndarray, s: np.ndarray, drops, falls: np.ndarray, bridge: np.ndarray) -> np.ndarray:
+    """The barrier with the pavement's lowered kerbs (drops) left open, each whole: but for one with a fall behind most of
+    it, for a fall of FALL_M in a longer one and for what is on a bridge. What a drive leaves of a run, hardly longer than
+    its ends, goes too, unless it stands by such a fall or on a bridge."""
+    long = lambda on: clean(on, STEP, FALL_GAP_M, FALL_M)  # noqa: E731
+    out, long_fall = barrier.copy(), long(falls)
+    for d in drops:
+        whole = (s > d.from_m - STEP) & (s < d.to_m + STEP)
+        if whole.any() and falls[whole].mean() <= 0.5:
+            out &= ~whole | long(falls & whole) | bridge
+    for a, b in _runs(barrier):
+        if out[a : b + 1].all():
+            continue
+        for i, j in _runs(out[a : b + 1]):
+            piece = slice(a + i, a + j + 1)
+            if (j - i + 1) * STEP < 2 * GUARD_RAMP and not (
+                long_fall[piece].sum() * STEP >= FALL_M or bridge[piece].any()
+            ):
+                out[piece] = False
+    return out
+
+
 def plan_roadside(
     dtm,
     cl: np.ndarray,  # (n, 3) E, N, deck height
@@ -539,6 +625,9 @@ def plan_roadside(
     rule_kinds: set[str] | None = None,  # with runs: these kinds by the rules (cfg's toggles), the others as placed
     tarmac: np.ndarray | None = None,  # bool per sample: the road is tarmac (None: none): Plan.lip_hold
     start_m: float | None = None,  # the start line: no ditch in START_AREA round it, placed or not (None: anywhere)
+    pavements: dict | None = None,  # per side the pavements there (process/pavements.Run): no ditch, wall or shoulder
+    walked: dict | None = None,  # the pavements that say which bridges have a railing, where `pavements` has none
+    guards: dict | None = None,  # per side what was measured at the bridges' edges (process/bridge_guards.Guard)
 ) -> Plan:
     """Where the ditches, guardrails, parapets, walls and rockfaces go along the road and how they are shaped. By the
     rules, or where `runs` puts them (placed once by the rules and edited since: core.stage.RoadsideRun); either way
@@ -577,9 +666,6 @@ def plan_roadside(
     bridge = np.zeros(n, dtype=bool)
     for st in structures:
         bridge |= (s >= st["from_m"]) & (s <= st["to_m"])
-    bridge_guard = np.zeros(n, dtype=bool)
-    for st in structures:
-        bridge_guard |= (s >= st["from_m"] - GUARD_BRIDGE_EXTEND) & (s <= st["to_m"] + GUARD_BRIDGE_EXTEND)
 
     mouths = side_road_mouths(cl, hw, side_roads)
     area = no_ditch = np.zeros(n, dtype=bool)
@@ -589,11 +675,21 @@ def plan_roadside(
         lo, hi = no_ditch_span(start_m)
         no_ditch = (s >= lo) & (s <= hi)
 
+    pavement, paved = None, {side: np.zeros(n) for side in SIDES}
+    if pavements and any(pavements.values()):
+        pavement = tuple(pavement_profile(pavements[side]) for side in ("left", "right"))
+        paved = {side: p.at(s)[2] for side, p in zip(("left", "right"), pavement)}
+    seen = {
+        side: pavement_profile((walked or {}).get(side, [])).at(s)[2] if (walked or {}).get(side) else 0.0
+        for side in SIDES
+    }
+
     rng = np.random.default_rng(_seed(seed))
     min_slope = np.tan(np.radians(cfg.wall_min_slope_deg))
     rock_slope = np.tan(np.radians(cfg.rockface_min_slope_deg))
     ditch, ditch_om, ditch_w, ditch_fin, guard, wall, excluded = {}, {}, {}, {}, {}, {}, {}
-    parapet, blocks, rockface, lip_rise, lip_far, lip_need = {}, {}, {}, {}, {}, {}
+    parapet, railing, blocks, rockface, lip_rise, lip_far, lip_need = {}, {}, {}, {}, {}, {}, {}
+    guard_high = {}  # per sample the measured height of what stands at a bridge's edge, or None
     tree = on_tarmac = None
     if tarmac is not None and np.any(tarmac):  # faded in and out where the surface changes, as a ditch at its ends
         win_t = int(round(DITCH_TAPER / STEP)) | 1
@@ -615,16 +711,24 @@ def plan_roadside(
 
         ex = mouths[side]
         excluded[side] = ex
-        stop = ex | ~valid
+        pav = paved[side] > 0
+        unknown = ex | ~valid
+        stop = unknown | pav
 
         # above the sea: the ground well beyond the edge at sea level, the road high above it, falling beside it
-        sea = np.zeros(n, dtype=bool)
+        sea = falls = np.zeros(n, dtype=bool)
         if (cfg.guardrails or cfg.parapets) and cfg.guardrail_sea and not (placed("guardrail") and placed("parapet")):
             q = edge[:, None, :] + (sg * left)[:, None, :] * SEA_OFFSETS[None, :, None]
             zq = dtm.sample(q[..., 0].ravel(), q[..., 1].ravel()).reshape(n, len(SEA_OFFSETS))
             low = np.where(np.isnan(zq), np.inf, zq).min(axis=1) <= SEA_LEVEL
             sea = low & (near <= -SEA_MIN_DROP) & (z_edge >= SEA_ROAD_ABOVE) & ~np.isnan(zs[:, 0]) & ~ex & ~bridge
+            falls = sea.copy()
             sea = clean(sea, STEP, *CLEAN["parapet"])
+        drop = drop_min <= -cfg.guardrail_drop_m
+        if cfg.guardrail_bend_radius_m > 0:  # the outside of a tight bend: a smaller fall is enough
+            outside = sg * kappa <= -1.0 / cfg.guardrail_bend_radius_m
+            drop |= outside & (drop_min <= -cfg.guardrail_bend_drop_m)
+        drives = [d for r in (pavements or {}).get(side, ()) for d in r.drops]
 
         blk = blocks[side] = given(CONCRETE_BLOCK, side)  # by hand only: the rules keep off them
         par = np.zeros(n, dtype=bool)
@@ -634,21 +738,57 @@ def plan_roadside(
             par = _extend(sea, int(round(GUARD_END_EXTEND / STEP)), ex) & ~ex & ~bridge
             if placed("guardrail") or blk.any():
                 par = clean(par & ~given("guardrail", side) & ~blk, STEP, *CLEAN["parapet"])
+            par = _open(par, s, drives, drop | falls, bridge)
+        measured = [(g, (s >= g.from_m) & (s <= g.to_m)) for g in (guards or {}).get(side, ())]
+        if cfg.parapets and not placed("parapet"):
+            held = blk | ex | (given("guardrail", side) if placed("guardrail") else False)
+            held = held | (given("railing", side) if placed("railing") else False)
+            for g, on in measured:
+                if g.wall:
+                    par = par | (on & ~held)
         parapet[side] = par
+
+        rail = np.zeros(n, dtype=bool)
+        if placed("railing"):
+            rail = given("railing", side)
+        elif cfg.railings:
+            taken = par | blk | (given("guardrail", side) if placed("guardrail") else False)
+            for st in structures:
+                on = (s >= st["from_m"]) & (s <= st["to_m"])
+                there = [g for g, k in measured if (k & on).any()]
+                walked_on = (
+                    on.any() and (np.maximum(paved[side], seen[side])[on] >= RAILING_PAVED).mean() >= RAILING_SHARE
+                )
+                if any(g.wall for g in there):
+                    continue
+                if walked_on or any(g.height_m >= RAILING_FROM for g in there):
+                    rail |= on & ~taken & ~ex
+        railing[side] = rail
+        guard_high[side] = np.full(n, None, dtype=object)
+        for g, on in measured:
+            guard_high[side][on] = g.height_m
+
+        bridge_guard = np.zeros(n, dtype=bool)
+        for st in structures:
+            on, held = (s >= st["from_m"]) & (s <= st["to_m"]), rail | par
+            bridge_guard |= on & ~held
+            for end, before in zip(np.flatnonzero(on)[[0, -1]] if on.any() else (), (True, False)):
+                if not held[end]:  # an approach, but to a railing or a parapet
+                    far = (st["from_m"] - s) if before else (s - st["to_m"])
+                    bridge_guard |= (far > 0) & (far <= GUARD_BRIDGE_EXTEND)
 
         g = np.zeros(n, dtype=bool)
         if placed("guardrail"):
             g = given("guardrail", side)
         elif cfg.guardrails:
-            drop = drop_min <= -cfg.guardrail_drop_m
-            if cfg.guardrail_bend_radius_m > 0:  # the outside of a tight bend: a smaller fall is enough
-                outside = sg * kappa <= -1.0 / cfg.guardrail_bend_radius_m
-                drop |= outside & (drop_min <= -cfg.guardrail_bend_drop_m)
-            g = clean(drop & ~stop & ~bridge, STEP, *CLEAN["guardrail"])
+            g = clean(drop & ~unknown & ~bridge, STEP, *CLEAN["guardrail"])
             if not cfg.parapets:
                 g |= sea
-            g = _extend(g | bridge_guard, int(round(GUARD_END_EXTEND / STEP)), stop) & ~ex
-            g = clean(g & ~par & ~blk, STEP, 0.0, CLEAN["guardrail"][1])
+            g = _extend(g | bridge_guard, int(round(GUARD_END_EXTEND / STEP)), unknown) & ~ex
+            g = clean(g & ~par & ~rail & ~blk, STEP, 0.0, CLEAN["guardrail"][1])
+            g = _open(g, s, drives, drop | falls, bridge)
+            beside = np.convolve(g, [1, 0, 1], "same") > 0
+            g |= bridge & (rail | par) & beside  # up to a railing or a parapet, without a hole
         guard[side] = g
 
         d, om, dw = np.zeros(n), np.full(n, VERGE_MID), np.zeros(n)
@@ -661,12 +801,14 @@ def plan_roadside(
                 k, want = given("ditch", side, "depth_m")
                 fin = given("ditch", side, "finish")[1]
                 k &= (
-                    ~g & ~par & ~blk & ~no_ditch
+                    ~g & ~par & ~rail & ~blk & ~no_ditch & ~pav
                 )  # the guardrail's (parapet's, blocks') level shoulder wins, and the start area's
             else:
                 k = (
                     clean(
-                        (cut_rise >= CUT_RISE) & ~stop & ~bridge & ~g & ~par & ~blk & ~no_ditch, STEP, *CLEAN["ditch"]
+                        (cut_rise >= CUT_RISE) & ~stop & ~bridge & ~g & ~par & ~rail & ~blk & ~no_ditch,
+                        STEP,
+                        *CLEAN["ditch"],
                     )
                     & ~no_ditch
                     & ~blk
@@ -698,7 +840,7 @@ def plan_roadside(
             else:  # a steep cut: a rockface where it is bare rock (or steeper still), a wall elsewhere
                 gw = given("wall", side) if pw else none  # the one placed: kept, and the other kept off it
                 gr = given("rockface", side) if pr_ else none
-                k = clean(steep & ~stop & ~bridge & ~g & ~par & ~blk & ~gw & ~gr, STEP, *CLEAN["wall"])
+                k = clean(steep & ~stop & ~bridge & ~g & ~par & ~rail & ~blk & ~gw & ~gr, STEP, *CLEAN["wall"])
                 kr = none
                 if pr_:
                     kr = gr
@@ -718,6 +860,7 @@ def plan_roadside(
             for a, b in _runs(kw) + _runs(kr):  # one height trend per run: a running median over ~10 m
                 seg = hh[a : b + 1].copy()
                 hh[a : b + 1] = [np.median(seg[max(0, i - 2) : i + 3]) for i in range(len(seg))]
+            kw, kr = kw & ~pav, kr & ~pav  # one placed before the pavement stood where it is now
             h, hr = np.where(kw, hh, 0.0), np.where(kr & ~kw, hh, 0.0)
         wall[side], rockface[side] = h, hr
 
@@ -728,23 +871,38 @@ def plan_roadside(
             strip[side] = np.clip(cfg.edge_strip_m * (1.0 + STRIP_VARIATION * _wander(srng, s)), 0.05, STRIP_MAX)
     plan = Plan(
         s, ditch, ditch_om, ditch_w, guard, wall, excluded, ditch_finish=ditch_fin, parapet=parapet, blocks=blocks,
+        railing=railing, bridge=bridge,
         rockface=rockface, concrete_hard=cfg.ditch_concrete_hard, edge_strip=strip, lip_rise=lip_rise,
         lip_far=lip_far, tarmac=on_tarmac, lip_need=lip_need,
-        level={side: area & ~mouths[side] for side in SIDES},
+        level={side: area & ~mouths[side] for side in SIDES}, pavement=pavement, paved=paved,
     )  # fmt: skip
     for side in SIDES:
         for kind, mask in (
             ("ditch", ditch[side] > 0),
             ("guardrail", guard[side]),
             ("parapet", parapet[side]),
+            ("railing", railing[side]),
             ("wall", wall[side] > 0),
             ("rockface", rockface[side] > 0),
         ):
-            for a, b in _runs(mask):
+            own = {}  # what the placed ones say of themselves
+            if kind in ("railing", "parapet"):
+                keys = ("height_m", *(("style", "color") if kind == "railing" else ()))
+                own = (
+                    {key: given(kind, side, key)[1] for key in keys} if placed(kind) else {"height_m": guard_high[side]}
+                )
+            for a, b in _alike(mask, *own.values()):
                 r = {"kind": kind, "side": side, "from_m": float(s[a]), "to_m": float(s[b])}
                 if kind == "ditch":
                     r["finish"] = ditch_fin[side][a]
+                r |= {key: v[a] for key, v in own.items() if v[a] is not None}
                 plan.runs.append(r)
+    for side, found in (pavements or {}).items():
+        for r in found:
+            size = {"height_m": round(r.height_m, 2), "width_m": round(r.width_m, 1), "surface": r.surface}
+            plan.runs.append({"kind": "pavement", "side": side, "from_m": r.from_m, "to_m": r.to_m, **size})
+            for d in r.drops:
+                plan.runs.append({"kind": "dropped_kerb", "side": side, "from_m": d.low_from_m, "to_m": d.low_to_m})
     for r in runs or ():  # lines of the game's pieces: as placed (no rule places them)
         if r["kind"] in LINE_KINDS:
             a, b = sorted((r["from_m"], r["to_m"]))
@@ -935,6 +1093,34 @@ def templates() -> dict:
             "sStone",
             WALL_WALL,
         ),
+        **{
+            RAILING_TEMPLATE + k: {
+                **tpl(
+                    RAILING_TEMPLATE + k,
+                    (railings.SEG, 1.0, railings.THICK),
+                    (railings.SEG / 2, 0.5, 0.0),
+                    "sArmco",
+                    GUARD_WALL,
+                ),
+                **railings.dress(k),
+            }
+            for k in railings.templates()
+        },
+        # a piece of the game's at a bridge's edge, 1 m high as ours: a box over it
+        **{
+            RAILING_TEMPLATE + k: tpl(
+                RAILING_TEMPLATE + k,
+                (m.seg, 1.0, max(railings.depth(k), railings.THICK)),
+                (m.seg / 2, 0.5, 0.0),
+                *(
+                    ("sConcrete", BLOCK_WALL)
+                    if "wall" in m.styles or "wall_bars" in m.styles
+                    else ("sArmco", GUARD_WALL)
+                ),
+                railings.game_piece(k),
+            )
+            for k, m in game_assets.BRIDGE_GUARDS.items()
+        },
         # a line of the game's pieces: its mesh moved to run from 0 to seg, a box over the whole piece
         **{
             LINE_TEMPLATE + k: tpl(
@@ -1110,6 +1296,23 @@ def _boulders(a: float, b: float, rng, height) -> list[tuple[float, str, float, 
     return out
 
 
+def _parts(r: dict, bridge: bool = False) -> list[dict]:
+    """A run as the pieces it is built of: the game's nearest piece (`game`, railings.pick) for a railing, or a parapet
+    on a bridge; the railings of two parts, each a run of its own."""
+    if r["kind"] == "parapet" and bridge:
+        return [{**r, "game": railings.pick("wall", r.get("height_m") or PARAPET_HEIGHT)}]
+    if r["kind"] != "railing":
+        return [r]
+    style, high = r.get("style") or "bars", r.get("height_m") or railings.HEIGHT
+    r = {**r, "game": railings.pick(style, high, r.get("color"))}
+    if style == "guarded":
+        return [r, {**r, "kind": "guardrail", "game": None}]
+    if style != "wall_bars" or r["game"]:
+        return [r]
+    wall = min(railings.LOW_WALL, high / 2)
+    return [{**r, "height_m": high - wall, "lift": wall}, {**r, "kind": "parapet", "height_m": wall, "under": True}]
+
+
 def build_objects(
     plan: Plan,
     dtm,
@@ -1138,7 +1341,7 @@ def build_objects(
     def at(t, arr):
         return np.interp(t, s, arr)
 
-    def point(t: np.ndarray, sg: float, o: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def point(t: np.ndarray, sg: float, o) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Plan points o m beyond the edge, the edge height there, and the outward plan direction."""
         lx, ly = at(t, left[:, 0]), at(t, left[:, 1])
         nl = np.hypot(lx, ly)
@@ -1153,11 +1356,12 @@ def build_objects(
         z = g.sample(en[:, 0], en[:, 1])
         return np.where(np.isnan(z), z_edge, z)
 
-    def on_built(en: np.ndarray, near: np.ndarray) -> np.ndarray:
-        z = sample(ground, en, near)
+    def on_built(en: np.ndarray, t: np.ndarray, sg: float, off: np.ndarray) -> np.ndarray:
+        rim, edge, _ = point(t, sg, np.minimum(off, VERGE - bridge_gap.RIM))
+        z = sample(ground, en, edge)
         if built is None:
             return z
-        on = built.height(en, z)
+        on = bridge_gap.stand_height(built, en, z, off, VERGE, rim, edge)
         return np.where(np.isnan(on), z, on)
 
     def drop(u: float, sg: float) -> float:
@@ -1168,8 +1372,45 @@ def build_objects(
     def ir(en: np.ndarray, z: np.ndarray) -> np.ndarray:
         return np.column_stack([en[:, 0] - ox, z, oy - en[:, 1]])
 
-    for r in plan.runs:
-        if r["kind"] == "ditch":
+    def shoulder_dz(t, sg, o):
+        """m above the road's edge of what a barrier stands on o m beyond it: the level shoulder, or a pavement."""
+        if plan.pavement is None:
+            return np.full(len(t), SHOULDER_DZ)
+        prof = plan.pavement[0 if sg > 0 else 1]
+        return np.where(prof.at(t)[2] > o, prof.height(t, o), SHOULDER_DZ)
+
+    def back(t, sg, thick: float) -> np.ndarray | None:
+        """m beyond the road's edge, at each t, of the middle of what stands at the back of a pavement there, on the deck
+        where it is on a bridge; None without a pavement."""
+        wide = np.zeros(len(t)) if plan.pavement is None else plan.pavement[0 if sg > 0 else 1].at(t)[2]
+        paved, on = wide >= RAILING_PAVED, on_bridge(t)
+        if paved.mean() < RAILING_SHARE and not (paved & on).any():
+            return None
+        # the deck goes as far as its pavement, and to VERGE without one; the level ground only to VERGE
+        edge = np.where(paved, np.where(on, wide, np.minimum(wide, VERGE)), VERGE)
+        for way in (1, -1):  # from a narrow part to a wide one aslant, over the deck
+            edge = (np.minimum.accumulate((edge - way * t)[::way]) + way * t[::way])[::way]
+        return edge - AT_BACK - thick / 2
+
+    def on_bridge(t) -> np.ndarray:
+        return np.zeros(len(t), bool) if plan.bridge is None else np.interp(t, s, plan.bridge.astype(float)) > 0.5
+
+    def meets(side: str, m: float) -> bool:
+        ends = (
+            q[k]
+            for q in plan.runs
+            if q["side"] == side and q["kind"] in ("railing", "parapet")
+            for k in ("from_m", "to_m")
+        )
+        return bool(on_bridge(np.array([m]))[0]) and any(abs(x - m) < 0.1 for x in ends)
+
+    pieces_of = [
+        part
+        for r in plan.runs
+        for part in _parts(r, bool(on_bridge(np.linspace(r["from_m"], r["to_m"], 50)).mean() > 0.5))
+    ]
+    for r in pieces_of:
+        if r["kind"] in ("ditch", *EXACT_KINDS):  # in the terrain's own mesh
             continue
         a, b = max(r["from_m"], s0), min(r["to_m"], s1)
         if b - a < 1.0:
@@ -1218,8 +1459,9 @@ def build_objects(
             t = np.linspace(a, b, max(2, int(np.ceil((b - a) / FINE)) + 1))
             en, _, away = point(t, sg, PARAPET_FOOT + concrete_blocks.THICK / 2)
             # they stand on the level shoulder, by its height just behind their faces (it may fall away further back)
-            shoulder, z_edge, _ = point(t, sg, PARAPET_FOOT + 0.1)
-            z, d = on_built(shoulder, z_edge), arc_length(en)
+            foot = PARAPET_FOOT + 0.1
+            shoulder, _, _ = point(t, sg, foot)
+            z, d = on_built(shoulder, t, sg, np.full(len(t), foot)), arc_length(en)
             for i, (u, c, x, turned, v) in enumerate(_blocks(en, rng)):
                 c = c + away[np.argmin(np.abs(d - u))] * rng.uniform(0.0, BLOCK_JITTER[1])
                 za, zb = np.interp([max(u - half, 0.0), min(u + half, d[-1])], d, z)  # along the grade
@@ -1252,8 +1494,11 @@ def build_objects(
             tpl = LINE_TEMPLATE + r["kind"]
             used.add(tpl)
             t = np.linspace(a, b, max(2, int(np.ceil((b - a) / FINE)) + 1))
-            en, z_edge, away = point(t, sg, r.get("offset_m", lp.offset))
-            z = feet_height(lambda q, z_edge=z_edge: on_built(q, np.tile(z_edge, 3)), en, away, lp.feet)
+            o = r.get("offset_m", lp.offset)
+            en, _, away = point(t, sg, o)
+            t3 = np.tile(t, 3)  # as feet_height asks: the middle, then each foot
+            off = np.repeat([o, o + lp.feet, o - lp.feet], len(t))
+            z = feet_height(lambda q, t3=t3, sg=sg, off=off: on_built(q, t3, sg, off), en, away, lp.feet)
             p = ir(en, z - lp.sink)
             away3 = np.column_stack([away[:, 0], np.zeros(len(away)), -away[:, 1]])
             cut = pieces(en, lp.seg)
@@ -1283,48 +1528,74 @@ def build_objects(
             lines.append({**r, "from_m": a, "to_m": b, "line": en.tolist()})
             continue
         guard = r["kind"] == "guardrail"
+        game = r.get("game")
+        railing = r["kind"] == "railing" or game is not None
+        tall = r.get("height_m") or (railings.HEIGHT if r["kind"] == "railing" else PARAPET_HEIGHT)
         seg, tpl, sink = {
             "guardrail": (GUARD_SEG, GUARD_TEMPLATE, 0.0),
             "wall": (WALL_SEG, WALL_TEMPLATE, WALL_SINK),
             "parapet": (PARAPET_SEG, PARAPET_TEMPLATE, PARAPET_SINK),
+            "railing": (railings.SEG, RAILING_TEMPLATE + railings.template(r.get("style"), r.get("color")), 0.0),
         }[r["kind"]]
+        deep = 0.0
+        if game is not None:
+            m = game_assets.BRIDGE_GUARDS[game]
+            seg, tpl, sink, deep = m.seg, RAILING_TEMPLATE + game, 0.0, railings.depth(game)
         used.add(tpl)
-        ramp = min(GUARD_RAMP, (b - a) / 3) if guard else 0.0
-        cuts = [a, a + ramp, b - ramp, b] if ramp > 0 else [a, b]  # pieces break where the sloped ends begin
+        # its sloped ends, but where it meets a railing or a parapet; pieces break where they begin
+        ramps = [min(GUARD_RAMP, (b - a) / 3) if guard and not meets(r["side"], m) else 0.0 for m in (a, b)]
+        cuts = sorted({a, a + ramps[0], b - ramps[1], b})
         run_line, i = [], 0
         for u0, u1 in zip(cuts, cuts[1:]):
             t = np.linspace(u0, u1, max(2, int(np.ceil((u1 - u0) / FINE)) + 1))
+            longest = seg
+            if game is not None:  # cut where whole pieces end, each stretched a little rather than one cut short
+                t = np.linspace(u0, u1, 4 * max(1, round((u1 - u0) / seg)) + 1)
+                longest = 4 * (t[1] - t[0]) * GAME_SPARE
             if guard:
                 en, z_edge, away = point(t, sg, GUARD_OFFSET)
-                sink = np.clip((a + ramp - t) / ramp, 0, 1) + np.clip((t - (b - ramp)) / ramp, 0, 1) if ramp else 0.0
-                z = z_edge + SHOULDER_DZ - GUARD_RAMP_DROP * sink
+                down = zip(ramps, (a + ramps[0] - t, t - (b - ramps[1])))
+                sink = sum(np.clip(into / ramp, 0, 1) for ramp, into in down if ramp)
+                z = z_edge + shoulder_dz(t, sg, GUARD_OFFSET) - GUARD_RAMP_DROP * sink
             elif r["kind"] == "wall":
                 en, z_edge, away = point(t, sg, WALL_FOOT)
                 foot = _running_median(sample(dtm, en, z_edge), WALL_FOOT_SMOOTH)
                 z = z_edge + wall_top(foot - z_edge, at(t, plan.wall_height[r["side"]]), FINE)  # the even top
                 # reaching down to the ground in front, a ditch's lip held down there
                 foot = np.minimum(foot, _running_median(sample(ground, en, z_edge), WALL_FOOT_SMOOTH))
+            elif railing:
+                lift = r.get("lift", 0.0)  # it stands on a wall: over its middle
+                o = back(t, sg, PARAPET_THICK if lift else deep)
+                if o is None:
+                    behind = on_bridge(t).mean() > 0.5 or r.get("style") == "guarded"
+                    o = VERGE - AT_BACK - deep / 2 if behind else GUARD_OFFSET
+                    o = PARAPET_FOOT + PARAPET_THICK / 2 if lift else o
+                en, z_edge, away = point(t, sg, o)
+                z = z_edge + shoulder_dz(t, sg, o) + lift
             else:  # parapet: its top following the road, down to the lowest ground under and just behind it
-                en, z_edge, away = point(t, sg, PARAPET_FOOT)
-                z = z_edge + PARAPET_HEIGHT
-                foot = z_edge + SHOULDER_DZ
-                for o in (PARAPET_FOOT + PARAPET_THICK, VERGE):
+                o = back(t, sg, PARAPET_THICK) if on_bridge(t).mean() > 0.5 or r.get("under") else None
+                face = PARAPET_FOOT if o is None else o - PARAPET_THICK / 2
+                en, z_edge, away = point(t, sg, face)
+                stands = shoulder_dz(t, sg, face)
+                z = z_edge + tall + stands - SHOULDER_DZ
+                foot = z_edge + stands
+                for o in (face + PARAPET_THICK, VERGE):
                     q = point(t, sg, o)[0]
                     zq = ground.sample(q[:, 0], q[:, 1])
-                    foot = np.minimum(foot, np.where(np.isnan(zq), foot, zq))
+                    foot = np.minimum(foot, np.where(np.isnan(zq) | on_bridge(t), foot, zq))
                 foot = np.maximum(foot, z - PARAPET_TALL + sink)
             p = ir(en, z)
             away3 = np.column_stack([away[:, 0], np.zeros(len(away)), -away[:, 1]])  # plan (E, N) -> IR (x, -, z)
-            for ia, ib in pieces(en, seg):
-                if guard:
-                    tf = piece_transform(p[ia], p[ib], away3[ia : ib + 1].mean(axis=0), seg, 1.0)
+            for ia, ib in pieces(en, longest):
+                if guard or railing:
+                    tf = piece_transform(p[ia], p[ib], away3[ia : ib + 1].mean(axis=0), seg, tall if railing else 1.0)
                 else:  # hung from the top line, reaching `sink` below the ground at its face
                     x = (p[ib] - p[ia]) / np.linalg.norm(p[ib] - p[ia])
                     up = np.array([0.0, 1.0, 0.0]) - x * x[1]
                     up /= np.linalg.norm(up)
-                    tall = round(float(((z - foot + sink)[ia : ib + 1]).max() / up[1]), 3)
+                    high = round(float(((z - foot + sink)[ia : ib + 1]).max() / up[1]), 3)
                     tf = piece_transform(
-                        p[ia] - tall * up, p[ib] - tall * up, away3[ia : ib + 1].mean(axis=0), seg, tall
+                        p[ia] - high * up, p[ib] - high * up, away3[ia : ib + 1].mean(axis=0), seg, high
                     )
                 instances.append(
                     {
@@ -1346,6 +1617,15 @@ def build_objects(
         meshes[WALL_TEMPLATE] = (*wall_mesh(), "retaining_wall_stone")
     if PARAPET_TEMPLATE in used:
         meshes[PARAPET_TEMPLATE] = (*wall_mesh(PARAPET_SEG, PARAPET_THICK), "parapet_stone")
+    for k in railings.templates():
+        if RAILING_TEMPLATE + k in used:
+            shape, colour = k.split("_")
+            mesh = _merge(*(box(*b, bottom=True) for b in railings.boxes(shape)))
+            meshes[RAILING_TEMPLATE + k] = (*mesh, f"railing_{colour}", railings.uv(shape, colour, *mesh[:2]))
+    for k in game_assets.BRIDGE_GUARDS:  # previews only: the builder draws the game's
+        if RAILING_TEMPLATE + k in used:
+            mesh, mat = railings.stand_in(k)
+            meshes[RAILING_TEMPLATE + k] = (*_merge(*(box(*b, bottom=True) for b in mesh)), mat)
     for i, mat in enumerate(concrete_blocks.MATERIALS):
         if BLOCK_TEMPLATE + str(i) in used:
             pos, nrm, tri, uv = concrete_blocks.block_mesh(i)
@@ -1434,10 +1714,12 @@ def _metres(stage, cl: np.ndarray, s: np.ndarray) -> list[tuple[float, float, fl
     ends = np.array([p for r in runs for p in (r.start, r.end)], dtype=float)
     x, y = t.transform(ends[:, 0], ends[:, 1])
     m, _, d = along(cl, s, np.column_stack([x, y]))
+    own = np.repeat([r.kind in EXACT_KINDS for r in runs], 2)
+    exact = m
     # each end on its nearest sample: an end written with 7 decimals comes back a little off the sample it was placed
     # at, and one just short of it would leave that sample out of the run
     j = np.clip(np.searchsorted(s, m), 1, len(s) - 1)
-    m = np.where(m - s[j - 1] < s[j] - m, s[j - 1], s[j])
+    m = np.where(own, exact, np.where(m - s[j - 1] < s[j] - m, s[j - 1], s[j]))
     return [
         (float(min(m[2 * i], m[2 * i + 1])), float(max(m[2 * i], m[2 * i + 1])), float(max(d[2 * i], d[2 * i + 1])))
         for i in range(len(runs))
@@ -1456,7 +1738,8 @@ def runs_in_metres(stage, cl: np.ndarray, s: np.ndarray) -> tuple[list[dict], li
         else:
             out.append(
                 {"kind": r.kind, "side": r.side, "from_m": a, "to_m": b, "depth_m": r.depth_m, "finish": r.finish,
-                 "offset_m": r.offset_m, "color": r.color, "poles": r.poles}
+                 "offset_m": r.offset_m, "color": r.color, "poles": r.poles, "height_m": r.height_m, "width_m": r.width_m,
+                 "surface": r.surface, "style": r.style}
             )  # fmt: skip
     return out, skipped
 
@@ -1512,6 +1795,61 @@ def tape_lines(stage, cl: np.ndarray, hw, s: np.ndarray, s0: float, s1: float) -
     return out
 
 
+def stage_pavements(stage, cl: np.ndarray, s: np.ndarray, hw) -> tuple[dict, tuple]:
+    """(the pavements the stage's build has per side, the road's edges with them); none while its [roadside] is off or
+    has the kind off and none placed."""
+    from ..process.pavements import load_pavements, stretches
+
+    cfg = stage.config.roadside
+    none = {name: [] for name in SIDES}
+    if not cfg.built or (cfg.runs is None and not cfg.pavements):
+        return none, hw
+    placed = None if cfg.runs is None else runs_in_metres(stage, cl, s)[0]
+    sides = stretches(load_pavements(stage.area), placed)
+    return sides, _kerbed(stage, sides, s, hw)
+
+
+def _kerbed(stage, sides: dict, s: np.ndarray, hw) -> tuple:
+    """The road's edges at the pavements' kerbs, those drawn by hand as they are."""
+    from ..core import manifest
+    from ..core.files import read_feature
+    from ..process.centreline import edges
+    from ..process.pavements import kerbed_edges
+
+    if not any(sides.values()):
+        return hw
+    feat = read_feature(manifest.layer_path(stage.area, "centreline"))
+    raw = edges(feat["properties"], len(s), 3.0)
+    by_hand = tuple(~np.isclose(a, b) for a, b in zip(hw, raw)) if "left_m" in feat["properties"] else None
+    return kerbed_edges(sides, s, hw, by_hand)
+
+
+def placeable(stage, kinds) -> set[str]:
+    """Of the run kinds asked for, those that can be placed now: the pavements only once they are measured. ValueError
+    where nothing is left, saying why."""
+    from ..process.pavements import load_pavements
+
+    kinds = set(kinds)
+    if not kinds & set(EXACT_KINDS) or load_pavements(stage.area) is not None:
+        return kinds
+    if left := kinds - set(EXACT_KINDS):
+        return left
+    if not measurable(stage):
+        raise ValueError(f"{stage.name}: no point cloud here to find pavements in: add them by hand")
+    raise ValueError(f"{stage.name}: pavements not measured yet: Fetch the stage first (Route)")
+
+
+def measurable(stage) -> bool:
+    """Whether a point cloud is served here to find pavements in."""
+    from ..core import registry
+
+    try:
+        registry.select("pointcloud", stage.area)
+    except LookupError:
+        return False
+    return True
+
+
 def generate_runs(stage, kinds=None) -> list[dict]:
     """The runs the rules place for the stage now, as stage-file runs {kind, side, start: [lon, lat], end: [lon,
     lat]}: the ends on the centre line. Without `kinds`: the kinds turned on in its [roadside]. With `kinds` (run
@@ -1531,20 +1869,26 @@ def generate_runs(stage, kinds=None) -> list[dict]:
         kinds = set(kinds)
         if not kinds or not kinds <= ROADSIDE_KIND_TOGGLE.keys():
             raise ValueError(f"{stage.name}: roadside kinds to place: some of {', '.join(ROADSIDE_KIND_TOGGLE)}")
+        kinds = placeable(stage, kinds)
+        asked = {ROADSIDE_KIND_TOGGLE[k] for k in kinds}
         cfg = rs.model_copy(
-            update={"runs": None, "enabled": True} | {t: k in kinds for k, t in ROADSIDE_KIND_TOGGLE.items()}
+            update={"runs": None, "enabled": True} | {t: t in asked for t in ROADSIDE_KIND_TOGGLE.values()}
         )
     from ..process.centreline import centreline_inputs
 
     c = centreline_inputs(stage)
     if c is None:
         raise ValueError(f"{stage.name}: no centre line yet: Fetch the stage first (Route)")
+    from ..process.pavements import load_guards, load_pavements, stretches
     from ..process.scenery import rock_at
     from .stage_ir import start_line
 
-    others = None
+    others = pavements = None
     if kinds is not None:
         others = [r for r in runs_in_metres(stage, c["cl"], c["s"])[0] if r["kind"] not in kinds]
+    if cfg.pavements or others:
+        pavements = stretches(load_pavements(stage.area), others, kinds)
+        c["hw"] = _kerbed(stage, pavements, c["s"], c["hw"])
     plan = plan_roadside(
         load_terrain(stage.area),
         c["cl"],
@@ -1558,6 +1902,9 @@ def generate_runs(stage, kinds=None) -> list[dict]:
         rock_at=rock_at(stage),
         rule_kinds=kinds,
         start_m=start_line(stage),
+        pavements=pavements,
+        walked=load_pavements(stage.area),
+        guards=load_guards(stage.area),
     )
     if kinds is not None:
         plan.runs = [r for r in plan.runs if r["kind"] in kinds]
@@ -1566,6 +1913,7 @@ def generate_runs(stage, kinds=None) -> list[dict]:
     ends = _lonlat(stage, c["cl"], c["s"], np.array([m for r in plan.runs for m in (r["from_m"], r["to_m"])]))
     return [
         {"kind": r["kind"], "side": r["side"], "start": ends[2 * i].tolist(), "end": ends[2 * i + 1].tolist()}
+        | ({"height_m": r["height_m"]} if r["kind"] in ("railing", "parapet") and "height_m" in r else {})
         for i, r in enumerate(plan.runs)
     ]
 
@@ -1585,15 +1933,21 @@ def roadside_view(stage) -> dict:
             "ditch": rs.ditches,
             "guardrail": rs.guardrails,
             "parapet": rs.parapets,
+            "railing": rs.railings,
             "wall": rs.walls,
             "rockface": rs.rockfaces,
+            "pavement": rs.pavements,
+            "dropped_kerb": rs.pavements,
         },
         "offsets": {
             "ditch": VERGE_MID,
             "guardrail": GUARD_OFFSET,
             "parapet": PARAPET_FOOT,
+            "railing": VERGE - AT_BACK,
             "wall": WALL_FOOT,
             "rockface": WALL_FOOT,
+            "pavement": 0.0,
+            "dropped_kerb": 0.0,
             **{k: lp.offset for k, lp in LINE_PROPS.items()},
             TAPE_LINE: TAPE_OFFSET,
             BARBED_WIRE: TAPE_OFFSET,
@@ -1608,6 +1962,7 @@ def roadside_view(stage) -> dict:
     }
     if c is None:
         return out
+    c["hw"] = stage_pavements(stage, c["cl"], c["s"], c["hw"])[1]
     ll = _lonlat(stage, c["cl"], c["s"], c["s"])
     out["line"] = {
         "lat": np.round(ll[:, 1], 7).tolist(),
@@ -1616,11 +1971,20 @@ def roadside_view(stage) -> dict:
         "left_m": np.round(c["hw"][0], 2).tolist(),  # to each side's edge
         "right_m": np.round(c["hw"][1], 2).tolist(),
     }
+    out["bridges"] = [[round(b["from_m"], 1), round(b["to_m"], 1)] for b in c["structures"]]
     if rs.runs is not None:
         from ..core.placement import MAX_OFF_M
+        from ..process.pavements import load_pavements, placed
 
+        found = load_pavements(stage.area) or {}
+        told = lambda r, a, b: (  # noqa: E731
+            {"surface_found": placed({"from_m": a, "to_m": b}, found.get(r.side, [])).surface}
+            if r.kind == "pavement"
+            else {}
+        )
         out["runs"] = [  # the stage file's order: an edit names a run by its index
             {"i": i, **r.model_dump(), "from_m": round(a, 1), "to_m": round(b, 1), "off_road": far > MAX_OFF_M}
+            | told(r, a, b)
             for i, (r, (a, b, far)) in enumerate(zip(rs.runs, _metres(stage, c["cl"], c["s"])))
         ]
     return out

@@ -114,6 +114,13 @@ tile_yard_m = 3
 class_wetland = ["/Game/Environments/WalesShared/TerrainTextures/T_MossyGround_00_BC"]
 tile_wetland_m = 4
 
+# a town's ground: sealed (streets, car parks, squares) in Alsace's worn asphalt, unsealed (gravel, bare earth) in Greece's
+# soil and gravel
+class_sealed = ["/Game/Environments/AlsaceShared/AsphaltTextures/T_AlsaceAsphalt1_C"]
+tile_sealed_m = 3
+class_unsealed = ["/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_01_BC"]
+tile_unsealed_m = 3
+
 # How the game draws each texture on its own ground, for ground_blend, from the terrain materials of its stages (named after
 # each): tile_m one repeat (MaterialNSize), saturation and tint (what the colour is mixed with grey and multiplied by:
 # MaterialNAlbedoControls and Tint, the stage's BaseColorIntensity, the grass lighting, and the darkening
@@ -234,6 +241,22 @@ tint = [0.85, 0.85, 0.85]
 specular = 0.05
 normal = 2
 mean = [0.125, 0.098, 0.066]
+
+[ground_look.T_AlsaceAsphalt1_C]   # not a ground of the game's: grey as its asphalt roads are, whose material adds that to it
+tile_m = 3
+saturation = 0.2
+tint = [0.8, 0.8, 0.82]
+specular = 0.1
+normal = 1
+mean = [0.25, 0.191, 0.142]
+
+[ground_look.T_SoilAndGravel_01_BC]   # not a ground of the game's: greyer than the texture, as the gravel of a yard
+tile_m = 3
+saturation = 0.5
+tint = [0.9, 0.9, 0.9]
+specular = 0.05
+normal = 1
+mean = [0.238, 0.157, 0.076]
 
 [ground_look.T_SoilAndGravel_00_BC]   # MI_ElatiaTerrainParent
 tile_m = 3

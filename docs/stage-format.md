@@ -470,12 +470,13 @@ of each road that leaves the route; paths and bridleways found but off).
 ### `[roadside]` (optional, off unless enabled; prototype)
 
 Ditches, guardrails, stone parapets, retaining walls and rockfaces along the road, and a gravel strip at its edge,
-placed by rules from the terrain model: plausible, not a survey of what is really there; wire and wooden fences, barbed wire nets, crowd barriers,
+placed by rules from the terrain model: plausible, not a survey of what is really there; railings on bridges, and
+pavements with their lowered kerbs, measured in the point cloud; wire and wooden fences, barbed wire nets, crowd barriers,
 the rally day's tape, barbed wire fences and safety netting, and concrete blocks, placed by hand only (runs, no rule). Only the stage IR uses it.
 
-The app's Terrain step (2) sets it per stage: one tick box each for guardrails, ditches, walls, parapets and
-rockfaces (`enabled` is on while any is on or runs are placed; the other keys stay; a kind the file does not name
-is on); its
+The app's Terrain step (2) sets it per stage: one tick box each for guardrails, railings, ditches, walls, parapets,
+rockfaces and pavements (`enabled` is on while any is on or runs are placed; the other keys stay; a kind the file does
+not name is on, `railings` as `guardrails` is); its
 Advanced settings set `ditch_finish`, `ditch_concrete_hard`, `guardrail_bend_radius_m`, `guardrail_bend_drop_m`, `guardrail_sea`,
 `rockface_min_slope_deg` and `edge_strip_m` (Defaults takes them out of the file), and Loose stones, under Road surfaces, sets
 `loose_stones_pct`. A choice made before the stage has
@@ -495,7 +496,7 @@ lining (concrete or gravel, or the stage's), kept in its run.
 ```toml
 [roadside]
 enabled = true
-# ditches = true, guardrails = true, walls = true, parapets = true, rockfaces = true   # turn one kind off
+# ditches = true, guardrails = true, railings = true, walls = true, parapets = true, rockfaces = true, pavements = true   # turn one kind off
 # ditch_depth_m = 0.12        # about this deep below the road edge (0.05-1): more along higher cuts and steeper road
 # ditch_finish = "concrete"   # what the ditches are lined with in the game: concrete, gravel or earth (unlined)
 # ditch_concrete_hard = true  # a concrete ditch drives as concrete (hard, smooth); false: as the verge (gravel)
@@ -512,6 +513,14 @@ runs = [  # where they go (Terrain: Auto-place, then edited): side of the line's
   { kind = "guardrail", side = "right", start = [1.2609341, 41.1861322], end = [1.2608171, 41.1858451] },
   # a ditch can set its own depth (m below the road edge, 0.05-1) and lining; without them, by the terrain and the stage's
   { kind = "ditch", side = "left", start = [1.2610311, 41.1871776], end = [1.2609854, 41.1863058], depth_m = 0.2, finish = "gravel" },
+  # a railing or a parapet on a bridge can set its height (0.5-1.5 m), a railing its style ("bars", "rails", "guarded",
+  # "wall_bars") and its colour ("white", "green", "blue", "turquoise", "red", "yellow"; without it, the game's own)
+  { kind = "railing", side = "left", start = [1.2608171, 41.1858451], end = [1.2607204, 41.1856117], style = "rails", color = "green", height_m = 1.1 },
+  # a pavement can set its kerb's height (0.03-0.25 m) and its width (0.8-4.3 m), and what it is made of
+  # (surface = "slabs", "asphalt", "beige", "cobbles", "gravel" or "grass"); without them, as found there
+  { kind = "pavement", side = "right", start = [1.2612031, 41.1881126], end = [1.2611102, 41.1877010], height_m = 0.12 },
+  # where its kerb is lowered: from the start to the end of the low part (height_m: what is left of the kerb)
+  { kind = "dropped_kerb", side = "right", start = [1.2611702, 41.1879581], end = [1.2611633, 41.1879270] },
 ]
 ```
 
@@ -521,9 +530,12 @@ Sampled every 2 m on both sides, 0.5 to 8 m beyond the edge:
 |---|---|---|
 | ditch | the ground rises beside the road (a cut) | a shallow rounded trough carved into the verge of the terrain mesh (sides of about 15 degrees): it leaves the edge on a gentle curve. Beside a low bank (the ground 1.5 m beyond the edge up to 1 m above the road: a field's edge the terrain model draws spilling towards the road) its outer lip, 1.5 m out, is held 10 cm above the road and the ground behind graded 1:1.5 up to the terrain, within 4 m; the hold fades out to none at 1.5 m (a cut into a hill keeps its ditch as the terrain has it) and where the graded slope would not meet the terrain. Beside tarmac the lip is held 10 cm above the road at any height, the slope behind as much steeper than 1:1.5 as it takes to meet the terrain within 4 m; on a mixed stage this fades in and out over 6 m where the surface changes. In front of a wall or rockface the lip is held at any height, the ground behind as it is (the wall or boulders reach down to it, the boulders as much taller). Not at a side road's mouth. The fences, barriers and scenery beside it stand on that ground, as the mesh draws it. Its size follows the terrain: about `ditch_depth_m` deep, up to 1.3 times that where the cut beside it rises 3.5 m or more, down to 0.8 where it rises 0.5 m, up to 1.15 times along a road steeper than 10 %, evened out over 20 m and wandering ±12 %; the deeper, the further out its bottom (0.75 m at 12 cm, 0.5-1 m). It fades in and out over 6 m at the ends. Lined with concrete or gravel: its verge is drawn with that texture; a concrete one drives as concrete (hard, smooth: `PM_SurfaceTarmacSmooth`; as the verge with `ditch_concrete_hard = false`), a gravel one as the verge |
 | guardrail | the ground falls away (a fill or a drop: `guardrail_drop_m` within 6 m), the outside of a bend tighter than `guardrail_bend_radius_m` where it falls `guardrail_bend_drop_m`, above the sea (the ground 8-40 m out at sea level or lower, the road 3 m or more above it, falling 1 m beside it), and on bridges | steel W-beam pieces (posts every 2 m) 0.6 m beyond the edge, on a level shoulder that fades out over 6 m beyond them; the last 8 m at each end slope down into the ground; box colliders. In game: the game's own guardrail mesh and material |
-| parapet | above the sea, instead of a guardrail (`parapets`) | a stone parapet (pretil) in 2 m pieces, its face 0.5 m beyond the edge on the same level shoulder, 80 cm above the road, 45 cm thick, down to 30 cm below the lowest ground under it (4 m tall at most); box colliders (`PM_WallRock`), drawn with the builder's rock wall texture |
+| parapet | above the sea, instead of a guardrail (`parapets`) | a stone parapet (pretil) in 2 m pieces, its face 0.5 m beyond the edge on the same level shoulder, 80 cm above the road, 45 cm thick, down to 30 cm below the lowest ground under it (4 m tall at most); on a bridge where the point cloud shows a wall, at the pavement's back, down to the deck and as high as measured (its run's `height_m`: 0.5 to 1.5); box colliders (`PM_WallRock`), drawn with the builder's rock wall texture |
+| railing | on a side of a bridge with at least 1 m of pavement along half of it, or where the point cloud shows an open railing 0.9 m high or more, instead of a guardrail (`railings`) | 2 m pieces of the generator's own in the metal of one of the game's railings (`export/railings.py` `METAL`), or for `wall_bars` the game's nearest wall (`export/game_assets.py` `BRIDGE_GUARDS`), repeated at the back of the pavement or the deck's edge, as high as measured (else 1 m), or its run's `height_m` (0.5 to 1.5). Its run's `style`: `bars` (upright bars, the default), `rails` (a heavy barrier of three rails), `guarded` (bars behind a guardrail) or `wall_bars` (bars on a low wall); its `color`: the game's own (the default), `white`, `green`, `blue`, `turquoise`, `red` or `yellow`. Box colliders. `wall_bars` with a `color`, or where the game has no wall near that height, is the generator's own bars on its plain wall. A parapet on a bridge is the game's nearest wall too |
 | wall | a steep cut | stone wall pieces 1.5 m beyond the edge, at the foot of the slope, their top one even line (evened out over 12 m), at least 60 cm above the road; box colliders |
 | rockface | a steep cut that is bare rock (found by `[scenery]`'s ground cover in the point cloud) or steeper than `rockface_min_slope_deg` | the game's own boulders (six `ForestBoulder` meshes) side by side along the cut's foot, their front 1.5 m beyond the edge, each turned at random and scaled 1.5-4 times (5 m across at most) to about the height a wall would have, a quarter of it in the ground; a box collider 85 % of each one's bounds (`PM_WallRock`) |
+| pavement | measured, not by a rule: a step of 4 to 20 cm in the point cloud's ground points, level on both sides of it, along the road for 8 m or more, with sealed ground behind it (France: IGN's CoSIA), or, between buildings on both sides of the road, any ground (all there is where no such map is). Needs about 4 ground points per m² | in the terrain mesh, with rows of its own: the kerb's face at the road's edge, which moves to the kerb as measured (one drawn by hand stays), its top 16 cm wide, and the pavement behind it, rising 2 cm per metre, as wide as the ground is sealed (0.8 to 4.3 m). It ends where a street leaves, and has a ramp of 0.5 m at both ends. Its surface (`surface`) is told from above: gravel or grass by CoSIA, else the nearest of asphalt, beige asphalt and slabs in the aerial photo, its colour against the road's beside it; what trees or shadows hide is left out, and one hardly seen has its neighbour's. A photo tells a colour, not a material, so look at them on the map; cobbles are by hand only. Kerb and pavement drive as smooth tarmac, a gravel one as hard gravel, a grass one as the ground there. No ditch, wall, rockface, gravel strip or grass there |
+| dropped_kerb | measured with the pavement: where the points just behind the kerb lie at less than half its height for 1.5 to 12 m | the kerb down to about 2 cm between the run's two ends, with the ramps measured beside it (0.2 to 1.1 m; 0.5 m for one placed by hand); behind it the pavement slopes up to its own height. Outside a pavement it does nothing |
 | wire_fence | placed by hand only (Props, Road lines): no rule places it | the game's wire fence, hexagonal netting on dark green posts (`AlsaceProps/FenceModularA`, 2 m modules, 1.7 m high) end to end 1.8 m beyond the edge, beyond the verge, each module standing on the ground under its ends; a box collider over each |
 | wooden_fence | placed by hand only (Props, Road lines): no rule places it | the game's wooden fence, two rough log rails on posts (`LivignoProps/ItaLivModualarFencingD`, 1.2 m high), a piece every 3 m, 1.8 m beyond the edge, on the ground; a box collider over each, wood (`sLogWood`) |
 | barbed_net | placed by hand only (Props, Road lines): no rule places it | the game's field fence from Saverne: square wire netting with one barbed strand on top (`Fences/SmallFencesA/SM_SmallFencesSquareNet`, 4 m panels, 1.2 m high) end to end 1.8 m beyond the edge, on the ground, and a squared wooden post (`SM_SM_SmallFencesWoodSqPole`, 0.98 m) at both ends of every panel, as the game's stage has them; a box collider over each panel (`sArmco`, as the wire fence) and over each post (0.12 m square, 0.98 m high, wood: `sLogWood`) |
@@ -546,9 +558,12 @@ verge triangles have their own surface codes in `collision.glb` (`DitchConcreteH
 `DitchConcrete` with `ditch_concrete_hard = false`, and `DitchGravel`: `PM_SurfaceGravelHard`, as the verge's, beside a dirt road `DitchDirt`, `DitchDirtStony`, `DitchDirtDark` or `DitchDirtRed` with the same physics; `DitchEarth`, dug in the soil: `PM_SurfaceGrass`, as the ground
 beside it) so
 that the builder draws them with the lining's texture. The edge strip's (`VergeEdge`, `PM_SurfaceGravelHard`) is
-drawn in gravel; a lined ditch keeps its lining there. The pieces go in the IR's `objects`
+drawn in gravel; a lined ditch keeps its lining there. A pavement's are `Kerb` and `Pavement` (slabs),
+`PavementAsphalt`, `PavementBeige`, `PavementCobbles` (`PM_SurfaceTarmacSmooth`) or `PavementGravel`
+(`PM_SurfaceGravelHard`); one of grass has the terrain's. The pieces go in the IR's `objects`
 ([stage-ir.md](stage-ir.md)); `roadside.geojson` next to the IR shows the runs and pieces for checking. Known
-limits: in towns the rules can mistake a pavement edge for a wall and a street for a cut; tracks that are not in
+limits: in towns the rules can mistake a street for a cut; a pavement level with the road, or behind a line of
+parked cars, is not found; tracks that are not in
 `[junctions]` or OSM are not left open.
 
 ### `[road_lines]` (optional, on by default)
@@ -865,7 +880,7 @@ enabled = true
 
 **Land cover** (`land_cover`; the tick box "Fields, meadows and forest as on the map"): the open ground, all of it `grass`
 otherwise, takes the class of the land cover map ([data-sources.md](data-sources.md#land-cover)) there, each drawn in its own texture:
-green and ripe fields, bare soil, meadow, forest floor, scrub, yards and wetland (`LAND_COVER` in
+green and ripe fields, bare soil, meadow, forest floor, scrub, yards, wetland and, in France, a town's tarmac and gravel (`LAND_COVER` in
 `native_terrain_texturing.py`). Banks, steep faces and the verge stay as they are. The textures go with the regional
 style, with Greece's own soil, meadow and needles and Monte Carlo's needles; for a mix of your own, with the style most of it is from.
 

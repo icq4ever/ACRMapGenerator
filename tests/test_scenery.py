@@ -872,10 +872,12 @@ def test_the_objects_block_holds_every_kind_with_its_template_and_preview(monkey
     cover = {"grass": grass, "shrub": [[120.0, 8.0, 0.0, 2.0]], "stone": [[150.0, -7.0, 0.0, 0.3]]}
     monkeypatch.setattr(ex, "load", lambda st: (trees, blds))
     monkeypatch.setattr(ex, "load_cover", lambda st: cover)
+    monkeypatch.setattr(ex, "class_lookup", lambda area: None)
     monkeypatch.setattr(ex, "town_lookup", lambda st: None)
     monkeypatch.setattr(ex, "_road_areas", lambda st: None)
     monkeypatch.setattr(ex, "by_reference", lambda: by_ref)
     st = _stage(max_distance_m=30)
+    st.area = None
     obj, meshes, placed = ex.build_objects(st, _Flat(), cl, hw, (0.0, 0.0), 0.0, 400.0)
     assert obj is not None and placed["trees"] and placed["buildings"]
     used = {i["template"] for i in obj["instances"]}
@@ -1103,3 +1105,24 @@ def test_every_point_cloud_file_counts_even_one_with_no_points_near_the_road(mon
         job._line(text)
         seen.append(job.progress)
     assert seen[-2:] == [[1, 2], None]
+
+
+def test_nothing_grows_on_a_towns_tarmac():
+    def classes(p):
+        return np.where(p[:, 0] < 10, "sealed", "unsealed")
+
+    cover = {"grass": [[5, 0, 0, 1], [15, 0, 0, 1]], "shrub": [[5, 0, 0, 2]], "stone": [], "cell": 2}
+    far = lambda p: np.full(len(p), 50.0)  # noqa: E731
+    assert ex.off_sealed(cover, classes, far) == {"grass": [[15, 0, 0, 1]], "shrub": [], "stone": [], "cell": 2}
+    assert ex.off_sealed(cover, None, far) is cover
+
+
+def test_the_roads_own_tarmac_beside_it_is_no_towns():
+    """The map's tarmac a little wider than the road drawn: grass stands there; where it goes on, none does."""
+    edge = lambda p: np.abs(p[:, 1]) - 3.0  # noqa: E731
+
+    def classes(p):
+        return np.where((np.abs(p[:, 1]) < 3.8) | (p[:, 0] > 100), "sealed", "")
+
+    kept = ex.off_sealed({"grass": [[5, 3.5, 0, 1], [150, 3.5, 0, 1]]}, classes, edge)
+    assert kept == {"grass": [[5, 3.5, 0, 1]]}

@@ -110,7 +110,11 @@ def _stage_road(stage):
 
     pkg = stage.config.export.package
     files = [manifest.layer_path(stage.area, "centreline"), route_file(stage.path.parent)]
-    return _keep("road", (stage.name, pkg and pkg.road_width), files, lambda: _read_road(stage))
+    files += [
+        p for p in [manifest.layer_path(stage.area, "pavements")] if p is not None
+    ]  # the edges are at their kerbs
+    key = (stage.name, pkg and pkg.road_width, stage.config.roadside.model_dump_json())
+    return _keep("road", key, files, lambda: _read_road(stage))
 
 
 def _terrain(area):

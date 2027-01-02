@@ -130,7 +130,7 @@ window.addEventListener("pywebviewready", async () => {
     }
   };
   $("fetch-stage").onclick = () => state.stage && startFetch([state.stage.label]);
-  $("fetch-all").onclick = () => startFetch(state.outlines.filter((o) => fetchNeed(o.label) !== "current").map((o) => o.label));
+  $("fetch-all").onclick = () => startFetch(state.outlines.filter((o) => canFetch(o.label)).map((o) => o.label));
   $("fetch-cancel").onclick = () => api("build_cancel");
   wireProjects();
   for (const b of document.querySelectorAll("#steps .step")) b.onclick = () => setStep(+b.dataset.step);

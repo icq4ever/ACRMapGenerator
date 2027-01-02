@@ -32,6 +32,21 @@ class TreeMesh(NamedTuple):
     tris: int
 
 
+class GuardMesh(NamedTuple):
+    """A piece of the game's for a bridge's edge, repeated along it: package; the styles of guard it is like
+    (railings.STYLES, "wall"); where it begins along its length and the length it is repeated at (m); its top above what
+    it stands on; its bounds across (m); how much of that depth is kept; LOD0 triangles."""
+
+    path: str
+    styles: tuple[str, ...]
+    start: float
+    seg: float
+    top: float
+    depth: tuple[float, float]
+    squeeze: float
+    tris: int
+
+
 class CoverMesh(NamedTuple):
     """A ground cover plant of the game's: package, half its extent along x and across (m; an off-centre mesh's
     farthest side from the origin), its top (m), LOD0 triangles, the material it is drawn with (None: its own)."""
@@ -1869,3 +1884,22 @@ HOUSE_STYLES.update(MORE_HOUSE_STYLES)
 HOUSES = {n: GameMesh(*v) for n, v in HOUSES.items()}
 MORE_TREES = {n: TreeMesh(*v) for n, v in MORE_TREES.items()}
 STONES = {n: GameMesh(*v) for n, v in STONES.items()}
+
+
+# m, read with mesh-uv; the game has no railing made for a bridge: these are the nearest of its pieces that repeat.
+# None has plain upright bars (`bars`: a welded wire panel, a garden gate, a crowd barrier on feet) nor is like a heavy
+# barrier (`rails`: its guardrails' beam is 0.3 m too low)
+BRIDGE_GUARDS = {
+    "residentialwall": GuardMesh(
+        "/Game/Props/Walls/ResidentialWallA/SM_ResidentialWallA2",
+        ("wall_bars",), 0.0, 2.89, 1.25, (-0.47, 0.47), 0.45, 230,
+    ),
+    "concretewall": GuardMesh(
+        "/Game/Props/Walls/ConcreteWallA/SM_ConcreteWallA1",
+        ("wall",), 0.0, 2.998, 1.20, (-0.15, 0.15), 1.0, 884,
+    ),
+    "smallwall": GuardMesh(
+        "/Game/Props/Walls/ConcreteWallA/SM_SweVarSmallWall1",
+        ("wall",), -2.56, 5.12, 0.89, (-0.11, 0.11), 1.0, 2146,
+    ),
+}  # fmt: skip

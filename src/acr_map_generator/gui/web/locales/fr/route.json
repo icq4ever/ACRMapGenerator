@@ -122,6 +122,7 @@
   "route.site.search": "Chercher sur le site",
   "route.site.searchPart": "Chercher sur le site ({{n}} sur {{total}})",
   "route.landuse.failed": "L'occupation du sol (champs, prairies, forêt) n'est pas complète : {{server}} a échoué au dernier Fetch. Tout le reste est là.",
+  "route.groundcover.failed": "La carte du bitume et du gravier en ville est incomplète : {{server}} a échoué au dernier Fetch. Des rues peuvent être en herbe et des trottoirs manquer. Fetch redemande le reste.",
   "route.landuse.again": "Il répond, mais a encore échoué à ce Fetch : l'application le proposera de nouveau dans un jour.",
   "route.landuse.answers": "Il répond de nouveau : Fetch télécharge le reste.",
   "route.location.country": "pays {{country}} (d'après la position)",

@@ -122,6 +122,7 @@
   "route.site.search": "사이트에서 찾기",
   "route.site.searchPart": "사이트에서 찾기 ({{n}}/{{total}})",
   "route.landuse.failed": "토지 피복(밭, 초지, 숲)이 빠졌거나 일부만 있습니다: 마지막 Fetch 때 {{server}}에서 받지 못했습니다. 나머지는 다 있습니다.",
+  "route.groundcover.failed": "마을의 포장면과 자갈 지도가 완전하지 않습니다: 마지막 Fetch 때 {{server}}에서 받지 못했습니다. 도로가 풀로 그려지거나 보도가 빠질 수 있습니다. Fetch하면 나머지를 다시 요청합니다.",
   "route.landuse.again": "응답은 하지만 그 Fetch에서 또 실패했습니다: 하루 뒤에 앱이 Fetch를 다시 권합니다.",
   "route.landuse.answers": "지금은 응답합니다: Fetch로 나머지를 받습니다.",
   "route.location.country": "국가 {{country}} (위치에서)",

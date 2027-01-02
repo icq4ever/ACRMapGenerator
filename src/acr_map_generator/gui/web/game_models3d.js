@@ -86,8 +86,14 @@ export const texturesOf = (models, relief) => {
 
 let picks = 0;
 
-// a model by the materials it is drawn in place of its own ones with (acr_render: one per slot, null its own)
-export const modelKey = ({ mesh, materials }) => [mesh, ...(materials || []).map((m) => m || "")].join("|");
+// a model by the materials it is drawn in place of its own ones with (acr_render: one per slot, null its own); own: a mesh of
+// the stage's own ({name, geometry}) in a material of the game's (acr_material)
+export const modelKey = ({ mesh, own, materials }) => [own ? own.name : mesh, ...(materials || []).map((m) => m || "")].join("|");
+
+const modelOf = ({ name, geometry: { attributes: a, index } }) => {
+  const [position, normal, uv] = [a.position, a.normal, a.uv].map((x) => x.array);
+  return { name, position, normal, uv, index: Uint32Array.from(index.array), sections: [{ first: 0, count: index.count, material: 0 }], materials: [null], lighter: [] };
+};
 
 // the model of each place ({mesh, materials}) from the files loaded, by its modelKey. The file does not say its slots: a
 // material takes the place of the first of its kind (no piece placed with one has two it could go to)
@@ -96,7 +102,7 @@ export function dressed(places, files) {
   const kind = (m) => `${m?.parents?.at(-1)} ${m?.blend}`;
   for (const place of places) {
     const key = modelKey(place),
-      model = files.get(place.mesh);
+      model = place.own ? modelOf(place.own) : files.get(place.mesh);
     if (out.has(key) || !model) continue;
     const given = (place.materials || []).filter(Boolean).map((m) => files.get(m)?.materials[0]);
     if (given.includes(undefined)) continue;

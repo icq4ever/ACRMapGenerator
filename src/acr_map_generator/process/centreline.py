@@ -22,7 +22,7 @@ from pyproj import Transformer
 
 from ..core import manifest
 from ..core.curve import arc_length, left_normals
-from ..core.files import read_feature, read_line
+from ..core.files import read_feature, read_line, write_atomic
 from ..core.raster import Raster, load_terrain, load_tiles
 from ..core.stage import Stage
 from .canopy import covered_along
@@ -512,7 +512,7 @@ def extract_centreline(stage: Stage) -> Path:
             },
         ],
     }
-    out.write_text(json.dumps(fc), encoding="utf-8")
+    write_atomic(out, json.dumps(fc))
     manifest.record_derived(area, "centreline", out, inputs=["terrain", "route"], osm_derived=False, stats=stats)
     return out
 

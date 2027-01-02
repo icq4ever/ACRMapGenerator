@@ -122,6 +122,7 @@
   "route.site.search": "Buscar en el sitio",
   "route.site.searchPart": "Buscar en el sitio ({{n}} de {{total}})",
   "route.landuse.failed": "La cobertura del suelo (campos, prados, bosque) no está completa: {{server}} falló en el último Fetch. Todo lo demás está ahí.",
+  "route.groundcover.failed": "El mapa del asfalto y la grava de las poblaciones no está completo: {{server}} falló en el último Fetch. Puede haber calles dibujadas como hierba y faltar aceras. Fetch vuelve a pedir el resto.",
   "route.landuse.again": "Responde, pero volvió a fallar en ese Fetch: la aplicación lo ofrece de nuevo al cabo de un día.",
   "route.landuse.answers": "Vuelve a responder: Fetch consigue el resto.",
   "route.location.country": "país {{country}} (a partir de la posición)",

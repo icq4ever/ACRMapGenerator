@@ -10,6 +10,10 @@ is "meadow" (grass between the rows), the rest "soil".
 Where the source is not sure (LandUseProvider.may_be_wood) and the point cloud has trees standing close together, it is
 "forest" (tree_cover.py).
 
+What is left without a class within groundcover.BAND m of the route is "sealed" or "unsealed" where the ground cover
+(process/groundcover.py) has it so: streets, car parks and squares, which such a map does not tell from other open land.
+Not where the map says there is water or rock.
+
 <stage>/build/ground_classes/: tile_<ix>_<iy>.tif (uint8, the index of the class in index.json's `classes`) and
 index.json with the area of each class and, per field, its class and why (`fields`).
 """
@@ -29,7 +33,7 @@ from ..core import manifest, registry
 from ..core.files import beside, read_line, write_atomic
 from ..core.land_cover import CLASSES, CLEAR, FIELD, VINEYARD
 from ..core.stage import Stage
-from . import tree_cover
+from . import groundcover, tree_cover
 from .landuse import BAND, TILE, load_features, tiles_near
 
 CELL = 1.0  # m
@@ -151,15 +155,32 @@ def vineyard_class(colour: dict | None) -> tuple[str, str]:
 BY_PHOTO = {FIELD: field_class, VINEYARD: vineyard_class}
 
 
-def _tile(shapes: list[dict], ix: int, iy: int, wood: np.ndarray | None = None) -> np.ndarray:
+TOWN = {registry.SEALED: "sealed", registry.UNSEALED: "unsealed"}
+
+
+def _town(cover: groundcover.GroundCover, ix: int, iy: int) -> np.ndarray:
+    """The classes the ground cover gives a tile's cells: a class at half of a cell's four quarters or more."""
+    n = round(TILE / CELL)
+    half = (np.arange(2 * n) + 0.5) * CELL / 2
+    grid = cover.at(ix * TILE + half[None, :], (iy + 1) * TILE - half[:, None])
+    out = np.zeros((n, n), np.uint8)
+    for code, name in TOWN.items():
+        out[(grid == code).reshape(n, 2, n, 2).sum(axis=(1, 3)) >= 2] = CLASSES.index(name)
+    return out
+
+
+def _tile(
+    shapes: list[dict], ix: int, iy: int, wood: np.ndarray | None = None, town: np.ndarray | None = None
+) -> np.ndarray:
     """The classes of one tile, of the areas: a line (a hedge) is too narrow for the ground's triangles in the game, and
     would be left of it here and there only. wood: where trees stand close together (tree_cover.woods), None for not known:
-    "forest" where the outline on top is one that may be a wood."""
+    "forest" where the outline on top is one that may be a wood. town: _town's, for the cells without a class."""
     n = round(TILE / CELL)
     box = (ix * TILE, iy * TILE, (ix + 1) * TILE, (iy + 1) * TILE)
     grid = {"out_shape": (n, n), "transform": from_origin(box[0], box[3], CELL, CELL), "dtype": "uint8"}
     out = np.zeros((n, n), np.uint8)
     unsure = np.zeros((n, n), bool)
+    clear = np.zeros((n, n), bool)
     here = [s for s in shapes if "Polygon" in s["geometry"]["type"] and _meets(s["bounds"], box)]
     for level in sorted({s["level"] for s in here}):
         for name in ("", *ORDER):  # "": of no class, here for being unsure; it takes nothing from what it lies on
@@ -175,11 +196,15 @@ def _tile(shapes: list[dict], ix: int, iy: int, wood: np.ndarray | None = None) 
                 if name:
                     out[on] = 0 if name == CLEAR else CLASSES.index(name)
                     unsure[on] = maybe
+                    clear[on] = name == CLEAR
                 else:
                     unsure[on & (out == 0)] = maybe
     if wood is not None:
         k = n // wood.shape[0]
         out[unsure & wood.repeat(k, 0).repeat(k, 1)] = CLASSES.index("forest")
+    if town is not None:
+        free = (out == 0) & ~clear
+        out[free] = town[free]
     return out
 
 
@@ -228,9 +253,12 @@ def build_ground_classes(stage: Stage) -> Path:
     ]
     woods = tree_cover.woods(area, read_line(route)[:, :2], BAND, TILE, ask) if ask else {}
     out_dir = area.kind_dir("ground_classes")
+    cover = groundcover.load(area)
+    towns = {k: _town(cover, *k) for k in squares} if cover is not None else {}
+    found = any(s["class"] != CLEAR for s in shapes) or any(t.any() for t in towns.values())
     tiles, cells = [], np.zeros(len(CLASSES), np.int64)
-    for ix, iy in squares if any(s["class"] != CLEAR for s in shapes) else []:
-        a = _tile(shapes, ix, iy, woods.get((ix, iy)))
+    for ix, iy in squares if found else []:
+        a = _tile(shapes, ix, iy, woods.get((ix, iy)), towns.get((ix, iy)))
         cells += np.bincount(a.ravel(), minlength=len(CLASSES))
         f = out_dir / f"tile_{ix}_{iy}.tif"
         with rasterio.open(
@@ -266,6 +294,11 @@ def build_ground_classes(stage: Stage) -> Path:
     print(f"  ground_classes: {len(tiles)} tiles, {len(rows)} fields; {said}")
     stats = {"tiles": len(tiles), "fields": len(rows), "area_m2": by}
     manifest.record_derived(
-        area, "ground_classes", index, inputs=["reach", "landuse", "imagery"], osm_derived=False, stats=stats
+        area,
+        "ground_classes",
+        index,
+        inputs=["reach", "landuse", "imagery"] + (["groundcover"] if cover is not None else []),
+        osm_derived=False,
+        stats=stats,
     )
     return index
