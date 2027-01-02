@@ -67,7 +67,9 @@ mesh's `acr_asset_path` from the IR, so it needs no table of its own for these.
 Override per stage in `[export.stage_ir] surfaces`. The builder rejects materials that are not registered in ACR.
 
 Extensions:
-- `structures`: bridged spans on the road (ignored by the builder, kept for the record).
+- `structures`: bridged spans on the road (ignored by the builder, kept for the record): `from_m`, `to_m`, `depth_m` (the
+  most the road is above the terrain model) and `source`, where the road's height on it comes from: `lidar` (the bridge's
+  deck in the point cloud) or `line` (a straight line from one end to the other). No `source`: built before it was kept.
 - `surface_segments`: road surface per stretch, on the gate-distance scale and from the start line. `surface` is the
   ACR surface name (`TarmacSmooth`, `GravelHard`, `GravelFine`, ...). `look` is the stretch's road look
   ([stage-format.md](stage-format.md#road-looks), e.g. `alsace_dark`) and `style` the builder's

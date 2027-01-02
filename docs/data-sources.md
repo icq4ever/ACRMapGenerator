@@ -35,7 +35,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Map background in the app (not in the stages) | OpenStreetMap standard tiles (tile.openstreetmap.org) | ODbL data, tiles under the OSM Foundation's tile usage policy |
 | Place search in the app (Ctrl+F, Suggest) | Nominatim (nominatim.openstreetmap.org): one request a second, as its usage policy asks | ODbL |
 
-Shipped road geometry is measured from LiDAR; OSM is used only to find the route. The attribution each stage
+Shipped road geometry is measured from LiDAR; OSM is used only to find the route and to tell where a bridge or a tunnel is. The attribution each stage
 needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 
 ## Why not Street View / Naver / Kakao Roadview

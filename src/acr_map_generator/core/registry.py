@@ -32,6 +32,10 @@ TILE_SCHEMES = ("xyz", "tms", "nrw", "wms")
 HALF = 20037508.342789244  # EPSG:3857 half extent (m)
 
 
+class ServerFailed(RuntimeError):
+    """No server of a data source gave what was asked for."""
+
+
 @dataclass(frozen=True)
 class MapLayer:
     """A background the app's map can show where the provider serves (its SourceInfo.envelope and border): web map

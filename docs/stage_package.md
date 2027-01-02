@@ -78,7 +78,7 @@ Keep `|X|, |Y| < 20 km` from the origin so float32 vertex positions stay at mm p
     { "from_m": 0.0, "to_m": 16521.4, "type": "TarmacSmooth" }
   ],
   "structures": [                             // bridges/culverts: road height filled over a gap below
-    { "from_m": 856.0, "to_m": 872.0, "depth_m": 8.8 }
+    { "from_m": 856.0, "to_m": 872.0, "depth_m": 8.8, "source": "lidar" }
   ],
   "terrain": {
     "tile_size_m": 1000.0,
@@ -95,7 +95,8 @@ Keep `|X|, |Y| < 20 km` from the origin so float32 vertex positions stay at mm p
   `route.surface` from the line start, then each `[[route.surfaces]]` change. The road material in the terrain glbs is
   `road_<type>` per stretch.
   **(TBD)** the exact ACR enum.
-- `structures`: spans where the road crosses a gap (the producer already raised the road surface).
+- `structures`: spans where the road crosses a gap (the producer already raised the road surface). `source`: its height is
+  the bridge deck's in the point cloud (`lidar`) or a straight line across (`line`).
   The importer or a later prop pass may add a deck, railings or walls there. Deep spans without them
   look like a road floating over a ravine.
 - Values for `DBTrackVariant` (Length, Elevation, ElevationAtStart, StartLocation, Sectors) are derived

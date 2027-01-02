@@ -107,10 +107,32 @@ where the metric does not apply. Crossfall median 2.7%, p95 7%.
 
 ## Bridges and culverts
 
-The DTM is bare earth: bridges are removed, so the road drops into the gap below them (up to 8.8 m on SS8).
-Wherever the longitudinal grade between samples exceeds 25%, nearby steep steps are merged into one structure
-and the profile is replaced by a straight span. Spans are recorded as `structures` (10 on SS8), and the same
-height fill is applied to the road band of the terrain mesh. Max grade after repair: 10%.
+The DTM is bare earth: bridges are removed, so the road drops into the gap below them (up to 8.8 m on SS8). The road's
+height on a bridge comes from the first of these that has it:
+
+1. **The deck in the point cloud** (`process/bridge_decks.py`). The point cloud step keeps the points of class 17 (bridge
+   deck) near the route, and the road follows them, arch included. Only a deck that the road comes onto and leaves at its
+   height is taken, and where the ground falls away under it, more steeply than a road does: so a bridge that passes over
+   the road changes nothing, even over a road that dips to go under it. No straight line (2) is drawn over a deck. Where two decks lie over each other, the road
+   stays on its own. A stage may start or end on the bridge: one end is then enough.
+2. **A straight line across the dip** (`_bridge_profile`), where the point cloud has no deck: not every country's has the
+   class, and IGN's has some decks as buildings. Wherever the longitudinal grade between samples exceeds 25%, nearby
+   steep steps are merged into one structure. A line longer than 70 m is drawn only where OpenStreetMap has a bridge
+   along at least half of it (`process/road_structures.py`): on steep ground, a path that dips looks the same in the
+   terrain. The map's bridge must run along the road, not across it. A line that would run more than 2 m under the ground
+   is not drawn, but for a tunnel that the road is in or a bridge over it on the map, or a bridge over the road that the terrain model kept (a wall across the road, at most 25 m long). In both
+   cases the structure is cut into smaller ones, from closer steps, and where none fits the terrain's height stays.
+   A bridge longer than 70 m has a step down at one end and a step up at the
+   other, up to 600 m apart: they are paired when both ends are at about the same height and the ground between
+   them is mostly under the line from one to the other, piers and islands aside. The road must also run nearly straight
+   between them, and most of the drop be in one step at each end: else it is a road that goes down into a valley.
+   A bump on the way up to the bridge is not its end: the line starts where the ground falls away.
+   The map only says that there is a bridge: the heights are the terrain's at its two ends. Where no server of the map
+   answers, the stage goes on without it, or with what the last Fetch brought, and the next Fetch asks again.
+
+Spans are recorded as `structures` (10 on SS8), each with the `source` of its height (`lidar` or `line`), and the same
+height fill is applied to the road band of the terrain mesh. When a step steeper than 25% is left, the step's log says
+where.
 
 ## Fine terrain corridor
 

@@ -84,9 +84,10 @@ ACR Map Generator/              the work folder
           manifest.json                 each step's fingerprint, licences and attribution (what is out of date)
           terrain/ terrain_fine/        LiDAR terrain: the stage area, and 0.5 m along the line ("corridor")
           terrain_vista/                25 m terrain ~5 km around (the distant scenery)
-          roads/ route/ reach/          OSM roads; the line as the build reads it; the line the data was fetched around
+          roads/ structures/            OSM roads; OSM bridges and tunnels
+          route/ reach/                 the line as the build reads it; the line the data was fetched around
           side_candidates/ junctions/   side roads: those that may be kept, those kept
-          canopy/ pointcloud/ imagery/  canopy height, LiDAR ground intensity (read from the project's _cache/lidar/), aerial imagery
+          canopy/ pointcloud/ imagery/  canopy height, LiDAR ground intensity and bridge decks (read from the project's _cache/lidar/), aerial imagery
           landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia, Spain); the ground's classes
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
           scenery/                      the trees and buildings found in the point cloud, or the trees from a map of heights ([scenery] on)

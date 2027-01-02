@@ -112,7 +112,7 @@ def test_bridge_profile_fills_dip():
     s = np.arange(0, 200, 2.0)
     z = 100 + 0.03 * s
     z[(s > 90) & (s < 110)] -= 8.0  # bare-earth gap under a bridge
-    zf, spans = _bridge_profile(s, z)
+    zf, spans = _bridge_profile(s, z, np.column_stack([s, 0 * s]))
     assert len(spans) == 1
     assert spans[0]["depth_m"] == pytest.approx(8.0, abs=0.5)
     assert np.abs(np.diff(zf) / np.diff(s)).max() < 0.1

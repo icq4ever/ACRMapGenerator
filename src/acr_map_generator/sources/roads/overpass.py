@@ -14,7 +14,7 @@ import requests
 from pyproj import Transformer
 
 from ...core.area import Area
-from ...core.registry import USER_AGENT, SourceInfo, register
+from ...core.registry import USER_AGENT, ServerFailed, SourceInfo, register
 
 # Public Overpass servers, tried in order: the next one when a server cannot be reached or stays busy.
 # ACRMG_OVERPASS_URL (comma-separated) replaces the list, e.g. with your own server.
@@ -33,6 +33,8 @@ HIGHWAYS = (
     "primary|secondary|tertiary|unclassified|residential|track|service|primary_link|secondary_link|tertiary_link"
     "|path|bridleway"
 )
+# Bridges and tunnels, of every road and railway: one that passes over the stage counts too
+STRUCTURES = ("bridge", "tunnel")
 KEEP_TAGS = ("highway", "name", "ref", "surface", "tracktype", "lanes", "width", "oneway")
 
 
@@ -59,33 +61,48 @@ class Overpass:
 way["highway"~"^({HIGHWAYS})$"]({area.south},{area.west},{area.north},{area.east});
 out geom tags;
 """
-        elements = _query(query)
-
-        t = Transformer.from_crs("EPSG:4326", area.crs, always_xy=True)
-        features = []
-        for el in elements:
-            geom = el.get("geometry")
-            if not geom or len(geom) < 2:
-                continue
-            coords = [list(t.transform(p["lon"], p["lat"])) for p in geom]
-            tags = el.get("tags", {})
-            props = {"osm_id": el["id"], **{k: tags[k] for k in KEEP_TAGS if k in tags}}
-            features.append(
-                {
-                    "type": "Feature",
-                    "properties": props,
-                    "geometry": {"type": "LineString", "coordinates": coords},
-                }
-            )
-
-        fc = {
-            "type": "FeatureCollection",
-            "crs": {"type": "name", "properties": {"name": area.crs}},
-            "features": features,
-        }
-        out.write_text(json.dumps(fc), encoding="utf-8")
-        print(f"{len(features)} roads")
+        n = _write(area, _query(query), KEEP_TAGS, out)
+        print(f"{n} roads")
         return out
+
+    def fetch_structures(self, area: Area, out_dir: Path) -> Path:
+        """The bridges and tunnels of the area, by themselves: the roads stay as they were fetched."""
+        out = out_dir / f"{self.info.id}.geojson"
+        box = f"({area.south},{area.west},{area.north},{area.east})"
+        ways = "".join(
+            f'way[{way}]["{tag}"]["{tag}"!="no"]{box};' for way in ("highway", "railway") for tag in STRUCTURES
+        )
+        n = _write(area, _query(f"[out:json][timeout:120];({ways});out geom tags;"), ("highway", *STRUCTURES), out)
+        print(f"{n} bridges and tunnels")
+        return out
+
+
+def _write(area: Area, elements: list[dict], keep: tuple[str, ...], out: Path) -> int:
+    """The ways as GeoJSON lines in the working CRS, with these of their tags; how many."""
+    t = Transformer.from_crs("EPSG:4326", area.crs, always_xy=True)
+    features = []
+    for el in elements:
+        geom = el.get("geometry")
+        if not geom or len(geom) < 2:
+            continue
+        coords = [list(t.transform(p["lon"], p["lat"])) for p in geom]
+        tags = el.get("tags", {})
+        props = {"osm_id": el["id"], **{k: tags[k] for k in keep if k in tags}}
+        features.append(
+            {
+                "type": "Feature",
+                "properties": props,
+                "geometry": {"type": "LineString", "coordinates": coords},
+            }
+        )
+
+    fc = {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": area.crs}},
+        "features": features,
+    }
+    out.write_text(json.dumps(fc), encoding="utf-8")
+    return len(features)
 
 
 RETRY_STATUS = {429, 502, 503, 504}  # busy / rate-limited: the public servers are often at capacity
@@ -157,12 +174,19 @@ def _query(query: str) -> list[dict]:
             if r.status_code not in RETRY_STATUS:
                 try:
                     r.raise_for_status()
-                    elements = r.json()["elements"]
-                except (requests.HTTPError, ValueError, KeyError) as e:  # e.g. an HTML error page with 200
-                    errors.append(f"{host}: {type(e).__name__}")
-                    print(
-                        f"  Overpass {host} gave no data ({r.status_code} {type(e).__name__}), trying the next server"
-                    )
+                    answer = r.json()
+                    elements = answer["elements"]
+                    if "error" in (remark := str(answer.get("remark", ""))):  # e.g. out of time: a part, or nothing
+                        raise ServerFailed(remark)
+                except (
+                    requests.HTTPError,
+                    ValueError,
+                    KeyError,
+                    ServerFailed,
+                ) as e:  # e.g. an HTML error page with 200
+                    why = str(e) if isinstance(e, ServerFailed) else type(e).__name__
+                    errors.append(f"{host}: {why}")
+                    print(f"  Overpass {host} gave no data ({r.status_code} {why}), trying the next server")
                     _note(url, FAILED_S)
                     break
                 _note(url, time.monotonic() - t0)
@@ -174,7 +198,7 @@ def _query(query: str) -> list[dict]:
                 break
             print(f"  Overpass {host} busy ({r.status_code}), retrying in {wait} s")
             time.sleep(wait)
-    raise RuntimeError("no Overpass server answered: " + "; ".join(errors))
+    raise ServerFailed("no Overpass server answered: " + "; ".join(errors))
 
 
 register(Overpass())

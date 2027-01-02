@@ -100,6 +100,8 @@ src/acr_map_generator/
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
     tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
     centreline.py  LiDAR road centreline, width, crossfall, bridges
+    bridge_decks.py the road's height on a bridge, from its deck's points in the point cloud
+    road_structures.py where the line is on, or under, a bridge or a tunnel of the map (OSM)
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
@@ -277,6 +279,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 |---|---|---|
 | terrain | – | base DTM for the stage area, its false shafts filled |
 | roads | – | OSM roads for the stage area |
+| structures | – | OSM bridges and tunnels for the stage area, of roads and railways: the sign that a long straight line, or one under the ground, is right |
 | route | – | the stage's line from its route file (`route/guide.geojson`): the road the build follows |
 | reach | – | the line the data is fetched around (`reach/reach.geojson`): the line when it was last fetched, kept while the line stays within 10 m of it, so refining the line downloads nothing again |
 | side_candidates | roads, reach | side roads that may be kept: the route file's sideRoads folder, else OSM's to 200 m, cut at forks; paths off |
@@ -289,7 +292,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | imagery | reach | aerial imagery around the route |
 | landuse | reach | outlines of fields, meadows, forest, yards and wetland around the route (France: BD TOPO, RPG; Estonia: ETAK; Spain: SIOSE AR, SIGPAC), by squares of 4 km (Spain 1 km); a server that fails leaves a warning and the squares not there, asked for again by the next Fetch (a build leaves them) |
 | ground_classes | reach, landuse, imagery, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
-| centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
+| centreline | terrain, structures, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
 | tree_heights | terrain, corridor, centreline, junctions | in place of `scenery` where no point cloud covers the stage: trees only, from the country's measured canopy height, else the worldwide estimated one (`process/tree_heights.py`); the same files in `scenery/` |

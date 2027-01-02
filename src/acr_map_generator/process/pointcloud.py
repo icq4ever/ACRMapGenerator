@@ -11,6 +11,7 @@ there is none), <stage>/build/pointcloud/int_<ix>_<iy>.tif + index.json, in the 
 responses are cached in the project's <project>/_cache/lidar/ (core.stage.pointcloud_cache), shared by its stages, so a
 rebuild, or a stage beside it, downloads nothing. What a tile held around an
 earlier line is kept in old_int_<ix>_<iy>.tif (index "kept", for the map only: the build reads "tiles").
+The points of the bridge decks near the route go beside them (bridge_decks.py), for the road's height on a bridge.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from ..core.curve import left_normals, resample
 from ..core.files import beside, read_line
 from ..core.laz import GROUND_CLASSES
 from ..core.stage import Stage, pointcloud_cache
+from .bridge_decks import DECK_CLASS, keep_decks
 from .canopy import covered_along
 from .corridor import kept_tiles, route_tiles
 from .junctions import side_road_points
@@ -154,8 +156,9 @@ def fetch_pointcloud(stage: Stage) -> Path:
         f" and {len(side) * STEP / 1000:.2f} km of side roads"
     )
     cost = {"tiles": 0, "chunks": 0, "cached": 0, "requests": 0, "bytes": 0}
-    xs, ys, ints, dists, sheets = [], [], [], [], []
+    xs, ys, ints, dists, sheets, decks = [], [], [], [], [], []
     if len(near):
+        near_tree = cKDTree(near)
         lo, hi = near.min(axis=0) - BAND, near.max(axis=0) + BAND
         tiles = provider.tiles((lo[0], lo[1], hi[0], hi[1]), cache)
         for k, t in enumerate(tiles, 1):
@@ -168,9 +171,14 @@ def fetch_pointcloud(stage: Stage) -> Path:
                     beside(cache, c["sheet"]["file"]), out_dir
                 )  # beside the index (the map reads it from there)
                 sheets.append(c["sheet"])
+            deck = p.classification == DECK_CLASS
+            if deck.any():
+                xyz = np.column_stack([p.x[deck], p.y[deck], p.z[deck]])
+                d, _ = near_tree.query(xyz[:, :2], distance_upper_bound=BAND)
+                decks.append(xyz[np.isfinite(d)])
             g = np.isin(p.classification, GROUND_CLASSES) & p.last_return
             if g.any():
-                d, _ = cKDTree(near).query(np.column_stack([p.x[g], p.y[g]]), distance_upper_bound=BAND)
+                d, _ = near_tree.query(np.column_stack([p.x[g], p.y[g]]), distance_upper_bound=BAND)
                 k_ = np.isfinite(d)
                 xs.append(p.x[g][k_])
                 ys.append(p.y[g][k_])
@@ -224,6 +232,7 @@ def fetch_pointcloud(stage: Stage) -> Path:
             dst.write(img, 1)
         files.append({"file": f.name, "ix": ix, "iy": iy})
     index = out_dir / "index.json"
+    deck_points = keep_decks(out_dir, np.vstack(decks) if decks else np.empty((0, 3)))
     stats = {
         "res": res,
         "tile_m": TILE,
@@ -232,6 +241,7 @@ def fetch_pointcloud(stage: Stage) -> Path:
         "open_km": round(float(open_.sum() * STEP / 1000), 3),
         "side_km": round(float(len(side) * STEP / 1000), 3),
         "ground_points": int(len(v)),
+        "deck_points": deck_points,
         "intensity_p5_p95": [round(float(q), 1) for q in np.percentile(v, [5, 95])] if len(v) else None,
         **cost,
     }

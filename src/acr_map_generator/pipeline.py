@@ -173,6 +173,22 @@ def _canopy_params(st: Stage) -> dict:
     }
 
 
+def _structures(st: Stage):
+    from .process.road_structures import fetch_structures
+
+    return fetch_structures(st.area)
+
+
+def _structures_params(st: Stage) -> dict:
+    from .process.road_structures import failed
+    from .sources.roads.overpass import STRUCTURES
+
+    out = {k: v for k, v in _area_params("roads")(st).items() if k != "provider_params"} | {"tags": STRUCTURES}
+    if failed(st.area):  # once they come, the centre line is made again
+        out["failed"] = True
+    return out
+
+
 def _side_candidates(st: Stage):
     from .process.junctions import build_side_candidates
 
@@ -480,13 +496,29 @@ SIDE_CODE = _code(
     ROUTE_CODE,
 )
 CENTRELINE_CODE = _code(
-    ("process/centreline.py", "process/road_image.py", "process/imagery.py", "core/road_edges.py"), SIDE_CODE
+    (
+        "process/centreline.py",
+        "process/bridge_decks.py",
+        "process/road_structures.py",
+        "process/road_image.py",
+        "process/imagery.py",
+        "core/road_edges.py",
+    ),
+    SIDE_CODE,
 )
 
 STEPS: list[Step] = [
     # no code= for the shafts filled in it: that would download it again, and the corridor step fills them too
     Step("terrain", (), _area_params("terrain"), _terrain, _layer("terrain"), doc="base DTM for the stage area"),
     Step("roads", (), _area_params("roads"), _fetch("roads"), _layer("roads"), doc="OSM roads for the stage area"),
+    Step(
+        "structures",
+        (),
+        _structures_params,
+        _structures,
+        _layer("structures"),
+        doc="OSM bridges and tunnels for the stage area (a sign that the road is on one, not its height)",
+    ),
     Step(
         "route",
         (),
@@ -548,8 +580,8 @@ STEPS: list[Step] = [
         _pointcloud_params,
         _pointcloud,
         _layer("pointcloud"),
-        code=_code(("process/pointcloud.py", "core/laz.py", "{pointcloud}"), SIDE_CODE),
-        doc="LiDAR ground intensity along the route (where the road shows)",
+        code=_code(("process/pointcloud.py", "process/bridge_decks.py", "core/laz.py", "{pointcloud}"), SIDE_CODE),
+        doc="LiDAR ground intensity along the route (where the road shows), bridge decks",
         optional=lambda st: _provider(st, "pointcloud") is not None,
     ),
     Step(
@@ -612,7 +644,7 @@ STEPS: list[Step] = [
     ),
     Step(
         "centreline",
-        ("terrain", "route", "corridor", "canopy", "pointcloud", "imagery"),
+        ("terrain", "structures", "route", "corridor", "canopy", "pointcloud", "imagery"),
         lambda st: {"edges_from_imagery": st.config.route.edges_from_imagery},
         _centreline,
         _layer("centreline"),
@@ -760,6 +792,7 @@ BY_NAME = {s.name: s for s in STEPS}
 FETCH_STEPS = (
     "terrain",
     "roads",
+    "structures",
     "route",
     "reach",
     "side_candidates",
@@ -840,20 +873,22 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
-# the landuse step's while its provider's server failed: run again, the squares not there are asked for again. Nothing
+# the landuse and structures steps' while their provider's server failed: run again, what is not there is asked for again. Nothing
 # waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a build runs the
 # step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
 SERVER_FAILED = "{failed} failed at the last Fetch"
 
 
 def _waiting(st: Stage, step: Step) -> str | None:
-    """Why a step is out of date only because its server failed (landuse), else None."""
-    if step.name != "landuse":
-        return None
-    from .process.landuse import failed
+    """Why a step is out of date only because its server failed (landuse, structures), else None."""
+    from .process import landuse, road_structures
 
-    down = failed(st.area)
-    return SERVER_FAILED.format(**down) if down else None
+    down = None
+    if step.name == "landuse":
+        down = (landuse.failed(st.area) or {}).get("failed")
+    elif step.name == "structures":
+        down = road_structures.failed(st.area)
+    return SERVER_FAILED.format(failed=down) if down else None
 
 
 def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
@@ -920,7 +955,7 @@ def _closure(targets: list[str] | None) -> list[str]:
 
 def status(stage: Stage | str) -> list[dict]:
     """Per step: name, state (ok / stale / missing / n/a), reason, built_at, seconds; "waiting": True where it is out of
-    date only because its server failed, and the stage goes without (landuse)."""
+    date only because its server failed, and the stage goes without (landuse, structures)."""
     st = _resolve(stage)
     recorded = manifest.load(st.area).get("steps", {})
     # fingerprints as they would be if every step were rebuilt in order from the recorded state

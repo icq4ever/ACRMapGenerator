@@ -39,12 +39,12 @@ The stages owe their ground to these open data sources; thanks to each of them (
 | Copernicus DEM GLO-30 (terrain outside France) | Copernicus WorldDEM-30 licence | free: reproduction, distribution, adaptation; with a stage made from it, the notice "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved" and, in its licence or legal notice, "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30"; no suggestion of endorsement |
 | Canopy Height Maps v2, Meta and World Resources Institute (trees where there is no point cloud) | CC BY 4.0 | free, commercial use allowed; attribute "Canopy Height Maps v2 (CHMv2), Meta and World Resources Institute, 2026. Source imagery © 2016 Vantor" |
 | Copernicus Sentinel-2 (ground colour outside France) | Copernicus Sentinel data terms | free, commercial use allowed; attribute "Contains modified Copernicus Sentinel data" |
-| OpenStreetMap (route finding only) | ODbL 1.0 | attribute "© OpenStreetMap contributors"; OSM-derived *data* must stay ODbL |
+| OpenStreetMap (route finding; where bridges and tunnels are) | ODbL 1.0 | attribute "© OpenStreetMap contributors"; OSM-derived *data* must stay ODbL |
 
 OSM is used to draw the line (the app's Route step follows OSM roads while drawing) and for road names, surfaces and side
 roads; layers derived from OSM are flagged `osm_derived` in the manifest and never exported. The road the game gets
 follows the stage's line: drawn along OSM roads, then refined on the LiDAR terrain, point cloud and aerial imagery;
-its heights and width are measured from LiDAR. A project holds a few OSM-derived things per stage: its line where it
+its heights and width are measured from LiDAR (OSM only tells whether a dip in the terrain is a bridge). A project holds a few OSM-derived things per stage: its line where it
 still follows OSM as drawn and, when the route file has no surface placemarks, the points where the surface changes
 (from OSM `surface` / `highway` tags). These are a handful of facts per stage, which we treat as an
 insubstantial extract under ODbL, not an OSM database (see the OSM Foundation's
