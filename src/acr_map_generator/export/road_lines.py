@@ -8,9 +8,7 @@ Plausible, not surveyed (no open data maps road markings), in the manner of a Sp
   come and go with every bump of a measured edge): dashed (dash_m painted, gap_m not), solid through bends tighter than
   solid_radius_m and SOLID_EXTEND m before and after them (centre "auto"); or dashed, solid or none all along.
 
-The lines are drawn into the terrain mesh (export/terrain_mesh.py RoadLines): ribbon columns along both sides of each
-line, the road triangles between them the road_line material, IR code RoadLine (core/surfaces.py), which drives as
-tarmac and which the builder draws in a paint texture ([textured] ground_look_RoadLine in its visuals.toml).
+The lines are laid on the road as decals (export/road_marks.py).
 """
 
 from __future__ import annotations

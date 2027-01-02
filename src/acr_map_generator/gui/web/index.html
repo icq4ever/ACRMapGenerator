@@ -192,9 +192,12 @@
         </div>
         <p id="terrain-stones-none" class="muted small" hidden data-i18n="terrain.stones.none">No loose stones on this road: gravel and dirt roads have them, and asphalt with an Alsace look.</p>
         <h4 class="terrain-sub" data-i18n="terrain.markings">Road markings</h4>
-        <div id="terrain-paint" class="row tight" data-i18n-title="terrain.paint.title" title="White lines painted on the tarmac (TarmacSmooth) stretches: along both edges, and a centre line where the road is 5 m wide or more, dashed, solid through tight bends ([road_lines] in the stage file for the rest)">
-          <label><input type="checkbox" data-kind="road_lines"> <span data-i18n="terrain.paint.lines">Painted lines</span></label>
+        <div class="row tight" data-i18n-title="terrain.paint.title" title="What is painted on the asphalt, concrete and cobblestones. As in the aerial photos: the real lines, crossings, stop and give-way lines. Automatic: plausible lines placed by rules, without crossings, stop or give-way lines">
+          <label><span data-i18n="terrain.paint.lines">Painted lines</span> <select id="terrain-lines">
+            <option value="photos" data-i18n="terrain.paint.photos">Real, from the aerial photos</option><option value="rules" data-i18n="terrain.paint.rules">Automatic, by rules</option><option value="none" data-i18n="terrain.paint.none">None</option>
+          </select></label>
         </div>
+        <p id="terrain-lines-unread" class="muted small" hidden data-i18n="terrain.paint.unread">The aerial photos of this country cannot be read for lines: they are placed by rules.</p>
         <h4 class="terrain-sub" data-i18n="terrain.ground">Ground look</h4>
         <div id="terrain-ground"></div>
         </div>
@@ -240,23 +243,23 @@
               <label><input type="checkbox" data-table="roadside" data-key="ditch_concrete_hard"> <span data-i18n="terrain.adv.ditchHard">Concrete ditches drive as tarmac</span></label>
             </div>
           </div>
-          <div class="adv-group" data-part="terrain">
+          <div class="adv-group" data-part="terrain"><div id="lines-advanced">
             <div class="adv-head" data-i18n="terrain.paint.lines">Painted lines</div>
             <div class="row tight" data-i18n-title="terrain.adv.centre.title" title="The centre line where the road is wide enough: Auto is dashed, solid through tight bends">
               <span class="adv-label" data-i18n="terrain.adv.centre">Centre line</span><select data-table="road_lines" data-key="centre">
-                <option value="auto" data-i18n="terrain.adv.centre.auto">Auto (solid in bends)</option><option value="dashed" data-i18n="terrain.adv.centre.dashed">Dashed</option><option value="solid" data-i18n="terrain.adv.centre.solid">Solid</option><option value="none" data-i18n="terrain.adv.centre.none">None</option>
+                <option id="lines-auto" value="auto">Auto (solid in bends)</option><option value="dashed" data-i18n="terrain.adv.centre.dashed">Dashed</option><option value="solid" data-i18n="terrain.adv.centre.solid">Solid</option><option value="none" data-i18n="terrain.adv.centre.none">None</option>
               </select>
             </div>
-            <div class="row tight" data-i18n-title="terrain.adv.solidRadius.title" title="Auto: the centre line is solid through bends tighter than this radius, and 30 m either side">
+            <div class="row tight" id="lines-radius" data-i18n-title="terrain.adv.solidRadius.title" title="Auto: the centre line is solid through bends tighter than this radius, and 30 m either side">
               <span class="adv-label" data-i18n="terrain.adv.solidRadius">Solid below radius</span><input type="range" data-table="road_lines" data-key="solid_radius_m" data-unit=" m"><output></output>
             </div>
-            <div class="row tight" data-i18n-title="terrain.adv.centreWidth.title" title="A centre line only where the road is this wide or wider">
+            <div class="row tight" id="lines-width" data-i18n-title="terrain.adv.centreWidth.title" title="A centre line only where the road is this wide or wider">
               <span class="adv-label" data-i18n="terrain.adv.centreWidth">Centre from width</span><input type="range" data-table="road_lines" data-key="centre_min_width_m" data-unit=" m"><output></output>
             </div>
-            <div class="row tight" data-i18n-title="terrain.adv.edges.title" title="A continuous line along each edge, broken where a side road leaves">
+            <div class="row tight" data-i18n-title="terrain.adv.edges.title" title="The lines along the edges: as in the photos, or, placed by rules, a continuous one broken where a side road leaves">
               <label><input type="checkbox" data-table="road_lines" data-key="edges"> <span data-i18n="terrain.adv.edges">Edge lines</span></label>
             </div>
-          </div>
+          </div></div>
           <div class="adv-group" data-part="props">
             <div class="adv-head" data-i18n="terrain.adv.guardrails">Guardrails</div>
             <div class="row tight" data-i18n-title="terrain.adv.bendRadius.title" title="Guardrails also on the outside of bends tighter than this radius (Off: no such rule)">

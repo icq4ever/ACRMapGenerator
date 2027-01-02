@@ -669,6 +669,10 @@ relief_mic_normal_texture = "T_DampMoldyConcreteUgfldhalw_N"
 # fork extension (RoadSoil.cs): the gravel road the dirt roads are copies of, and what it has in its three layers
 soil_mic_template = "/Game/Environments/GreeceS3Elatia/GravelMaterial/MI_ElatiaGravel1"
 soil_mic_textures = ["/Game/Environments/GreeceShared/GravelTextures/T_DirtGround_01_BC", "/Game/Environments/GreeceShared/TerrainTextures/T_PebblesSoilGrit_BC", "/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_01_BC"]
+# fork extension (RoadMarks.cs): the game's own road markings (a deferred decal, parent M_MasterDecals), copied with a Stage IR's
+# paint in place of its colour and opacity texture, and flat maps in place of its _L and _N
+road_marks_mic_template = "/Game/Environments/AlsaceS4Saverne/DecalMaterialInstances/MI_Roadmarkings1"
+road_marks_mic_textures = ["/Game/Environments/AlsaceShared/DecalTextures/T_Roadmarks1_C", "/Game/Environments/AlsaceShared/DecalTextures/T_Roadmarks1_L", "/Game/Environments/AlsaceShared/DecalTextures/T_Roadmarks1_N"]
 # fork extension (RoadEdges.cs): the game's edge material copied with two textures changed (Dr2Materials.EdgeMic). The trim
 # texture is the one worn into; the spare is a terrain layer the material carries but has switched off (EnableMaterial1)
 edge_mic_template = "/Game/Environments/AlsaceS4Saverne/AsphaltMaterial/MI_SaverneAsphalt2SideFirstChildInner"

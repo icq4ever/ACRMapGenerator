@@ -177,6 +177,8 @@ function Build-PortedStage($s, [string]$legacy, [string]$vanillaGame, [string]$a
         # fork extension: a dirt road's material is a copy of one of the game's gravel roads (RoadSoil.cs)
         $looks = @($s.VisualStyle) + @([string]$s.VisualStyles -split '[,=]') + @($irJson.surface_segments | ForEach-Object { $_.style })
         if (@(Get-SoilStyles $root | Where-Object { $_ -in $looks })) { Confirm-ReliefTemplate $stageLegacy $Retoc $paks 'soil_mic_template' }
+        # fork extension: the painted lines' material is a copy of the game's road markings (RoadMarks.cs)
+        if ($irJson.road_marks) { Confirm-ReliefTemplate $stageLegacy $Retoc $paks 'road_marks_mic_template' }
         # fork extension: the edge posts (white posts along both road edges, a check of the road's width) only when the
         # spec asks for them (gen-ir-spec.ps1 -EdgePosts); they stand at the gate edges, not where the real road has posts
         if (-not $s.EdgePosts) { $sbArgs += @('--visuals-edge-posts', '0') }

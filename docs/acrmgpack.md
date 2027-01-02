@@ -338,7 +338,7 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 |---|---|
 | `.json` | parses as UTF-8 JSON |
 | `.glb` | glTF 2.0 binary with its buffers inside: no `uri` |
-| `.dds` | BC1 (`DXT1`), the only format a Stage IR has; the size fits its width, height and mip levels |
+| `.dds` | BC1 (`DXT1`), or BC3 (`DXT5`: `render/road_marks.dds`, which has an alpha); the size fits its width, height and mip levels |
 | `.png` | decodes; 8192 pixels a side at most |
 | `preview/logo.png`, `preview/tile.jpg` | PNG, JPEG; 1 MB and 2048 pixels a side at most. The only files in `preview/`, and the only `.jpg` |
 | `CREDITS.md` | UTF-8 text, 256 KB at most; every stage has one |

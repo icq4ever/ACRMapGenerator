@@ -127,6 +127,25 @@ internal static partial class StageSelfTest
         else Console.WriteLine($"SKIP road looks: no {missing} in {root}");
     }
 
+    /// The painted lines' material (RoadMarks.cs), with --visuals <config/visuals.toml>: the game's template with our three
+    /// textures and none of its own.
+    static void RoadMarksTest(string root, Options o, Action<bool, string> check)
+    {
+        if (o.Named.GetValueOrDefault("visuals") is not { } visuals) return;
+        var cfg = Toml.Load(visuals); var tpl = cfg.Str("dr2_textures", "road_marks_mic_template");
+        if (!File.Exists(Path.Combine(root, "acr", "Content", tpl["/Game/".Length..] + ".uasset"))) { Console.WriteLine($"SKIP painted lines: no {tpl} in {root}"); return; }
+        var tmp = Directory.CreateTempSubdirectory("acr-ref-marks-").FullName;
+        try
+        {
+            const string at = "/Game/AcrMg/SelfTest";
+            var path = new Dr2Materials(cfg, tmp, root, tmp, at).MarksMic("road_marks", at + "/Tex/T_road_marks");
+            var pkg = new LegacyPackage(Path.Combine(tmp, "acr", "Content", path["/Game/".Length..] + ".uasset"));
+            var textures = Enumerable.Range(0, pkg.ImportCount).Where(i => pkg.ImportClassName(i) == "Texture2D").Select(i => pkg.ImportName(-pkg.ImportOuter(i) - 1)).ToList();
+            check(pkg.PackageName == path && textures.Count == 3 && textures.All(t => t.StartsWith(at + "/Tex/")), $"painted lines: a copy of {tpl} with {string.Join(", ", textures)}");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
     /// Another region's dust and tyre marks put into the host's level (WheelEffects.cs); without the level (a root of the four
     /// packages above only) nothing to do.
     static void WheelEffectsTest(string root, string usmap, Action<bool, string> check)

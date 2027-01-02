@@ -121,6 +121,7 @@
   "route.site.beside": "à côté de la route",
   "route.site.search": "Chercher sur le site",
   "route.site.searchPart": "Chercher sur le site ({{n}} sur {{total}})",
+  "route.roadPhotos.failed": "Il manque des photos aériennes de la route : {{server}} a échoué au dernier Fetch. À ces endroits, les lignes peintes sont placées selon les règles ; Fetch redemande les photos.",
   "route.landuse.failed": "L'occupation du sol (champs, prairies, forêt) n'est pas complète : {{server}} a échoué au dernier Fetch. Tout le reste est là.",
   "route.landuse.again": "Il répond, mais a encore échoué à ce Fetch : l'application le proposera de nouveau dans un jour.",
   "route.landuse.answers": "Il répond de nouveau : Fetch télécharge le reste.",

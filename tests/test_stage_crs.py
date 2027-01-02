@@ -133,6 +133,7 @@ KEPT = {
     "canopy": ("canopy", "tile_3_18.tif"),
     "pointcloud": ("pointcloud", "old_int_3_18.tif"),
     "imagery": ("imagery", "ign_bdortho/low_3_18.jpg"),
+    "road_photos": ("road_photos", "ign_bdortho/road_3_18.jpg"),
     "landuse": ("landuse", "ign_bdtopo_rpg/sq_0_1.json"),
     "scenery": ("scenery", "lc_esa_0.5_256_16_3_18.tif"),
 }

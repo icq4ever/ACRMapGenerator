@@ -256,6 +256,8 @@ async function show(keys, drive = null, now = false) {
       status("map.v3.terrainError", { error: e.message });
       if (scs.length === 1) return;
     }
+    if (sc.road_marks) await addRoadMarks(sc.road_marks, groups[i], loader);
+    if (run !== v3.loading) return;
   }
   for (let i = 0; i < scs.length; i++) {
     if (!scs[i].roadside) continue;
@@ -296,6 +298,25 @@ async function show(keys, drive = null, now = false) {
   v3.groundsReady = run;
   applyGround();
   gameScenery();
+}
+
+// the painted lines: thin meshes just above the road, in the paint the game gets too (its alpha: what is left of it)
+async function addRoadMarks({ file, picture }, group, loader) {
+  try {
+    const [gl, map] = await Promise.all([loader.loadAsync(file), new THREE.TextureLoader().loadAsync(picture)]);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapT = THREE.RepeatWrapping;
+    map.flipY = false;
+    map.anisotropy = v3.renderer.capabilities.getMaxAnisotropy();
+    for (const o of meshesOf(gl.scene)) {
+      o.material = new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+      o.receiveShadow = true;
+      inPieces(o);
+    }
+    group.add(gl.scene);
+  } catch (e) {
+    console.warn(e); // the road without its lines
+  }
 }
 
 function clear() {

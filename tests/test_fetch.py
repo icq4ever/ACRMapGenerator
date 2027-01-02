@@ -3,6 +3,7 @@
 import json
 
 from acr_map_generator import builds, pipeline
+from acr_map_generator.builds import map_views
 from acr_map_generator.core import route_store
 from acr_map_generator.core.stage import load_stage
 
@@ -38,6 +39,26 @@ def test_fetch_view_none_then_current_then_the_stretch_moved(example_location, m
     v = builds.fetch_view("x_t", moved)
     assert v["state"] == "update" and v["missing"]
     assert all(len(seg) > 1 for seg in v["missing"])
+
+
+def test_the_road_photos_a_server_left_out_can_be_fetched_again(example_location, monkeypatch):
+    folder = example_location("ss1")
+    line = route_store.read_line(folder)
+    st = load_stage("x_t")
+    reach = st.area.kind_dir("reach") / "reach.geojson"
+    coords = [list(p) for p in st.reach]
+    reach.write_text(json.dumps({"features": [{"geometry": {"coordinates": coords}}]}), encoding="utf-8")
+    rows = [
+        {"step": n, "state": "stale", "waiting": True} if n == "road_photos" else {"step": n, "state": "ok"}
+        for n in pipeline.FETCH_STEPS
+    ]
+    monkeypatch.setattr(pipeline, "status", lambda s: rows)
+    v = builds.fetch_view("x_t", line)
+    assert (v["state"], v["todo"], v["can_fetch"]) == ("current", [], True) and v["road_photos_failed"]["title"]
+    # not while the same server is known to be down: the Fetch would ask it for the imagery first
+    monkeypatch.setattr(map_views, "_imagery_fallback_view", lambda st: {"failed": "ign_bdortho", "made": "sentinel2"})
+    v = builds.fetch_view("x_t", line)
+    assert v["state"] == "current" and "can_fetch" not in v and "road_photos_failed" not in v
 
 
 def test_fetch_runs_the_data_steps_and_the_centre_line_only():

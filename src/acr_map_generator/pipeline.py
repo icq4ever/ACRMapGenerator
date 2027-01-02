@@ -422,6 +422,37 @@ def _stage_ir(st: Stage):
     return export_all(st)
 
 
+def _reads_lines(st: Stage) -> bool:
+    from .process.road_photos import wanted
+
+    return wanted(st)
+
+
+def _road_photos(st: Stage):
+    from .process.road_photos import fetch
+
+    return fetch(st)
+
+
+def _road_marks(st: Stage):
+    from .process.road_paint import read_paint
+
+    return read_paint(st)
+
+
+def _road_marks_params(st: Stage) -> dict:
+    """The road the lines are read on, and which photos of it are there (some may have failed)."""
+    from .core.road_edges import read_edges
+    from .process.road_photos import tiles
+
+    return {
+        "edges": read_edges(st.path),
+        "surface": st.config.route.surface,
+        "surfaces": [x.model_dump() for x in st.config.route.surfaces],
+        "photos": tiles(st.area),
+    }
+
+
 def _stage_ir_outputs(st: Stage) -> list[Path | None]:
     irc = st.config.export.stage_ir
     return [ir_dir(st, irc.variant_id(v)) / "stage.json" for v in irc.variants] if irc else []
@@ -620,6 +651,38 @@ STEPS: list[Step] = [
         doc="the road's centre line (the stage's line): width, profile, LiDAR suggestion",
     ),
     Step(
+        "road_photos",
+        ("reach", "junctions"),
+        lambda st: {"provider": _provider(st, "imagery"), "index": "wanted"},
+        _road_photos,
+        lambda st: [manifest.layer_path(st.area, "road_photos")],
+        source=("road_photos", "imagery"),
+        doc="aerial photos of the road at 20 cm, where the painted lines are read ([road_lines] from_photos)",
+        optional=_reads_lines,
+    ),
+    Step(
+        "road_marks",
+        ("roads", "junctions", "surface", "centreline", "road_photos"),
+        _road_marks_params,
+        _road_marks,
+        lambda st: [st.area.data_dir / "road_marks" / "marks.json"],
+        code=_code(
+            (
+                "process/road_paint.py",
+                "process/paint_road.py",
+                "process/paint_lines.py",
+                "process/paint_crossings.py",
+                "process/paint_islands.py",
+                "process/paint_junctions.py",
+                "process/road_photos.py",
+                "process/surface.py",
+            ),
+            CENTRELINE_CODE,
+        ),
+        doc="the painted lines read in the aerial photos: centre and edge lines, crossings, stop and give-way lines",
+        optional=_reads_lines,
+    ),
+    Step(
         "scenery",
         ("centreline", "junctions"),  # reads the point cloud itself ({pointcloud}), not the pointcloud step's output
         _scenery_params,
@@ -679,9 +742,10 @@ STEPS: list[Step] = [
             "centreline",
             "surface",
             "junctions",
+            "road_marks",
             "scenery",
             "tree_heights",
-        ),  # fmt: skip
+        ),
         lambda st: {
             **_stage_params(st),
             "links": [x.model_dump() for x in st.config.links],
@@ -718,6 +782,8 @@ STEPS: list[Step] = [
                 "export/pebbles.py",
                 "export/ir_objects.py",
                 "export/road_lines.py",
+                "export/road_marks.py",
+                "process/road_photos.py",
                 "export/scenery.py",
                 "export/facades.py",
                 "process/scenery.py",
@@ -772,6 +838,7 @@ FETCH_STEPS = (
     "landuse",
     "ground_classes",
     "centreline",
+    "road_photos",
     "scenery",
     "tree_heights",
 )
@@ -840,19 +907,18 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
-# the landuse step's while its provider's server failed: run again, the squares not there are asked for again. Nothing
+# the landuse and road_photos steps' while their server failed: run again, what is not there is asked for again. Nothing
 # waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a build runs the
 # step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
 SERVER_FAILED = "{failed} failed at the last Fetch"
 
 
 def _waiting(st: Stage, step: Step) -> str | None:
-    """Why a step is out of date only because its server failed (landuse), else None."""
-    if step.name != "landuse":
-        return None
-    from .process.landuse import failed
+    """Why a step is out of date only because its server failed (landuse, road_photos), else None."""
+    from .process import landuse, road_photos
 
-    down = failed(st.area)
+    failed = {"landuse": landuse.failed, "road_photos": road_photos.failed}.get(step.name)
+    down = failed(st.area) if failed else None
     return SERVER_FAILED.format(**down) if down else None
 
 
@@ -885,6 +951,7 @@ KEPT_BY_PLACE = {
     "corridor": ("terrain_fine", ("*tile_*.tif",)),
     "pointcloud": ("pointcloud", ("int_*.tif", "old_int_*.tif")),
     "imagery": ("imagery", ("*/*.jpg",)),
+    "road_photos": ("road_photos", ("*/*.jpg",)),
     "landuse": ("landuse", ("*/sq_*.json",)),
     "scenery": ("scenery", ("lc_*.tif",)),
     "tree_heights": ("scenery", ("h_*.tif",)),
@@ -920,7 +987,7 @@ def _closure(targets: list[str] | None) -> list[str]:
 
 def status(stage: Stage | str) -> list[dict]:
     """Per step: name, state (ok / stale / missing / n/a), reason, built_at, seconds; "waiting": True where it is out of
-    date only because its server failed, and the stage goes without (landuse)."""
+    date only because its server failed, and the stage goes without (landuse, road_photos)."""
     st = _resolve(stage)
     recorded = manifest.load(st.area).get("steps", {})
     # fingerprints as they would be if every step were rebuilt in order from the recorded state

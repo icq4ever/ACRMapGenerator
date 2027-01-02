@@ -121,6 +121,7 @@
   "route.site.beside": "도로 옆",
   "route.site.search": "사이트에서 찾기",
   "route.site.searchPart": "사이트에서 찾기 ({{n}}/{{total}})",
+  "route.roadPhotos.failed": "도로 항공사진 일부가 없습니다: 마지막 Fetch 때 {{server}}에서 받지 못했습니다. 그 구간의 차선은 규칙에 따라 배치하며, Fetch하면 사진을 다시 요청합니다.",
   "route.landuse.failed": "토지 피복(밭, 초지, 숲)이 빠졌거나 일부만 있습니다: 마지막 Fetch 때 {{server}}에서 받지 못했습니다. 나머지는 다 있습니다.",
   "route.landuse.again": "응답은 하지만 그 Fetch에서 또 실패했습니다: 하루 뒤에 앱이 Fetch를 다시 권합니다.",
   "route.landuse.answers": "지금은 응답합니다: Fetch로 나머지를 받습니다.",

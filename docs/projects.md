@@ -89,6 +89,7 @@ ACR Map Generator/              the work folder
           canopy/ pointcloud/ imagery/  canopy height, LiDAR ground intensity (read from the project's _cache/lidar/), aerial imagery
           landuse/ ground_classes/      the land use outlines (where the country's map is read: France, Estonia, Spain); the ground's classes
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
+          road_photos/ road_marks/      the aerial photos of the road at 20 cm (where there are any), the painted lines read in them
           scenery/                      the trees and buildings found in the point cloud, or the trees from a map of heights ([scenery] on)
           surface/ package/             Build: the road surface as an area; the stage package (optional)
           viewer/ import/               pictures for the app's map, what the 3D view reads of a build

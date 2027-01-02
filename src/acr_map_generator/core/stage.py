@@ -516,6 +516,9 @@ class RoadLinesConfig(_Strict):
     through tight bends (auto). Drawn by the builder in a paint texture; they drive as tarmac."""
 
     enabled: bool = True
+    # the real lines, read in the aerial photos where they are sharp enough (process/road_paint.py): `edges` and `centre`
+    # then leave some out, the keys after them serve the rules' lines only
+    from_photos: bool = True
     edges: bool = True  # along both edges, edge_inset_m in from them
     centre: Literal["auto", "dashed", "solid", "none"] = "auto"  # auto: dashed, solid through bends (solid_radius_m)
     centre_min_width_m: float = Field(default=5.0, gt=0)  # a centre line only where the road is this wide or wider
@@ -1253,7 +1256,7 @@ ADVANCED = {
         "edge_strip_m",
         "loose_stones_pct",
     ),
-    "road_lines": ("edges", "centre", "centre_min_width_m", "solid_radius_m"),
+    "road_lines": ("from_photos", "edges", "centre", "centre_min_width_m", "solid_radius_m"),
 }
 ADVANCED_DEFAULTS = {t: {k: ADVANCED_MODELS[t].model_fields[k].default for k in keys} for t, keys in ADVANCED.items()}
 # the Terrain step's sliders among them: (min, max, step), within the model's bounds and around its default
@@ -1935,6 +1938,12 @@ def load_stage(name: str) -> Stage:
     from .route_store import read_line
 
     line = tuple(read_line(path.parent))
+    area, reach = area_of(sid, path, cfg, line)
+    return Stage(name=sid, config=cfg, area=area, path=path, line=line, reach=tuple(reach))
+
+
+def area_of(sid: str, path: Path, cfg: StageConfig, line) -> tuple[Area, list[tuple[float, float]]]:
+    """(the area its data is fetched for, the line to fetch around) of the stage whose file is at `path`."""
     t = cfg.terrain
     if t.crs is None:
         from .crs import stage_crs
@@ -1959,7 +1968,7 @@ def load_stage(name: str) -> Stage:
         sources=dict(t.sources),
         root=build_dir(path),
     )
-    return Stage(name=sid, config=cfg, area=area, path=path, line=line, reach=tuple(reach))
+    return area, reach
 
 
 REACH_M = 10.0  # m: a line that stays this close to the one the data was fetched around fetches nothing again

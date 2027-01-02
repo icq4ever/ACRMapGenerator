@@ -284,6 +284,24 @@ y counted from the bottom, `nrw` for zooms counted from 5, `wms` with its `layer
 the attribution), run `uv run --with shapely python scripts/make_borders.py` for its border (a state: `region`,
 ISO 3166-2), and add it to the table here.
 
+### Painted lines
+
+Reading the road's painted lines ([stage-format.md](stage-format.md), `[road_lines] from_photos`) needs photos of 25 cm
+per pixel or finer (`process/road_photos.py`, `MAX_RES`; the search was set at 20 cm) and the country's own rules for its
+paint (colour, length and beat of the dashes: `READ` lists the sources whose rules the search knows). The road has to be
+paved, and side roads to be in OpenStreetMap. Trees, shadows and a photo that is off the road's line cost lines.
+
+| Area | Photos | Lines read |
+|---|---|---|
+| France incl. Corsica | 20 cm | yes; tried on two stages |
+| La Réunion | 20 cm | yes; not tried |
+| Switzerland | 10 cm | no: its rules are to be added |
+| Spain, Czechia, Québec | 25 cm | no: their rules are to be added, and the photos are at the limit |
+| Austria, Estonia, Japan, USA | 30 cm and coarser | no: too coarse |
+| elsewhere | 10 m | no: satellite imagery |
+
+Where they are not read, the lines are placed by the rules.
+
 ## Land cover
 
 What the ground beside the road is comes from a country's own maps, as outlines (kind `landuse`). Today France, Estonia and

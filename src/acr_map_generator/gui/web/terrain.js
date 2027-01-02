@@ -306,7 +306,6 @@ terrain.render = function (fit = false) {
   const look = terrain.look;
   $("terrain-controls").hidden = false;
   terrain.renderSurfaces();
-  for (const b of document.querySelectorAll("#terrain-paint input")) b.checked = !!look[b.dataset.kind];
   terrain.renderAdvanced(look);
   const built = v && v.built;
   const meta = [];
@@ -1348,7 +1347,28 @@ async function terrainSendLook(change, o) {
 }
 $("terrain-surf-detect").onclick = () => terrain.detect();
 $("terrain-surf-add").onclick = () => terrain.startCut();
-for (const b of document.querySelectorAll("#terrain-paint input")) b.onchange = () => terrainSetLook({ [b.dataset.kind]: b.checked });
+
+// --- the painted lines: one list over [road_lines] enabled and from_photos ---
+// where the photos cannot be read (look.lines_read) the lines are the rules'; what the stage file says is kept
+terrain.renderLines = function (look) {
+  const list = $("terrain-lines");
+  const cfg = (look.advanced || {}).road_lines || {};
+  const unread = look.lines_read === false;
+  list.querySelector('[value="photos"]').disabled = unread;
+  list.value = !look.road_lines ? "none" : cfg.from_photos && !unread ? "photos" : "rules";
+  $("terrain-lines-unread").hidden = !unread || !look.road_lines;
+  // the advanced settings that do something: the rules' own only where a line is the rules'
+  const photos = list.value === "photos";
+  $("lines-advanced").hidden = list.value === "none";
+  $("lines-radius").hidden = photos;
+  $("lines-width").hidden = photos && !["dashed", "solid"].includes(cfg.centre);
+  $("lines-auto").textContent = t(photos ? "terrain.adv.centre.asRead" : "terrain.adv.centre.auto");
+};
+$("terrain-lines").onchange = () => {
+  const v = $("terrain-lines").value;
+  const read = (terrain.look || {}).lines_read !== false;
+  terrainSetLook({ road_lines: v !== "none", ...(v !== "none" && read ? { advanced: { road_lines: { from_photos: v === "photos" } } } : {}) });
+};
 
 // --- advanced settings: [roadside] and [road_lines] keys beyond the kinds (core.stage.ADVANCED), each into the stage
 // file at once (set_look advanced: {table: {key: value}}; Defaults: every one null, taken out of the file) ---
@@ -1371,6 +1391,7 @@ terrain.renderAdvanced = function (look) {
     else if (v !== undefined) i.value = v;
     terrain.advancedShown(i);
   }
+  terrain.renderLines(look);
 };
 for (const i of ADVANCED_INPUTS()) {
   const value = () => (i.type === "checkbox" ? i.checked : i.type === "range" ? Number(i.value) : i.value);

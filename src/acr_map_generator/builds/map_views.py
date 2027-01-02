@@ -793,9 +793,13 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
     "made", "title", "res"}). Fetching it again is something to do only once that server answers again: `answers`
     (provider id -> True / False, what the app found); not known or False: the imagery is not counted to fetch.
     `landuse_failed`: the same for the land use, where its server failed ({"failed", "title"}): the stage goes without it
-    meanwhile. With "again" (process/landuse.failed) it is not counted to fetch, whatever the server answers."""
+    meanwhile. With "again" (process/landuse.failed) it is not counted to fetch, whatever the server answers.
+    `road_photos_failed` ({"title"}): some photos of the road are missing because their server failed (not said
+    beside `imagery_fallback`, the same server's).
+    `can_fetch`: a Fetch gets something the stage goes without meanwhile, though the state is current."""
     from scipy.spatial import cKDTree
 
+    from ..core import registry
     from ..core import stage as stage_mod
 
     never = [
@@ -850,13 +854,19 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
         fb["answers"] = (answers or {}).get(fb["failed"])
         if not fb["answers"]:
             todo.remove("imagery")
-    down = _landuse_failed_view(st) if any(r.get("waiting") for r in steps) else None
+    waiting = {r["step"] for r in steps if r.get("waiting")}
+    more = waiting & {"road_photos"}  # the next Fetch gets them, no reason for one
+    todo = [k for k in todo if k not in more]
+    down = _landuse_failed_view(st) if "landuse" in waiting else None
     if down:
         down["answers"] = (answers or {}).get(down["failed"])
         if not down["answers"] or down.get("again"):
             todo.remove("landuse")
     state = "update" if missing or todo else "current"
     out = {"state": state, "missing": missing, "todo": todo, "steps": steps, "have": have, "none": none}
+    if more and not fb:  # the imagery's server is theirs: while it is down, no Fetch for them
+        out["can_fetch"] = True
+        out["road_photos_failed"] = {"title": registry.select("imagery", st.area).info.title}
     if fb:
         out["imagery_fallback"] = fb
     if down:
