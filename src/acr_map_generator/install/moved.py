@@ -31,7 +31,7 @@ def _files(acr: str, folder: Path) -> list[Path]:
 def bring_along(old: Path | None, new: Path, game: Path | None) -> list[str]:
     """Give the new work folder what the old one has of each stage that is in the game: its spec, its container, what it
     was built from, what the menu takes of it, and the install record. The old folder stays as it is. The ACR ids."""
-    if old is None or game is None or not old.is_dir() or old.resolve() == new.resolve():
+    if old is None or game is None or not folders.state_path(old).is_file() or old.resolve() == new.resolve():
         return []
     mods = folders.mods_dir(game)
     with lock.held(old), lock.held(new) if new.is_dir() else contextlib.nullcontext():

@@ -25,8 +25,9 @@ together.
 1. **Run the installer.** It installs for you only, with no administrator rights, in
    `%LOCALAPPDATA%\Programs\ACR Map Generator`. Windows SmartScreen may warn that the publisher is unknown (the
    installer is not signed): More info, Run anyway.
-2. **Open the app, then Settings** (top right) and check the folders. The **builder work folder** must be chosen
-   before you put stages in the game, **on the same drive as the game**.
+2. **Open the app, then Settings** (top right) and check the folders. The **builder work folder** has a default
+   when the game is on the same drive as the app's data (usually `C:`). With the game on another drive, choose one **on
+   that drive** before you put stages in the game.
 3. **To put stages in the game** (step 8, Install), your PC also needs PowerShell 7 (free). The installer's last page
    links it, and Install says when it is missing.
 

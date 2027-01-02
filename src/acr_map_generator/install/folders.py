@@ -1,9 +1,10 @@
-"""Where the builder's things are: the game's folder, the builder's work folder (chosen in Settings) and the specs,
+"""Where the builder's things are: the game's folder, the builder's work folder and the specs,
 containers and state in it, the game's ~mods."""
 
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from ..core import paths
@@ -26,12 +27,24 @@ def game_dir() -> Path | None:
 WORK_NOT_CHOSEN = "the builder's work folder is not chosen: choose one on the game's drive in Settings"
 
 
+def default_work_dir() -> Path:
+    """builder/ in the app data (paths.app_data_dir): the system's place for it, away from the user's projects."""
+    return paths.app_data_dir() / "builder"
+
+
 def work_dir() -> Path | None:
-    """The builder's work folder: the one chosen in Settings, else ACRXS_WORK; None until one is chosen. There is no
-    default: it holds several GB and must be on the game's drive, and the app's own folder is read only (the next
-    version replaces it)."""
+    """The builder's work folder: the one chosen in Settings, else ACRXS_WORK, else the default when it is on the
+    game's drive, as the builder needs. None when it is not, or while the game is not found: the user chooses one. A
+    default that the builder has worked in stays, wherever the game is now: what it installed is still told, and
+    work_problem says what is wrong."""
     chosen = paths.load_settings().get("builder_work") or os.environ.get("ACRXS_WORK")
-    return Path(chosen) if chosen else None
+    if chosen:
+        return Path(chosen)
+    default = default_work_dir()
+    if (default / "acr").is_dir():
+        return default
+    game = game_dir()
+    return default if game is not None and same_drive(default, game) else None
 
 
 def in_app_folder(folder: Path) -> bool:
@@ -69,7 +82,16 @@ def require_work() -> Path:
 
 
 def same_drive(a: Path, b: Path) -> bool:
-    return Path(a).resolve().drive.lower() == Path(b).resolve().drive.lower()
+    """Whether files can be hard-linked between the two folders, made already or not."""
+    a, b = Path(a).resolve(), Path(b).resolve()
+    if sys.platform == "win32":
+        return a.drive.lower() == b.drive.lower()
+    return _device(a) == _device(b)
+
+
+def _device(path: Path) -> int:
+    """The file system the folder is on, or will be: that of the nearest folder there is."""
+    return next(p for p in (path, *path.parents) if p.exists()).stat().st_dev
 
 
 def specs_dir(work: Path | None = None) -> Path:

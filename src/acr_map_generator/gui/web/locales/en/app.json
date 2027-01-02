@@ -63,7 +63,7 @@
   "common.close": "Close",
   "settings.workFolder.help": "Projects are kept in its <b>Projects</b> folder: new projects go there, and the projects in it are listed. Changing the work folder moves or copies the projects into the new one's Projects folder (you choose).",
   "settings.game.help": "The game's folder (the one with <b>acr</b> in it): 8 · Install puts the stages in its mods folder, and the co-driver's voice is read from it. Default: found in the Steam libraries.",
-  "settings.builderFolder.help": "Where the builder keeps its tools, the game's mappings and the stages it builds (several GB). 8 · Install needs one: choose it <b>on the game's drive</b> (the builder hard-links the game's files), outside the app's folder. Changing it leaves the old one as it is.",
+  "settings.builderFolder.help": "Where the builder keeps its tools, the game's mappings and the stages it builds (several GB). It must be <b>on the game's drive</b> (the builder hard-links the game's files), outside the app's folder. Default: in the app's data folder, when that is on the game's drive; else choose one before 8 · Install. Changing it leaves the old one as it is.",
   "settings.updates.help": "The app asks GitHub for the latest release and shows a link to it at the top when it is newer. Nothing is downloaded or installed, and nothing about you or your projects is sent.",
   "settings.lidar.help": "The classified point cloud, downloaded for the trees, buildings and the road's surface (shared by the project's stages; often hundreds of MB). What was found in it stays, so the stages still build without it; it is downloaded again only when they must be found again (other choices for them, or a new line).",
   "about.madeBy": "Made by",

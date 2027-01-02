@@ -15,8 +15,9 @@ with PowerShell 7, as README.md "Building into ACR" does by hand:
 
 Uninstall takes the stage's spec and container away and installs the rest again (none left: -Uninstall).
 
-The builder's work folder (Settings, else ACRXS_WORK) is the user's to choose, with no default: it must be on the game's
-drive (the builder hard-links the game's files) and outside the app's own folder, which is read only. It holds
+The builder's work folder (Settings, else ACRXS_WORK, else builder/ in the app data) must be on the game's drive (the
+builder hard-links the game's files), so with the game on another drive than the app data the user chooses one; and
+outside the app's own folder, which is read only. It holds
 retoc and acr-mappings (work/bin/bin), the usmap of the game's build (work/mappings) and the host level extracted from
 the game (work/acr/legacy-vanilla); `requirements` checks them, and the app can make the last two (`fix_job`).
 
