@@ -118,9 +118,12 @@ def test_what_is_kept_follows_a_change(project):
 
 
 def test_a_renamed_stage_keeps_it_and_a_deleted_one_leaves_nothing(project, monkeypatch):
-    import send2trash
+    import sys
+    import types
 
-    monkeypatch.setattr(send2trash, "send2trash", lambda p: shutil.rmtree(p))
+    bin_ = types.ModuleType("send2trash")  # the GUI's dependency, not installed for the tests
+    bin_.send2trash = shutil.rmtree
+    monkeypatch.setitem(sys.modules, "send2trash", bin_)
     for stage in ("ss1", "ss3"):
         _change(project, lambda doc: doc["features"].append(ISLAND), stage)
     s = _session(project)
