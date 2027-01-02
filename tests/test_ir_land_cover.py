@@ -86,6 +86,33 @@ def test_the_map_lies_where_the_ground_does(stage, use, tmp_path):  # noqa: F811
     assert set(said["area_m2"]) == {"crop", "forest", "yard"}
 
 
+def test_the_roads_own_tarmac_is_no_town(stage, use, tmp_path, monkeypatch):  # noqa: F811
+    class Road:  # the main road (E 1000 to 1006), a metre wider than it is drawn
+        def at(self, x, y):
+            x, y = np.broadcast_arrays(x, y)
+            return np.where((x > 999) & (x < 1007), registry.SEALED, 0).astype(np.uint8)
+
+    monkeypatch.setattr(gc.groundcover, "load", lambda area: Road())
+    _made(stage, LAND, use)
+    lc.write_land_cover(stage.area, tmp_path, OX, OY, POS, TRI)
+    _, at = _reader(tmp_path)
+    assert at(999.5, 1050) == at(1006.5, 930) == ""
+
+
+def test_a_towns_ground_goes_up_to_the_road(stage, use, tmp_path, monkeypatch):  # noqa: F811
+    class Town:
+        def at(self, x, y):
+            x, y = np.broadcast_arrays(x, y)
+            return np.where(x < 1100, registry.SEALED, 0).astype(np.uint8)
+
+    monkeypatch.setattr(gc.groundcover, "load", lambda area: Town())
+    _made(stage, {"wood": ("forest", _area(1003, 1000, 1300, 1100))}, use)
+    lc.write_land_cover(stage.area, tmp_path, OX, OY, POS, TRI)
+    _, at = _reader(tmp_path)
+    assert at(980, 1050) == at(998.5, 1050) == at(1007.5, 900) == "sealed"
+    assert at(1007.5, 1050) == "" and at(1009.5, 1050) == "forest"
+
+
 def test_broadleaf_woods_have_the_floor_of_the_mixed(stage, use, tmp_path):  # noqa: F811
     land = LAND | {"wood": ("forest_broadleaf", LAND["wood"][1])}
     _made(stage, land, use)

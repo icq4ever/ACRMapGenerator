@@ -1,5 +1,6 @@
 import json
 import tomllib
+from collections import defaultdict
 
 import numpy as np
 import pytest
@@ -827,6 +828,7 @@ def test_road_and_roadside_choices_before_and_after_the_stage_file(tmp_path, mon
         "ditches": False,
         "walls": False,
         "rockfaces": False,
+        "pavements": False,
         "road_lines": True,
         "advanced": stage_mod.ADVANCED_DEFAULTS,
         "file": False,
@@ -857,6 +859,7 @@ def test_road_and_roadside_choices_before_and_after_the_stage_file(tmp_path, mon
         "ditches": False,
         "walls": False,
         "rockfaces": False,
+        "pavements": False,
         "guardrail_sea": False,
         "ditch_finish": "earth",
     }
@@ -931,6 +934,8 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         "barbed_wire": 0,
         "safety_net": 0,
         "concrete_block": 0,
+        "pavement": 0,
+        "dropped_kerb": 0,
     }
     assert s.looks()["SS1 Test"]["placed"] == placed  # Build's panel says so
     raw = _saved(res)
@@ -1129,6 +1134,75 @@ def test_place_by_terrain_replaces_only_the_kinds_given(tmp_path, monkeypatch):
     s.roadside_generate("SS1 Test", ["ditch", "wall"])
     assert asked == [["ditch", "wall"]]
     assert _saved(res)["roadside"]["runs"] == [old, ditch]  # the wall replaced (by none), the guardrail kept
+
+
+def test_a_pavements_own_values_stay_when_the_runs_are_edited(tmp_path, monkeypatch):
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    res = s.write("SS1 Test")
+    ends = {"side": "left", "start": list(_lonlat(300)), "end": list(_lonlat(500))}
+    runs = [
+        {"kind": "pavement", **ends, "height_m": 0.12, "width_m": 2.0, "surface": "cobbles"},
+        {"kind": "dropped_kerb", **ends, "height_m": 0.0},
+    ]
+    s.set_roadside_runs("SS1 Test", runs)
+    s.set_look("SS1 Test", {"walls": True})  # writes the table again
+    assert _saved(res)["roadside"]["runs"] == runs
+
+
+def test_place_by_terrain_leaves_out_pavements_not_measured(tmp_path, monkeypatch):
+    from acr_map_generator.export import roadside as rs_mod
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    res = s.write("SS1 Test")
+    mine = {"kind": "pavement", "side": "left", "start": list(_lonlat(300)), "end": list(_lonlat(500))}
+    s.set_roadside_runs("SS1 Test", [mine])
+    st = s._roadside_stage("SS1 Test")
+    assert rs_mod.placeable(st, ["ditch", "pavement", "dropped_kerb"]) == {"ditch"}
+    with pytest.raises(ValueError, match="pavements"):
+        rs_mod.placeable(st, ["pavement", "dropped_kerb"])
+    monkeypatch.setattr(rs_mod, "generate_runs", lambda st, kinds=None: [])
+    monkeypatch.setattr(rs_mod, "measurable", lambda st: True)
+    view = s.roadside_generate("SS1 Test", ["ditch", "pavement"])
+    assert view["left_out"] == ["pavement"] and view["to_measure"]
+    view = s.roadside_generate("SS1 Test", ["ditch"])
+    assert view["left_out"] == [] and not view["to_measure"]
+    assert _saved(res)["roadside"]["runs"] == [mine]  # nothing to put in its place
+
+
+@pytest.mark.parametrize("kind", ["pavement", "dropped_kerb"])
+def test_one_kind_alone_turns_on_the_choice_it_shares(tmp_path, monkeypatch, kind):
+    """[roadside] pavements is for the pavements and their lowered kerbs: either one asked for places them."""
+    from acr_map_generator.core import raster
+    from acr_map_generator.export import roadside as rs_mod
+    from acr_map_generator.export import stage_ir
+    from acr_map_generator.process import centreline
+
+    class Planned(Exception):
+        pass
+
+    def plan(*a, **k):
+        raise Planned(a[4].pavements)
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    line = np.array([[0.0, 0.0], [2.0, 0.0]])
+    inputs = defaultdict(lambda: None, cl=line, s=line[:, 0], hw=np.array([3.0, 3.0]))
+    monkeypatch.setattr(centreline, "centreline_inputs", lambda st: inputs)
+    monkeypatch.setattr(raster, "load_terrain", lambda area: None)
+    monkeypatch.setattr(stage_ir, "start_line", lambda st: 0.0)
+    monkeypatch.setattr(rs_mod, "placeable", lambda st, kinds: kinds)
+    monkeypatch.setattr(rs_mod, "_kerbed", lambda st, pavements, along, hw: hw)
+    monkeypatch.setattr(rs_mod, "runs_in_metres", lambda *a: ([], []))
+    monkeypatch.setattr(rs_mod, "plan_roadside", plan)
+    with pytest.raises(Planned) as got:
+        rs_mod.generate_runs(s._roadside_stage("SS1 Test"), [kind])
+    assert got.value.args == (True,)
 
 
 def _lonlat(x):

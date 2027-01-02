@@ -417,10 +417,16 @@ ROADSIDE_KINDS = (
     "barbed_wire",
     "safety_net",
     "concrete_block",
+    "pavement",
+    "dropped_kerb",
 )
 
 
 TAPE_MOST = 3.0  # m beyond the road's edge: a tape_line at most (one set further out stands there)
+
+
+# what a pavement is made of: the game's pale slabs, dark or beige asphalt, cobbles, gravel, or the grass of the ground there
+PAVEMENT_SURFACES = ("slabs", "asphalt", "beige", "cobbles", "gravel", "grass")
 
 
 class RoadsideRun(_Strict):
@@ -431,9 +437,11 @@ class RoadsideRun(_Strict):
     # tape_line: the rally day's tape on its poles along the road, by hand only too; barbed_wire: the game's barbed wire
     # on branches or wooden posts, as the tape; safety_net: the game's orange safety netting on wooden stakes, as the tape
     # concrete_block: white concrete blocks spaced along the edge, by hand only too (export/concrete_blocks.py)
+    # pavement: a pavement behind a kerb at the road's edge; dropped_kerb: where that kerb is lowered, from the start to the
+    # end of its low part (process/pavements.py)
     kind: Literal[
         "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "barbed_net",
-        "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block",
+        "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block", "pavement", "dropped_kerb",
     ]  # fmt: skip
     side: Literal["left", "right"]
     start: tuple[float, float]
@@ -446,6 +454,12 @@ class RoadsideRun(_Strict):
     # the lines of the game's pieces only: m beyond the road's edge it stands (None: 1.8 m a fence, the tape, the barbed
     # wire or the safety netting, 1.5 m the crowd barrier); the tape 0 to TAPE_MOST, the others from 0.5
     offset_m: float | None = Field(default=None, ge=0.0, le=10.0)
+    # a pavement's kerb, or a lowered one, above the road, and a pavement's width (None: as measured there, else 0.1 m,
+    # 0.02 m and 1.5 m)
+    height_m: float | None = Field(default=None, ge=0.0, le=0.25)
+    width_m: float | None = Field(default=None, ge=0.8, le=4.3)
+    # what a pavement is made of (None: as told from the aerial photo there, else asphalt)
+    surface: Literal["slabs", "asphalt", "beige", "cobbles", "gravel", "grass"] | None = None
     color: Literal["red", "green"] | None = None  # the tape only: all of it this (None: red and white)
     poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
 
@@ -455,6 +469,16 @@ class RoadsideRun(_Strict):
             raise ValueError(f"{self.kind} has no color: only tape_line")
         if self.poles is not None and self.kind != "barbed_wire":
             raise ValueError(f"{self.kind} has no poles: only barbed_wire")
+        if self.height_m is not None and self.kind not in ("pavement", "dropped_kerb"):
+            raise ValueError(f"{self.kind} has no height_m: only pavement and dropped_kerb")
+        if self.kind == "pavement" and self.height_m is not None and self.height_m < 0.03:
+            raise ValueError("pavement: height_m is 0.03 m at least")
+        if self.width_m is not None and self.kind != "pavement":
+            raise ValueError(f"{self.kind} has no width_m: only pavement")
+        if self.surface is not None and self.kind != "pavement":
+            raise ValueError(f"{self.kind} has no surface: only pavement")
+        if self.kind in ("pavement", "dropped_kerb") and self.offset_m is not None:
+            raise ValueError(f"{self.kind} has no offset_m: it lies at the road's edge")
         if self.offset_m is not None:
             if self.kind == "tape_line":
                 self.offset_m = min(self.offset_m, TAPE_MOST)
@@ -483,6 +507,7 @@ class RoadsideConfig(_Strict):
     parapets: bool = True  # stone parapets instead of guardrails above the sea (guardrail_sea)
     walls: bool = True  # retaining walls at the foot of steep cuts
     rockfaces: bool = True  # the game's boulders instead of a wall where the steep cut is bare rock
+    pavements: bool = True  # with their kerbs, and where these are lowered: measured in the point cloud, not by rules
     # below the road edge, about: bigger where the cut beside the road is higher or the road steeper, wandering a little
     ditch_depth_m: float = Field(default=0.12, ge=0.05, le=1.0)
     ditch_finish: Literal["concrete", "gravel", "earth"] = "concrete"  # the ditches' lining (a run can choose its own)
@@ -1231,7 +1256,14 @@ def write_location(folder: Path, location: dict, author: dict | None = None) -> 
     return path
 
 
-ROADSIDE_TOGGLES = ("guardrails", "parapets", "ditches", "walls", "rockfaces")  # [roadside] kinds the app turns on
+ROADSIDE_TOGGLES = (
+    "guardrails",
+    "parapets",
+    "ditches",
+    "walls",
+    "rockfaces",
+    "pavements",
+)  # [roadside] kinds the app turns on
 # a run's kind -> the [roadside] toggle that has the rules place it
 ROADSIDE_KIND_TOGGLE = {
     "guardrail": "guardrails",
@@ -1239,6 +1271,8 @@ ROADSIDE_KIND_TOGGLE = {
     "ditch": "ditches",
     "wall": "walls",
     "rockface": "rockfaces",
+    "pavement": "pavements",
+    "dropped_kerb": "pavements",
 }
 # the Terrain step's advanced settings: the keys of [roadside] and [road_lines] it shows, with their defaults
 ADVANCED_MODELS = {"roadside": RoadsideConfig, "road_lines": RoadLinesConfig}
@@ -1392,7 +1426,7 @@ def roadside_block(rs: dict) -> str:
             # a ditch's own depth and lining, a line's own distance from the road, when set
             extra = "".join(
                 f", {k} = {lit(r[k])}"
-                for k in ("depth_m", "finish", "offset_m", "color", "poles")
+                for k in ("depth_m", "finish", "offset_m", "color", "poles", "height_m", "width_m", "surface")
                 if r.get(k) is not None
             )
             block += f'  {{ kind = "{r["kind"]}", side = "{r["side"]}", {ends}{extra} }},\n'

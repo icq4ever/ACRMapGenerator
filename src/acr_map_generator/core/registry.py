@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from .copc import Points
 
-KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse", "treeheight")
+KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse", "groundcover", "treeheight")
 
 USER_AGENT = "acr-map-generator/0.1"
 
@@ -234,6 +234,19 @@ class LandUseProvider(Provider, Protocol):
     def answers(self, bbox: tuple[float, float, float, float], crs: str, timeout: float = 30.0) -> bool:
         """Whether the server gives now what `features` needs of it there, asked small: every layer, one object each (a
         slow server's first answer can take a while)."""
+        ...
+
+
+SEALED, UNSEALED, BUILT = 1, 2, 3  # a groundcover provider's classes; 0: anything else, or not known
+
+
+class GroundCoverProvider(Provider, Protocol):
+    """groundcover: where the ground is sealed (tarmac, paving), unsealed (gravel, bare earth) or built on
+    (process/groundcover.py)."""
+
+    def fetch_classes(self, bbox: tuple[float, float, float, float], px: int, crs: str) -> np.ndarray:
+        """(px, px) uint8 over bbox in `crs`, north up: SEALED, UNSEALED, BUILT or 0. Raises requests' exceptions, an
+        OSError or a ValueError where the server does not answer as it should."""
         ...
 
 

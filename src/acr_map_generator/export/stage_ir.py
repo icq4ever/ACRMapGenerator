@@ -174,6 +174,7 @@ class _Road:
     cf: np.ndarray
     zcorr: np.ndarray
     s: np.ndarray
+    pavements: dict  # per side the pavements along it (process/pavements.Run), the edges at their kerbs
 
     @property
     def props(self) -> dict:
@@ -189,12 +190,15 @@ def _read_road(stage: Stage) -> _Road:
     cl = np.array(feat["geometry"]["coordinates"])  # projected E, N, Z (road deck height)
     n = len(cl)
     from ..process.centreline import stage_edges
+    from .roadside import stage_pavements
 
-    hl, hr = stage_edges(stage, feat)  # as measured, or drawn by hand
+    s = arc_length(cl)
+    # as measured, or drawn by hand; at the kerb along a pavement
+    pavements, (hl, hr) = stage_pavements(stage, cl, s, stage_edges(stage, feat))
     hw = (hl + hr) / 2  # the road's width / 2, for the start's checks
     cf = np.array(props.get("crossfall", np.zeros(n)))
     zcorr = np.array(props.get("z_correction_m", np.zeros(n)))
-    return _Road(feat, cl, hl, hr, hw, cf, zcorr, arc_length(cl))
+    return _Road(feat, cl, hl, hr, hw, cf, zcorr, s, pavements)
 
 
 @dataclass
@@ -399,6 +403,7 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
             rock_at=rock_at,
             tarmac=np.array([SURFACES[x].category == "Tarmac" for x in surface]),
             start_m=start,
+            pavements=road.pavements,
         )
         print(f"  roadside (m): {rs_plan.summary() or 'nothing placed'}")
     ground = BankGround(dtm, cl, (road.hl, road.hr))
@@ -414,6 +419,10 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
             m = sum(float(x.sum()) for x in low) * step
             m_g = sum(float((x & (g > 0)).sum()) for x, g in zip(low, grade)) * step
             print(f"  ditch lips held down: {m:.0f} m ({m_g:.0f} m with the ground behind graded)")
+    if rs_plan is not None and rs_plan.pavement is not None:
+        from .terrain_mesh import PavedGround
+
+        ground = PavedGround(ground, cl, (road.hl, road.hr), road.cf, rs_plan.pavement)
     return rs_plan, ground
 
 
@@ -447,7 +456,14 @@ def _terrain_tiles(
         from .road_lines import plan_lines
         from .road_lines import summary as lines_summary
 
-        paint = plan_lines(road.cl, (road.hl, road.hr), surface, stage.config.road_lines, side_road_lines(stage))
+        paint = plan_lines(
+            road.cl,
+            (road.hl, road.hr),
+            surface,
+            stage.config.road_lines,
+            side_road_lines(stage),
+            {k: w > 0 for k, w in rs_plan.paved.items()} if rs_plan is not None else None,
+        )
         print(f"  road lines: {lines_summary(paint, road.cl)}")
     banks = bank_rows(ground, road.cl, (road.hl, road.hr))
     ds = np.gradient(road.s)
@@ -470,6 +486,7 @@ def _terrain_tiles(
         edge_strip=rs_plan.edge_strip_widths() if rs_plan is not None else None,
         road_lines=paint,
         banks=banks,
+        pavement=rs_plan.pavement if rs_plan is not None else None,
         **coarser,
     )
 

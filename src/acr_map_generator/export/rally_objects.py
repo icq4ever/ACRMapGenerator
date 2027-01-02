@@ -1197,5 +1197,5 @@ def _runs(stage, road, dtm, roads, start: float) -> list[dict]:
 
     return plan_roadside(
         dtm, road.cl, (road.hl, road.hr), road.cf, rs, road.props.get("structures", []), [r for r, _ in roads],
-        stage.name, rock_at=rock_at(stage), start_m=start,
+        stage.name, rock_at=rock_at(stage), start_m=start, pavements=road.pavements,
     ).runs  # fmt: skip

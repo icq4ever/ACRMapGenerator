@@ -4,7 +4,7 @@ from pyproj import Transformer
 
 from acr_map_generator.core.area import Area
 from acr_map_generator.core.placement import PlacementError, place_timing
-from acr_map_generator.core.stage import TEMPLATE, Stage, StageError, parse_stage
+from acr_map_generator.core.stage import ROADSIDE_TOGGLES, TEMPLATE, Stage, StageError, parse_stage
 from acr_map_generator.core.surfaces import SURFACES, code_materials, mesh_codes
 
 VALID = """
@@ -213,6 +213,7 @@ def test_look_keeps_other_roadside_keys():
 
     text = VALID + "\n[roadside]\nenabled = true\nwalls = false\nditch_depth_m = 0.3\n"
     want = {"road_look": {}, "guardrails": True, "parapets": True, "ditches": True, "walls": False, "rockfaces": True}
+    want["pavements"] = True
     assert read_look(text) == want | {"road_lines": True, "advanced": ADVANCED_DEFAULTS}  # a kind not written: on
     text = set_look(text, {"ditches": False})
     rs = parse_stage(text).roadside
@@ -429,7 +430,7 @@ def test_roadside_runs_in_the_stage_file():
     rs = parse_stage(text).roadside
     assert len(rs.runs) == 2 and not rs.ditches and read_look(text)["guardrails"]
     # every kind unticked: the runs placed are still built ([roadside] stays enabled); none left, it goes off
-    none = {k: False for k in ("guardrails", "parapets", "ditches", "walls", "rockfaces")}
+    none = {k: False for k in ROADSIDE_TOGGLES}
     text_off = set_look(text, none)
     assert parse_stage(text_off).roadside.enabled
     assert not parse_stage(set_roadside_runs(text_off, [])).roadside.enabled

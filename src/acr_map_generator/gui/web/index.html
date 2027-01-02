@@ -288,6 +288,7 @@
         </details>
         <div data-part="terrain"><div id="terrain-ditch" hidden>
           <h4 class="terrain-sub" id="terrain-ditch-title">Ditch</h4>
+          <div id="terrain-ditch-rows">
           <div class="row tight">
             <label data-i18n-title="terrain.ditch.auto.title" title="Sized by the terrain: deeper and wider where the cut beside it rises higher or the road is steeper"><input type="checkbox" id="terrain-ditch-auto"> <span data-i18n="terrain.ditch.auto">Depth by the terrain</span></label>
           </div>
@@ -296,6 +297,12 @@
           </div>
           <div class="row tight" data-i18n-title="terrain.ditch.finish.title" title="What it is lined with in the game (the car drives on it as on the verge)">
             <span data-i18n="terrain.lining">Lining</span> <select id="terrain-ditch-finish"></select>
+          </div>
+          </div>
+          <div id="terrain-pavement-rows" hidden>
+            <div class="row tight" data-i18n-title="terrain.pavement.surface.title" title="What it is made of in the game: as told from the ground cover and the aerial photo, or your choice">
+              <span data-i18n="terrain.pavement.surface">Surface</span> <select id="terrain-pavement-surface"></select>
+            </div>
           </div>
         </div></div>
         <details id="terrain-list-box">
@@ -457,7 +464,7 @@
       <button data-lidar="" class="on" title="The background map only" data-i18n-title="map.rv.map.title" data-i18n="map.view.map">Map</button>
       <button data-lidar="terrain" title="The LiDAR terrain along the route, shaded" data-i18n="map.view.terrain">Terrain</button>
       <button data-lidar="canopy" title="Vegetation along the route: canopy height" data-i18n="map.view.canopy">Canopy</button>
-      <button data-lidar="cover" title="What the ground beside the road is: fields, meadows, forest, yards, wetland" data-i18n="map.view.cover">Land cover</button>
+      <button data-lidar="cover" title="What the ground beside the road is: fields, meadows, forest, yards, wetland, a town's tarmac" data-i18n="map.view.cover">Land cover</button>
       <button data-lidar="ir" title="The Stage IR the last build made, on the map: road edges, gates, timing">Stage IR</button>
       <button data-lidar="surface" title="The road surface found from the point cloud" data-i18n="map.view.surface">Surface</button>
       <button data-lidar="pointcloud" title="The point cloud's ground intensity: asphalt dark, gravel and grass light" data-i18n="map.view.pointcloud">Point cloud</button>
@@ -477,7 +484,7 @@
       <button data-tview="" data-i18n="terrain.view.map" data-i18n-title="terrain.view.map.title" class="on" title="The map (the background picked in the layers box) with the guardrails, ditches and walls beside the road">Map</button>
       <button data-tview="terrain" data-i18n="terrain.view.terrain" data-i18n-title="terrain.view.terrain.title" title="The LiDAR terrain along the route, shaded: cuts, banks and drops show, also under trees: where guardrails, ditches and walls belong">Terrain</button>
       <button data-tview="canopy" data-i18n="terrain.view.canopy" data-i18n-title="terrain.view.canopy.title" title="Vegetation along the route: the LiDAR canopy height (trees and shrubs above the ground), green by height: where the scenery's trees come from">Canopy</button>
-      <button data-tview="cover" data-i18n="terrain.view.cover" data-i18n-title="terrain.view.cover.title" title="What the ground beside the road is, from the country's topographic map: fields (green or straw, by the aerial photo), meadows, forest, scrub, yards, wetland">Land cover</button>
+      <button data-tview="cover" data-i18n="terrain.view.cover" data-i18n-title="terrain.view.cover.title" title="What the ground beside the road is, from the country's topographic map: fields (green or straw, by the aerial photo), meadows, forest, scrub, yards, wetland, a town's tarmac">Land cover</button>
       <button data-tview="ir" data-i18n="terrain.view.ir" data-i18n-title="terrain.view.ir.title" title="The Stage IR the last build made, on the map: road edges, gates, timing. Build (7) again to see a change">Stage IR</button>
       <button data-tview="surface" data-i18n="terrain.view.surface" data-i18n-title="terrain.view.surface.title" title="The road surface found from the point cloud: to check the surface stretches against">Surface</button>
       <button data-tview="pointcloud" data-i18n="terrain.view.pointcloud" data-i18n-title="terrain.view.pointcloud.title" title="The point cloud's ground intensity: asphalt dark, gravel and grass light: to check the surface stretches against">Point cloud</button>

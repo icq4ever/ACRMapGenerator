@@ -4,17 +4,20 @@ import numpy as np
 import pytest
 from scipy.spatial import cKDTree
 
+from acr_map_generator.export.roadside import SHARP_M, pavement_profile
 from acr_map_generator.export.terrain_mesh import (
     TILE,
     ZONES_LIGHT,
     ZONES_LONG,
     Frame,
+    _rows_at,
     build_tiles,
     least_triangles,
     plain_cells,
     triangulate,
     triangulate_grid,
 )
+from acr_map_generator.process.pavements import Drop, Run
 
 HALF = 3.0
 FRAME = Frame(0.0, 0.0)  # the stage frame is E, -N
@@ -49,9 +52,9 @@ def cut(e, n):
     return 50.0 + 1.2 * np.clip(off_road(e, n) - HALF - 2.5, 0.0, 4.0)
 
 
-def build(ground, **kw):
+def build(ground, half=HALF, **kw):
     cl = line()
-    return build_tiles(ground, FRAME, cl * [1, -1], HALF, "asphalt", road_z=np.full(len(cl), 50.0),
+    return build_tiles(ground, FRAME, cl * [1, -1], half, "asphalt", road_z=np.full(len(cl), 50.0),
                        verbose=False, zones=ZONES_LIGHT, **kw)  # fmt: skip
 
 
@@ -227,3 +230,91 @@ def test_a_hole_near_the_line_leaves_the_points_nothing_to_tell():
     assert least_triangles(grid, np.zeros((0, 2)), line, 100.0) > 0
     assert least_triangles(grid, hole, line, 100.0) == 0
     assert least_triangles(grid, hole + [0, 60], line, 100.0) > 0  # too far to matter
+
+
+def test_a_pavement_is_closed_and_its_kerb_low_where_measured():
+    s, drop = np.array([200.0, 300.0]), Drop(240.0, 240.6, 244.4, 245.0, 0.03)
+    runs = [Run(200.0, 300.0, 0.12, 2.0, s, np.full(2, HALF), drops=[drop])]
+    tiles = build(Ground(cut), pavement=(pavement_profile(runs), pavement_profile([])))
+    assert len(open_edges(tiles)) == 0
+    kerb, along, out = [], [], []
+    for t in tiles:
+        k = np.unique(t.materials.get("kerb", np.zeros((0, 3), int)))
+        e, n = t.positions[k, 0], -t.positions[k, 1]
+        kerb.append(t.positions[k, 2] - 50.0)
+        along.append(((e + 300.0) + 0.4 * (n - 100.0 + 120.0)) / np.hypot(1, 0.4))
+        out.append(off_road(e, n) - HALF)
+    kerb, along, out = map(np.concatenate, (kerb, along, out))
+    assert along.min() > 199.5 and along.max() < 300.5 and out.min() > -0.05 and out.max() < 0.3
+    top = lambda a, b: kerb[(along > a) & (along < b)].max()  # noqa: E731
+    assert top(210, 239.5) == pytest.approx(0.12, abs=0.01) == top(245.5, 290)
+    assert top(240.9, 244.1) == pytest.approx(0.03, abs=0.01)
+    walk = [t.positions[np.unique(t.materials["pavement_asphalt"])] for t in tiles if "pavement_asphalt" in t.materials]
+    assert not any("pavement" in t.materials for t in tiles)  # nor of another surface at its ends
+    walk = off_road(*(np.vstack(walk)[:, :2] * [1, -1]).T) - HALF
+    assert walk.max() == pytest.approx(2.0, abs=0.1)
+
+
+def test_the_road_found_behind_a_pavement_is_kept_where_its_kerb_is_lowered():
+    """A drive goes on from the pavement's back; elsewhere what is found by it is the pavement or a yard."""
+    drop = Drop(240.0, 240.6, 246.0, 246.6, 0.02)
+    runs = [Run(200.0, 300.0, 0.12, 1.5, np.array([200.0, 300.0]), np.full(2, HALF), drops=[drop])]
+    along = lambda e, n: ((e + 300.0) + 0.4 * (n - 100.0 + 120.0)) / np.hypot(1, 0.4)  # noqa: E731
+
+    def yard(x, y):  # the stage frame's
+        x, y = np.asarray(x), -np.asarray(y)
+        out = np.full(np.shape(x), None, dtype=object)
+        out[(off_road(x, y) > HALF) & (off_road(x, y) < 20) & (np.abs(along(x, y) - 243) < 25)] = "asphalt"
+        return out
+
+    tiles = build(
+        Ground(lambda e, n: 50.0 + 0 * e), extra_road=yard, pavement=(pavement_profile(runs), pavement_profile([]))
+    )
+    of = [(t.positions, t.materials.get("road_asphalt", ())) for t in tiles]
+    road = np.vstack([pos[tri].mean(axis=1) for pos, tri in of if len(tri)])
+    m, o = along(road[:, 0], -road[:, 1]), off_road(road[:, 0], -road[:, 1]) - HALF
+    behind = (o > 2.0) & (o < 5.0)
+    assert (behind & (np.abs(m - 243.3) < 1.5)).any()
+    assert not (behind & (np.abs(m - 225) < 5)).any()
+
+
+def test_a_pavements_ends_are_cut_where_they_are():
+    rng = np.random.default_rng(3)
+    rows = np.arange(0.0, 400.0, 0.5)
+    for a in rng.uniform(10, 390, 300):
+        got = _rows_at(rows, np.array([a - SHARP_M, a]))
+        assert np.abs(got[:, None] - [a - SHARP_M, a]).min(axis=0).max() < 0.002
+
+
+def test_a_kerb_that_moves_sideways_is_no_saw():
+    """The road 0.8 m narrower within 4 m: the kerb's foot is one line, never further from the edge than its rows."""
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(line(), axis=0).T))]
+    half = np.interp(s, [250.0, 254.0], [HALF, HALF - 0.8])
+    runs = [Run(200.0, 300.0, 0.12, 1.5, np.array([200.0, 300.0]), np.full(2, HALF))]
+    tiles = build(
+        Ground(lambda e, n: 50.0 + 0 * e),
+        half=(half, np.full(len(s), HALF)),
+        pavement=(pavement_profile(runs), pavement_profile([])),
+    )
+
+    def corners(material):  # (k, 3) m along, (k, 3) m beyond the road's edge, (k, 3) height, of its triangles there
+        of = [(t.positions, t.materials.get(material, ())) for t in tiles]
+        p = np.vstack([pos[tri] for pos, tri in of if len(tri)])
+        e, n = p[..., 0], -p[..., 1]
+        m = ((e + 300.0) + 0.4 * (n + 20.0)) / np.hypot(1, 0.4)
+        k = ((m > 240) & (m < 264)).all(axis=1)
+        return m[k], (off_road(e, n) - np.interp(m, s, half))[k], p[..., 2][k]
+
+    assert corners("road_asphalt")[1].max() < 0.01
+    m, past, z = corners("kerb")
+    assert past.min() > -0.01 and past.max() < 0.17
+
+    def height(at, o):
+        a, b = np.stack([m[:, 1:] - m[:, :1], past[:, 1:] - past[:, :1]]), np.stack([at - m[:, 0], o - past[:, 0]])
+        det = a[0, :, 0] * a[1, :, 1] - a[0, :, 1] * a[1, :, 0]
+        u, v = (b[0] * a[1, :, 1] - a[0, :, 1] * b[1]) / det, (a[0, :, 0] * b[1] - b[0] * a[1, :, 0]) / det
+        i = np.argmax(np.minimum(np.minimum(u, v), 1 - u - v))
+        return z[i, 0] + u[i] * (z[i, 1] - z[i, 0]) + v[i] * (z[i, 2] - z[i, 0])
+
+    for o, high in ((0.02, 50.06), (0.10, 50.12)):  # half way up its face, on its top
+        assert np.array([height(at, o) for at in np.arange(248.0, 256.0, 0.07)]) == pytest.approx(high, abs=0.02)

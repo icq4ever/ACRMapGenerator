@@ -28,10 +28,10 @@ SOLID_EXTEND = 30.0  # m of solid centre line before and after a tight bend (no 
 STYLE = {"none": 0, "dashed": 1, "solid": 2}
 
 
-def plan_lines(cl: np.ndarray, hw, surface, cfg, side_roads=()) -> RoadLines | None:
+def plan_lines(cl: np.ndarray, hw, surface, cfg, side_roads=(), paved=None) -> RoadLines | None:
     """The painted lines per centreline vertex (cl: E, N, ...; hw: (left, right) half widths per vertex, or one array;
     surface: the road surface name per vertex, or one), or None when there are none ([road_lines] off, or no
-    TarmacSmooth stretch)."""
+    TarmacSmooth stretch). paved: per side whether a pavement is there: no edge line along a kerb."""
     n = len(cl)
     surf = np.broadcast_to(np.asarray(surface, dtype=object), (n,))
     tarmac = np.isin(surf, PAINTED)
@@ -43,6 +43,8 @@ def plan_lines(cl: np.ndarray, hw, surface, cfg, side_roads=()) -> RoadLines | N
     mouths = side_road_mouths(cl, hw, side_roads)
     left = tarmac & cfg.edges & ~mouths["left"]
     right = tarmac & cfg.edges & ~mouths["right"]
+    if paved:
+        left, right = left & ~paved["left"], right & ~paved["right"]
 
     win = max(3, int(round(WIDTH_SMOOTH / step)) | 1)
     wide = median_filter(hws["left"] + hws["right"], size=win, mode="nearest") >= cfg.centre_min_width_m

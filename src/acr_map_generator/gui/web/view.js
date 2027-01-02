@@ -125,6 +125,8 @@ const ICONS = {
   wall: '<path d="M3 3.5h14v14H3z" /><path d="M3 8h14M3 12.5h14M8 3.5V8M12 8v4.5M8 12.5v5" />',
   parapet: '<path d="M2 5.5h16v5.5H2z" /><path d="M7 5.5V11M12 5.5V11" /><path d="M2 16c2-1.5 4 1.5 6 0s4 1.5 6 0 3 1 4 0" />',
   rockface: '<path d="M2 17l2.5-5 3.5 1 2-5.5 4 3 4 6.5z" /><path d="M8 13l2 4" />',
+  pavement: '<path d="M1 15h7v-4h11" /><path d="M8 11v7M12 11v7M16 11v7" stroke-width="1" />',
+  dropped_kerb: '<path d="M1 8h4l2.5 5h5L15 8h4" /><path d="M1 16h18" />',
   wire_fence: '<path d="M4 4v13M16 4v13M4 5h12" /><path d="M4 8l12 8M16 8L4 16M4 12l8 5M16 12l-8 5" stroke-width="1" />',
   wooden_fence: '<path d="M4 3v15M15 3v15" /><path d="M2 7l16-1M2 12.5l16-1" stroke-width="2.2" />',
   barbed_net: '<path d="M4 5v13M16 5v13" stroke-width="2" /><path d="M2 9h16M2 12h16M2 15h16M7 8v8M10 8v8M13 8v8" stroke-width="0.8" /><path d="M2 5h16M6 3.5v3M10 3.5v3M14 3.5v3" stroke-width="1" />',
@@ -211,7 +213,7 @@ const Tools = L.Control.extend({
     mk("tool-base", "base", "B", "", nextBase); // its title: updateTools
     // Terrain: one of each kind put beside the road by hand (its picture shows on the mouse over; terrain.js)
     group("tools-roadside", "map.tools.roadside");
-    for (const kind of ["ditch", "wall", "rockface"]) mk(`tool-add-${kind}`, kind, "", "", () => terrain.startAdd(kind)).dataset.add = kind;
+    for (const kind of ["ditch", "wall", "rockface", "pavement", "dropped_kerb"]) mk(`tool-add-${kind}`, kind, "", "", () => terrain.startAdd(kind)).dataset.add = kind;
     // Props: a split button per set (PROP_SETS): the kind used last, ▾ the others (terrain.js); those that follow the
     // road under one caption, those put anywhere under another
     for (const [id, caption, side] of [["tools-props-side", "map.tools.propsSide", true], ["tools-props", "map.tools.propsFree", false]]) {

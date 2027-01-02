@@ -40,7 +40,7 @@ from ..process.scenery import EDGE_STEP, SHRUB_MIN_H, EdgeDistance, town_lookup
 from .facades import FACADE_COLOURS, facade_field, facade_template
 from .game_assets import HOUSE_STYLES, HOUSES, MORE_PALETTES, MORE_TREES, SNOWY_TREES, CoverMesh, TreeMesh
 from .ir_objects import box, collider, game_mesh, template, yaw_quat, yaw_quats
-from .land_cover import class_lookup
+from .land_cover import ROAD_M, class_lookup
 
 TREE_LOD = 0  # LOD1 has the same triangles with fading "Transition" materials and impostor cards, which fade or turn
 # wrongly in the builder's one mesh for the whole stage
@@ -1073,6 +1073,32 @@ def load_cover(stage: Stage) -> dict:
         return {}
 
 
+def off_sealed(cover: dict, classes, edge: EdgeDistance) -> dict:
+    """The cover's points (load_cover) but those on a town's tarmac: a car's or a bin's there, not a plant's. Beside the
+    road only where the tarmac goes on ROAD_M m further out: else it is the road's own. classes: land_cover.class_lookup's,
+    or None."""
+    if classes is None:
+        return cover
+
+    def sealed(p: np.ndarray) -> np.ndarray:
+        out = classes(p) == "sealed"
+        k = np.flatnonzero(out)
+        k = k[edge(p[k]) < ROAD_M] if len(k) else k
+        if len(k):
+            a = np.arange(8) * np.pi / 4
+            round_it = p[k, None] + ROAD_M * np.column_stack([np.cos(a), np.sin(a)])
+            away = edge(round_it.reshape(-1, 2)).reshape(-1, 8).argmax(axis=1)
+            out[k] = classes(round_it[np.arange(len(k)), away]) == "sealed"
+        return out
+
+    return {
+        k: [p for p, on in zip(pts, sealed(np.array([p[:2] for p in pts], float)).tolist()) if not on]
+        if k in ("grass", "shrub", "stone") and pts
+        else pts
+        for k, pts in cover.items()
+    }
+
+
 def place_cover(
     stage: Stage,
     cover: dict,
@@ -1290,11 +1316,14 @@ def _ditch_keep_out(plan):
         return None
     from .terrain_mesh import VERGE
 
+    paved = getattr(plan, "paved", {})
+
     w = {}
     for k in ("left", "right"):
         dug = np.asarray(plan.ditch_depth[k]) > 0
         fin = getattr(plan, "ditch_finish", {}).get(k, np.full(len(dug), None, dtype=object))
         w[k] = np.where(dug, np.where(fin == "earth", 0.0, np.where(fin == "gravel", VERGE, VERGE + DITCH_KEEP)), 0.0)
+        w[k] = np.maximum(w[k], paved.get(k, 0.0))
     if not any(v.any() for v in w.values()):
         return None
 
@@ -1541,6 +1570,7 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
         trees = trees + [{**t, "ground": float(z)} for t, z in zip(by_hand, g) if np.isfinite(z)]
     cfg = stage.config.scenery
     edge = EdgeDistance(cl, hw)
+    cover_pts = off_sealed(cover_pts, class_lookup(stage.area), edge) if cover_pts else cover_pts
     along = (s0 - cfg.max_distance_m, s1 + cfg.max_distance_m)
     placed = place(stage, trees, blds, edge, along, by_ref, town_lookup(stage) if blds else None)
     placed["found"] = found

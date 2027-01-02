@@ -142,10 +142,15 @@ beyond, interpolated. Each file is gone through once (`build/terrain/shafts.json
 ## Land cover
 
 Where a country's maps are read (France, Estonia, Spain), every 1 m cell within 280 m of the route gets a class: field,
-meadow, forest, scrub, yard, wetland, or none (water, the road, other open land). The outlines are the map's
+meadow, forest, scrub, yard, wetland, sealed or unsealed ground, or none (water, the road, other open land). The outlines are the map's
 (`process/landuse.py`), drawn onto the grid by `process/ground_classes.py`; hedges and rows of trees
 are left out: too narrow for the ground's triangles in the game, they would show here and there only. In France
 several maps lie over each other, woods over the farm parcels ([data-sources.md](data-sources.md#france)).
+
+**A town's ground comes from a picture of what covers it** (France, IGN's CoSIA; within 80 m of the route): what the map
+leaves without a class is "sealed" (streets, car parks, squares) or "unsealed" (gravel, bare earth) where the picture has
+it so, never over the map's water and rock. Sealed and unsealed ground goes up to the road; the other classes stop 2 m
+from it.
 
 **Woods the map misses come from the point cloud** (`process/tree_cover.py`; Spain now): where the map says scrub, bare
 ground or a watercourse and trees over 3 m cover half of the 22 m around, the ground is forest. Nothing is downloaded for

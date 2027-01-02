@@ -325,6 +325,36 @@ def _ground_classes(st: Stage):
     return build_ground_classes(st)
 
 
+def _groundcover(st: Stage):
+    from .process.groundcover import fetch_groundcover
+
+    return fetch_groundcover(st)
+
+
+def _groundcover_params(st: Stage) -> dict:
+    from .process import groundcover as gc
+
+    out = {"provider": _provider(st, "groundcover"), "band": gc.BAND, "tile": gc.TILE, "cell": gc.CELL}
+    if missing := gc.failed(st.area):  # once they come, the steps that read them run again
+        out["missing"] = missing
+    return out
+
+
+def _pavements(st: Stage):
+    from .process.pavements import build_pavements
+
+    return build_pavements(st)
+
+
+def _pavements_params(st: Stage) -> dict:
+    from .core.road_edges import read_edges
+
+    line = manifest.layer_path(st.area, "centreline")  # its heights and edges too: the same step can make others
+    made = hashlib.sha256(line.read_bytes()).hexdigest()[:16] if line is not None and line.exists() else None
+    return {"edges": read_edges(st.path), "line": made, "provider": _provider(st, "pointcloud"),
+            "groundcover": _provider(st, "groundcover"), **_files_there(st, "pointcloud")}  # fmt: skip
+
+
 def _provider(st: Stage, kind: str) -> str | None:
     try:
         return registry.select(kind, st.area).info.id
@@ -591,14 +621,30 @@ STEPS: list[Step] = [
         optional=lambda st: _provider(st, "landuse") is not None,
     ),
     Step(
+        "groundcover",
+        ("reach",),
+        _groundcover_params,
+        _groundcover,
+        _layer("groundcover"),
+        doc="where the ground beside the route is sealed (tarmac, paving), unsealed or built on",
+        optional=lambda st: _provider(st, "groundcover") is not None,
+    ),
+    Step(
         "ground_classes",
-        ("reach", "landuse", "imagery", "pointcloud"),  # pointcloud: for the files it downloads (process/tree_cover.py)
+        (
+            "reach",
+            "landuse",
+            "imagery",
+            "groundcover",
+            "pointcloud",
+        ),  # pointcloud: for the files it downloads (process/tree_cover.py)
         lambda st: _files_there(st, "pointcloud"),
         _ground_classes,
         _layer("ground_classes"),
         code=(
             "process/ground_classes.py",
             "process/tree_cover.py",
+            "process/groundcover.py",
             "core/laz.py",
             "process/landuse.py",
             "process/imagery.py",
@@ -607,7 +653,7 @@ STEPS: list[Step] = [
             "{landuse}",
             "{pointcloud}",
         ),
-        doc="what the ground beside the road is (field, meadow, forest, ...): the outlines, the fields by the photo",
+        doc="what the ground beside the road is (field, meadow, forest, sealed, ...): the outlines, the fields by the photo",
         optional=lambda st: _provider(st, "landuse") is not None,
     ),
     Step(
@@ -618,6 +664,33 @@ STEPS: list[Step] = [
         _layer("centreline"),
         code=CENTRELINE_CODE,
         doc="the road's centre line (the stage's line): width, profile, LiDAR suggestion",
+    ),
+    Step(
+        "pavements",
+        (
+            "centreline",
+            "junctions",
+            "groundcover",
+            "imagery",
+            "canopy",
+        ),  # reads the point cloud itself, as the scenery step
+        _pavements_params,
+        _pavements,
+        _layer("pavements"),
+        code=_code(
+            (
+                "process/pavements.py",
+                "process/pavement_surface.py",
+                "process/groundcover.py",
+                "process/landuse.py",
+                "{pointcloud}",
+                "core/laz.py",
+                "process/pointcloud.py",
+            ),
+            CENTRELINE_CODE,
+        ),
+        doc="pavements beside the road and where their kerbs are lowered, measured in the point cloud",
+        optional=lambda st: _provider(st, "pointcloud") is not None,  # Terrain places them whatever is on
     ),
     Step(
         "scenery",
@@ -679,6 +752,7 @@ STEPS: list[Step] = [
             "centreline",
             "surface",
             "junctions",
+            "pavements",
             "scenery",
             "tree_heights",
         ),  # fmt: skip
@@ -709,6 +783,10 @@ STEPS: list[Step] = [
                 "core/pacenote_words.py",
                 "process/surface.py",
                 "export/roadside.py",
+                "process/pavements.py",
+                "process/pavement_surface.py",
+                "process/groundcover.py",
+                "process/landuse.py",
                 "export/concrete_blocks.py",
                 "core/planting.py",
                 "core/rally.py",
@@ -770,8 +848,10 @@ FETCH_STEPS = (
     "vista",
     "imagery",
     "landuse",
+    "groundcover",
     "ground_classes",
     "centreline",
+    "pavements",
     "scenery",
     "tree_heights",
 )
@@ -808,7 +888,11 @@ def _code_files(st: Stage, step: Step) -> tuple[str, ...]:
 
 
 def _fingerprint(st: Stage, step: Step, recorded: dict) -> str:
-    deps = {d: (recorded.get(d) or {}).get("fingerprint") for d in step.deps if BY_NAME[d].optional(st)}
+    deps = {
+        d: (recorded.get(d) or {}).get("fingerprint")
+        for d in step.deps
+        if BY_NAME[d].optional(st) and not _unused(st, BY_NAME[d])
+    }
     blob = json.dumps(
         {"params": step.params(st), "deps": deps, "code": _code_hash(_code_files(st, step))},
         sort_keys=True,
@@ -840,20 +924,35 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
-# the landuse step's while its provider's server failed: run again, the squares not there are asked for again. Nothing
-# waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a build runs the
-# step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
+# the landuse and groundcover steps' while their provider's server failed: run again, the squares not there are asked for
+# again. Nothing waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a
+# build runs the step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
 SERVER_FAILED = "{failed} failed at the last Fetch"
 
 
 def _waiting(st: Stage, step: Step) -> str | None:
-    """Why a step is out of date only because its server failed (landuse), else None."""
+    """Why a step is out of date only because its server failed (landuse, groundcover), else None."""
+    if step.name == "groundcover":
+        from .process import groundcover
+
+        return SERVER_FAILED.format(failed=_provider(st, "groundcover")) if groundcover.failed(st.area) else None
     if step.name != "landuse":
         return None
     from .process.landuse import failed
 
     down = failed(st.area)
     return SERVER_FAILED.format(**down) if down else None
+
+
+def _unused(st: Stage, step: Step) -> bool:
+    """The pavements of a stage that has none in its build: nothing in the build reads them, and measuring them can need the
+    point cloud's download again. Out of date or not there, they are a Fetch's to measure, for Terrain to place."""
+    if step.name != "pavements":
+        return False
+    from .export.roadside import EXACT_KINDS
+
+    rs = st.config.roadside
+    return not rs.built or not (rs.pavements if rs.runs is None else any(r.kind in EXACT_KINDS for r in rs.runs))
 
 
 def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
@@ -886,6 +985,7 @@ KEPT_BY_PLACE = {
     "pointcloud": ("pointcloud", ("int_*.tif", "old_int_*.tif")),
     "imagery": ("imagery", ("*/*.jpg",)),
     "landuse": ("landuse", ("*/sq_*.json",)),
+    "groundcover": ("groundcover", ("*/cover_*.npz",)),
     "scenery": ("scenery", ("lc_*.tif",)),
     "tree_heights": ("scenery", ("h_*.tif",)),
 }
@@ -920,7 +1020,7 @@ def _closure(targets: list[str] | None) -> list[str]:
 
 def status(stage: Stage | str) -> list[dict]:
     """Per step: name, state (ok / stale / missing / n/a), reason, built_at, seconds; "waiting": True where it is out of
-    date only because its server failed, and the stage goes without (landuse)."""
+    date and the stage goes without: its server failed (landuse, groundcover), or its build has no pavements."""
     st = _resolve(stage)
     recorded = manifest.load(st.area).get("steps", {})
     # fingerprints as they would be if every step were rebuilt in order from the recorded state
@@ -941,7 +1041,7 @@ def status(stage: Stage | str) -> list[dict]:
                 "doc": step.doc,
                 "built_at": rec.get("built_at"),
                 "seconds": rec.get("seconds"),
-                **({"waiting": True} if reason and reason == _waiting(st, step) else {}),
+                **({"waiting": True} if reason and (reason == _waiting(st, step) or _unused(st, step)) else {}),
             }
         )
     return rows
@@ -955,7 +1055,7 @@ def build(
     on_event: Event | None = None,
 ) -> list[dict]:
     """Run the out-of-date steps needed for targets (default: all), or exactly the `only` steps (always rerun,
-    their inputs must exist). Stops at the first failure. A step that only waits for its server (status: "waiting") runs
+    their inputs must exist). Stops at the first failure. A step the stage's build goes without (status: "waiting") runs
     where targets name it."""
     st = _resolve(stage)
     emit = on_event or (lambda e: None)
@@ -971,7 +1071,8 @@ def build(
         fp = _fingerprint(st, step, recorded)
         state, reason = _state(st, step, recorded, {**{k: v.get("fingerprint") for k, v in recorded.items()}, name: fp})
         left = bool(reason) and reason == _waiting(st, step) and name not in (targets or [])
-        if (state == "ok" or left) and not force:
+        unused = _unused(st, step) and name not in (only or targets or [])
+        if (state == "ok" or left) and not force or unused:
             emit({"step": name, "event": "skip"})
             results.append({"step": name, "status": "skipped"})
             continue

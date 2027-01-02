@@ -117,6 +117,7 @@ def test_the_map_shows_the_kinds_the_stage_is_built_with(tmp_path, monkeypatch):
 def test_the_map_tells_the_trees_the_game_leaves_out(tmp_path, monkeypatch):
     from acr_map_generator.builds import scenery_shown
     from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.export import roadside
     from acr_map_generator.process import centreline
 
     s = _session(tmp_path, monkeypatch)
@@ -140,6 +141,11 @@ def test_the_map_tells_the_trees_the_game_leaves_out(tmp_path, monkeypatch):
     assert [t[4] for t in s.scenery_view("SS1 Test")["trees"]] == list(at)
     monkeypatch.setattr(centreline, "centreline_inputs", lambda stage: None)  # no road yet: not known
     assert [t[4] for t in s.scenery_view("SS1 Test")["trees"]] == [""] * 4
+    # a pavement's kerb further out than the road was measured: the build's road goes as far
+    wide = (np.full(len(x), 20.0),) * 2
+    monkeypatch.setattr(centreline, "centreline_inputs", lambda stage: road)
+    monkeypatch.setattr(roadside, "stage_pavements", lambda stage, cl, s, hw: ({}, wide))
+    assert scenery_shown.left_out(st, trees, []) == ["road", "road", "far", ""]
 
 
 def test_scenery_look_and_grass_choices(tmp_path, monkeypatch):

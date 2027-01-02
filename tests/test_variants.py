@@ -11,6 +11,7 @@ from acr_map_generator.core.placement import PlacementError, TimingPlan
 from acr_map_generator.core.stage import MAX_VARIANTS, StageError, parse_stage
 from acr_map_generator.core.variants import STOP_ROOM
 from acr_map_generator.export import stage_ir, variants
+from acr_map_generator.process.pavements import Drop, Run
 
 
 def _road() -> stage_ir._Road:
@@ -18,7 +19,7 @@ def _road() -> stage_ir._Road:
     n = len(S)
     cl = np.column_stack([CL, 100 + S * 0.01])
     hl, hr = np.full(n, 2.0), np.full(n, 3.0)
-    return stage_ir._Road({"properties": {}}, cl, hl, hr, (hl + hr) / 2, np.full(n, 0.02), np.zeros(n), S)
+    return stage_ir._Road({"properties": {}}, cl, hl, hr, (hl + hr) / 2, np.full(n, 0.02), np.zeros(n), S, {})
 
 
 def _main(start=200.0, finish=2700.0, stop=2800.0, s0=0.0, s1=2950.0) -> stage_ir._Section:
@@ -78,7 +79,13 @@ def test_points_that_do_not_fit_are_said(text, says):
 
 def test_the_road_turned_round():
     road = _road()
+    kerb, drop = np.array([2.0, 2.2]), Drop(140.0, 140.5, 144.0, 145.0, 0.02)
+    road.pavements = {"left": [Run(100.0, 200.0, 0.1, 1.5, np.array([100.0, 200.0]), kerb, [drop])], "right": []}
     back = variants.reversed_road(road)
+    (run,), end = back.pavements["right"], road.s[-1]
+    assert back.pavements["left"] == [] and (run.from_m, run.to_m) == (end - 200, end - 100)
+    assert run.drops == [Drop(end - 145, end - 144, end - 140.5, end - 140, 0.02)]
+    assert run.s.tolist() == [end - 200, end - 100] and run.kerb_m.tolist() == [2.2, 2.0]
     assert back.s[0] == 0 and np.all(np.diff(back.s) > 0)
     assert np.allclose(back.cl[0], road.cl[-1])
     assert back.hl[0] == 3.0 and back.hr[0] == 2.0  # its left is the road's right

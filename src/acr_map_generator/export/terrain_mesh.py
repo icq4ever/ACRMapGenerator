@@ -42,6 +42,7 @@ ZONES_LIGHT = ((15.0, 1), (60.0, 2), (200.0, 4), (float("inf"), 16))
 ZONES_LONG = ((15.0, 1), (60.0, 2), (200.0, 8), (float("inf"), 16))
 TRIANGLE = 32.0  # m, more than from a triangle's corner to its centre: the coarsest grid is 16 m apart
 RIBBON_STEP = 1.0  # m between cross rows in the road band
+ROW_APART = 0.3  # m from a row put where a kerb is lowered or ends, no even row
 VERGE = 1.5  # m of verge on each side of the road
 # m beyond the road edge of the rows along a bank (build_tiles, banks): from the verge's outer row as close as the
 # terrain model's cells (0.5 m), wider further up
@@ -86,6 +87,8 @@ DECK_SIGMA = 0.7
 MOUTH_OUT = 0.25  # m past the verge's outer side where road beyond it is looked for (_mouths)
 BAND_REACH = 4.0  # m from the line: how far the road's area goes where only the line is known (process/surface.py: the
 # band of FALLBACK_M either side, in cells of up to 1 m); on a narrow road that is past the verge, and no side road
+LOWERED_BY = 0.02  # m below the pavement's back: a kerb lowered there
+AT_EDGE = 0.05  # m: a point this near to a pavement's back edge is on it (the mesh's rows there, along a bend)
 BEHIND_M = 6.0  # m beyond the edge: road found behind a ditch within this is not road (a bank as bright as the tarmac)
 CORNER_M = 1.0  # m along the road between a lined ditch and where a mouth's road is looked for beside it
 MOUTH_M = 2.0  # m along the road: a mouth at least this long, a gap in one closed up to it
@@ -99,6 +102,103 @@ class VergeProfile(NamedTuple):
     dz: np.ndarray
     om: np.ndarray
     w: np.ndarray
+
+
+KERB_FACE = 0.04  # m a kerb's face leans back: its foot is the road's edge
+KERB_TOP = 0.16  # m beyond the edge: the back of the kerb stone, the pavement's own surface behind it
+PAVED_FALL = 0.02  # rise per m of a pavement from its kerb
+
+
+class PavementProfile(NamedTuple):
+    """One side's pavement every so often along the road (export/roadside.py pavement_profiles), taken in a straight line
+    between the places `s` (m along the centre line, increasing):
+    `kerb` m the kerb stands above the road's edge, `back` m the pavement does by its own height (the kerb's where it is
+    not lowered), `width` m from the edge to its back; width 0: none there."""
+
+    s: np.ndarray
+    kerb: np.ndarray
+    back: np.ndarray
+    width: np.ndarray
+    made_of: tuple[tuple[float, float, str], ...] = ()  # (from, to, terrain mesh material) each
+
+    def material(self, s) -> np.ndarray:
+        """The terrain mesh material of the pavement nearest to s (object array): a triangle's middle can lie a little
+        past its end."""
+        if not self.made_of:
+            return np.full(np.shape(s), "pavement", dtype=object)
+        a, b, names = (np.array(v, dtype=t) for v, t in zip(zip(*self.made_of), (float, float, object)))
+        s = np.asarray(s, dtype=float)[..., None]
+        return names[np.maximum(np.maximum(a - s, s - b), 0.0).argmin(axis=-1)]
+
+    def at(self, s) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(kerb, back, width) at s; all 0 where there is none."""
+        s = np.asarray(s, dtype=np.float64)
+        if len(self.s) == 0:
+            return np.zeros(s.shape), np.zeros(s.shape), np.zeros(s.shape)
+        kerb, back, width = (np.interp(s, self.s, a, left=0.0, right=0.0) for a in self[1:4])
+        on = width > 0
+        return np.where(on, kerb, 0.0), np.where(on, back, 0.0), width
+
+    def height(self, s, o) -> np.ndarray:
+        """m above the road's edge of the pavement's surface, o m beyond the edge (from the kerb's top on)."""
+        kerb, back, width = self.at(s)
+        full = np.minimum(np.maximum(width, KERB_TOP), VERGE)  # a lowered kerb's slope ends there
+        f = np.clip((np.asarray(o, dtype=np.float64) - KERB_TOP) / np.maximum(full - KERB_TOP, 1e-6), 0.0, 1.0)
+        return kerb + f * (back - kerb) + PAVED_FALL * np.maximum(np.asarray(o, dtype=np.float64) - KERB_TOP, 0.0)
+
+
+class PavedGround:
+    """The ground beside the road with the pavements on it: sample(e, n) as the raster's, every other attribute the
+    ground's own. What stands beside the road stands on them (as HeldGround for the ditches). cl: (n, 3) E, N, deck height;
+    hw: (left, right) m to each edge; crossfall: rise per m towards the left; pavement: (left, right) PavementProfile."""
+
+    def __init__(self, ground: Ground, cl: np.ndarray, hw, crossfall: np.ndarray, pavement):
+        self.under = ground
+        s = arc_length(cl)
+        self._t, self._p = resample(cl, 0.5, s)
+        at = lambda a: np.interp(self._t, s, np.broadcast_to(np.asarray(a, dtype=np.float64), (len(s),)))  # noqa: E731
+        self._left = left_normals(self._p)
+        self._z, self._cf = at(cl[:, 2]), at(crossfall)
+        self._hw = tuple(at(h) for h in hw)
+        self._pavement = pavement
+        self._tree = cKDTree(self._p)
+        wide = max((float(p.width.max()) for p in pavement if len(p.s)), default=0.0)
+        self._reach = float(max(h.max() for h in self._hw)) + wide + 0.5
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        return self.under.bounds
+
+    @property
+    def res(self) -> float:
+        return self.under.res
+
+    def sample(self, x, y) -> np.ndarray:
+        z = np.array(self.under.sample(x, y), dtype=np.float64)
+        shape = z.shape
+        q = np.column_stack([np.broadcast_to(x, shape).ravel(), np.broadcast_to(y, shape).ravel()])
+        z = z.ravel()
+        d, j = self._tree.query(q, distance_upper_bound=self._reach)
+        k = np.flatnonzero(np.isfinite(d))
+        if not len(k):
+            return z.reshape(shape)
+        q, j = q[k], j[k]
+        rel, left = q - self._p[j], self._left[j]
+        lat = (rel * left).sum(axis=1)
+        along = rel[:, 0] * left[:, 1] - rel[:, 1] * left[:, 0]
+        beside = np.abs(along) <= 0.5  # not past the line's ends
+        for on, h, sign, prof in ((lat >= 0, self._hw[0], 1.0, self._pavement[0]),
+                                  (lat < 0, self._hw[1], -1.0, self._pavement[1])):  # fmt: skip
+            i = np.flatnonzero(on & beside)
+            s = self._t[j[i]] + along[i]
+            half = np.interp(s, self._t, h)
+            o = np.abs(lat[i]) - half
+            inside = (o >= -AT_EDGE) & (o <= prof.at(s)[2] + AT_EDGE)
+            inside &= prof.at(s)[2] > 0
+            i, o, s, half = i[inside], np.maximum(o[inside], 0.0), s[inside], half[inside]
+            edge = np.interp(s, self._t, self._z) + np.interp(s, self._t, self._cf) * sign * half
+            z[k[i]] = edge + prof.height(s, o)
+        return z.reshape(shape)
 
 
 def _ease(t):
@@ -206,6 +306,21 @@ def verge_offsets(om, strip=None) -> np.ndarray:
         w = np.asarray(strip, dtype=np.float64)[:, None]
         inner = np.where(w < om - STRIP_ROOM, np.hstack([w / 2, w, (w + om) / 2, om]), om * np.array(VERGE_INNER_STRIP))
     return np.hstack([np.full_like(om, VERGE), outer[:, ::-1], inner[:, ::-1]])
+
+
+def _paved_offsets(offs: np.ndarray, width: np.ndarray) -> np.ndarray:
+    """A verge's offsets (rows, k: outermost first) with those of a pavement in the rows that have one (width > 0): the
+    kerb's face and top, the pavement as far as its back or the verge's outer row."""
+    k = offs.shape[1]
+    on = width > 0
+    back = np.where(width >= VERGE, VERGE, np.minimum(width, VERGE - 0.1))
+    out = offs.copy()
+    n = k - 2  # columns down to the kerb's top; the outermost is the pavement's back where it is that wide
+    inward = np.arange(n - 1, -1, -1)
+    share = np.where((width >= VERGE)[:, None], inward / n, inward / max(n - 1, 1))
+    out[on, 1 : k - 1] = (KERB_TOP + (back[:, None] - KERB_TOP) * share)[on]
+    out[on, k - 1] = KERB_FACE
+    return out
 
 
 @dataclass
@@ -333,6 +448,30 @@ def triangulate_grid(xy: np.ndarray, n_grid: int, cells: np.ndarray) -> np.ndarr
     return np.vstack([tri, fill])
 
 
+def _rows_at(st: np.ndarray, places: np.ndarray) -> np.ndarray:
+    """The ribbon's rows with one at each of the places too; an even row nearer to one than ROW_APART gives way."""
+    places = places[(places > st[0]) & (places < st[-1])]
+    if not len(places):
+        return st
+    places = np.unique(np.round(places, 3))
+    places = places[np.r_[True, np.diff(places) >= 0.0495]]  # SHARP_M, as rounded
+    i = np.clip(np.searchsorted(places, st), 1, max(len(places) - 1, 1))
+    near = np.minimum(np.abs(st - places[i - 1]), np.abs(st - places[np.minimum(i, len(places) - 1)]))
+    near[[0, -1]] = np.inf
+    return np.sort(np.r_[st[near >= ROW_APART], places])
+
+
+def _rows_along(st: np.ndarray, moved: np.ndarray) -> np.ndarray:
+    """The rows with more between two where the kerb moves sideways by `moved` m (one per pair of rows): the
+    triangulation joins the nearest points, so a kerb that moves by its face's width from a row to the next is a saw."""
+    parts = np.maximum(np.ceil(moved / (0.6 * KERB_FACE) - 1e-6), 1).astype(int)
+    if parts.max(initial=1) == 1:
+        return st
+    k = np.repeat(np.arange(len(parts)), parts)
+    part = np.arange(len(k)) - np.repeat(np.cumsum(parts) - parts, parts)
+    return np.r_[st[k] + (st[k + 1] - st[k]) * part / parts[k], st[-1]]
+
+
 def _smooth_rows(z: np.ndarray, sigma: float) -> np.ndarray:
     """Gaussian smoothing along axis 0 (along the road) with edge padding, NaN-safe."""
     r = int(np.ceil(3 * sigma))
@@ -381,6 +520,7 @@ def build_tiles(
     edge_strip: tuple[np.ndarray, np.ndarray] | None = None,
     road_lines: RoadLines | None = None,
     banks: tuple[np.ndarray, np.ndarray] | None = None,
+    pavement: tuple[PavementProfile, PavementProfile] | None = None,
     coarser=None,
     too_many=None,
 ) -> list[Tile]:
@@ -409,6 +549,9 @@ def build_tiles(
     road_lines: the painted lines (RoadLines): ribbon columns along their sides, their road triangles road_line.
     banks: (left, right) bool per centreline vertex: rows along the road beyond the verge there (BANK_OFFS) in place of
     the grid (export/banks.py bank_rows). None: the grid begins at the verge.
+    pavement: (left, right) PavementProfile: a kerb at the road's edge (KERB_FACE, KERB_TOP: material kerb) and the
+    pavement behind it (pavement), the ribbon's rows at each of the profile's own places, so a lowered kerb starts and
+    ends where it says. `ground` has it too (PavedGround). Road found as an area ends at it. None: nowhere.
     coarser: the zones taken instead of `zones` when too_many(points, holes) says so, before anything is triangulated:
     the mesh's points and those left out for want of a height, (n, 2) in the stage frame. The same distances as `zones`,
     each spacing a multiple of the one there, so that its grid is part of the other. None: always `zones`.
@@ -438,6 +581,15 @@ def build_tiles(
     strip_d = None  # the edge strip's width per dense centreline sample (left, right)
     if edge_strip is not None:
         strip_d = tuple(np.interp(t, s, np.broadcast_to(np.asarray(v, dtype=float), (len(s),))) for v in edge_strip)
+    behind_d = (np.full(len(t), BEHIND_M),) * 2  # m beyond the edge without road found, where shut_d says so
+    paved_d = None  # the pavement's width per dense centreline sample (left, right), 0 for none
+    if pavement is not None:
+        kerb_d, back_d, paved_d = zip(*(p.at(t) for p in pavement))
+        # across a lowered kerb: a drive or a service road, which goes on behind the pavement
+        behind_d = tuple(np.where(b - k > LOWERED_BY, w, BEHIND_M) for k, b, w in zip(kerb_d, back_d, paved_d))
+        if shut_d is None:
+            shut_d = (np.zeros(len(t), dtype=bool), np.zeros(len(t), dtype=bool))
+        shut_d = tuple(a | (w > 0) for a, w in zip(shut_d, paved_d))
     paint_d = None  # the painted lines per dense centreline sample (left, right, centre), nearest vertex
     if road_lines is not None:
         k_d = nearest_vertex(s, t)
@@ -468,9 +620,13 @@ def build_tiles(
         return np.where(((p - cl[j]) * cl_left[j]).sum(axis=1) >= 0, hl_d[j], hr_d[j])
 
     bank_d = None  # m beyond the verge the bank rows reach, per dense centreline sample (left, right), nearest vertex
+    if banks is None and paved_d is not None:
+        banks = (np.zeros(len(s), dtype=bool), np.zeros(len(s), dtype=bool))
     if banks is not None:
         k_d = nearest_vertex(s, t)
         bank_d = tuple(BANK_REACH * np.asarray(b, dtype=bool)[k_d] for b in banks)
+        if paved_d is not None:  # rows as far as a wide pavement goes
+            bank_d = tuple(np.maximum(b, BANK_REACH * (w > VERGE)) for b, w in zip(bank_d, paved_d))
         band_max += BANK_REACH
 
     mouth_d = None  # the road surface across the verge per dense sample (left, right), or None: verge there
@@ -501,7 +657,8 @@ def build_tiles(
         by = ex[k]
         on = ~past_end(p[k], j)  # beside the line, not past its ends
         if shut_d is not None:  # nor behind a ditch, as far as the road's own area was looked for
-            by[on & (d < h + BEHIND_M) & np.where(left, shut_d[0][j], shut_d[1][j])] = None
+            behind = np.where(left, behind_d[0][j], behind_d[1][j])
+            by[on & (d < h + behind) & np.where(left, shut_d[0][j], shut_d[1][j])] = None
         by[on & (d < BAND_REACH) & (mouth == None)] = None  # noqa: E711 (past a narrow road's verge: its band, or a mouth)
         verge = on & (d < h + VERGE)  # road all the way across it or not at all
         by[verge] = mouth[verge]
@@ -542,8 +699,19 @@ def build_tiles(
     x_hi, y_hi = np.floor(x_hi / g) * g, np.floor(y_hi / g) * g
 
     # Road ribbon (global), then filtered where rows from both sides of a hairpin overlap
-    st, rxy = resample(centre_xy, RIBBON_STEP, s)
+    even, rxy = resample(centre_xy, RIBBON_STEP, s)
     nrm = -left_normals(rxy, y_south=True)
+    st = even
+    if pavement is not None:
+        st = _rows_at(even, np.concatenate([p.s for p in pavement]))
+        for _ in range(3):  # a kerb may move in a part only of what is between two rows
+            moved = np.zeros(len(st) - 1)
+            for h, p in zip((hl, hr), pavement):
+                on = p.at(st)[2] > 0
+                moved = np.maximum(moved, np.abs(np.diff(np.interp(st, s, h))) * (on[1:] | on[:-1]))
+            st = _rows_along(st, moved)
+        rxy, nrm = (np.column_stack([np.interp(st, even, a[:, i]) for i in (0, 1)]) for a in (rxy, nrm))
+        nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
     # nrm is the right of travel in the stage frame (Y south): negative offsets are on the left
     hl_st, hr_st = np.interp(st, s, hl)[:, None], np.interp(st, s, hr)[:, None]
     # the road's columns across it, offsets from the line (left negative): its edges, halves and the line; with
@@ -560,9 +728,13 @@ def build_tiles(
     n_road = road_offs.shape[1]
     strip_st = None if edge_strip is None else [np.interp(st, s, np.broadcast_to(v, (len(s),))) for v in edge_strip]
     profiles = verge_mid
-    if verge_mid is None and strip_st is not None:  # the plain verge (a straight blend), with the strip's row
+    if verge_mid is None and (
+        strip_st is not None or pavement is not None
+    ):  # the plain verge (a straight blend), with the strip's row
         nan, mid0 = np.full(len(s), np.nan), np.full(len(s), VERGE_MID)
         profiles = (VergeProfile(nan, mid0, np.zeros(len(s))), VergeProfile(nan, mid0, np.zeros(len(s))))
+        if pavement is not None:  # a pavement takes the rows of a ditch's curves
+            verge_mid = profiles
     if profiles is None:
         side_offs = [np.full((len(st), 1), VERGE)] * 2
     elif verge_mid is None:
@@ -573,6 +745,8 @@ def build_tiles(
             verge_offsets(np.asarray(v.om, dtype=float)[k_row], None if strip_st is None else strip_st[i])
             for i, v in enumerate(verge_mid)
         ]
+    if pavement is not None:
+        side_offs = [_paved_offsets(o, p.at(st)[2]) for o, p in zip(side_offs, pavement)]
     if profiles is not None:
         k_row = nearest_vertex(s, st)
     n_side = side_offs[0].shape[1]
@@ -582,7 +756,12 @@ def build_tiles(
     road_col = np.r_[np.zeros(n_side, bool), np.ones(n_road, bool), np.zeros(n_side, bool)]
     px = rxy[:, 0:1] + nrm[:, 0:1] * offs
     py = rxy[:, 1:2] + nrm[:, 1:2] * offs
-    pz = _smooth_rows(height(px, py) + np.interp(st, s, zc)[:, None], ROAD_Z_SIGMA / RIBBON_STEP)
+    pz = height(px, py) + np.interp(st, s, zc)[:, None]
+    if len(st) == len(even):
+        pz = _smooth_rows(pz, ROAD_Z_SIGMA / RIBBON_STEP)
+    else:  # evened out over even rows
+        by_row = lambda a, x, y: np.column_stack([np.interp(x, y, a[:, i]) for i in range(a.shape[1])])  # noqa: E731
+        pz = by_row(_smooth_rows(by_row(pz, even, st), ROAD_Z_SIGMA / RIBBON_STEP), st, even)
     rib = np.column_stack([px.ravel(), py.ravel(), pz.ravel()])
     nc = offs.shape[1]
     dist_rib, j_rib = tree.query(rib[:, :2])
@@ -598,12 +777,23 @@ def build_tiles(
             dz, om, w = (np.asarray(a, dtype=float)[k_row] for a in v)
             for c in cols:
                 z2[:, c] = verge_height(np.abs(verge[:, c]), z2[:, c_edge], z2[:, c_out], dz, om, w)
+        if pavement is not None:
+            for p, cols, c_edge in (
+                (pavement[0], range(n_side), n_side),
+                (pavement[1], range(nc - n_side, nc), nc - n_side - 1),
+            ):
+                wide = p.at(st)[2]
+                for c in cols:
+                    o = np.abs(verge[:, c])
+                    k = (wide > 0) & (o <= wide + 1e-6)
+                    z2[k, c] = z2[k, c_edge] + p.height(st[k], o[k])
         rib[:, 2] = z2.ravel()
     off_rib = np.abs(offs.ravel())
     if banks is not None:  # the rows along the banks: the ground as it is (export/banks.py smooths it)
         k_row = nearest_vertex(s, st)
-        for b, h, sign in ((banks[0], hl_st, -1.0), (banks[1], hr_st, 1.0)):
-            i = np.where(np.asarray(b, dtype=bool)[k_row])[0]
+        for side, (b, h, sign) in enumerate(((banks[0], hl_st, -1.0), (banks[1], hr_st, 1.0))):
+            b = np.asarray(b, dtype=bool)[k_row]
+            i = np.where(b if pavement is None else b | (pavement[side].at(st)[2] > VERGE))[0]
             o = h[i] + np.array(BANK_OFFS)
             bx, by = rxy[i, 0:1] + sign * nrm[i, 0:1] * o, rxy[i, 1:2] + sign * nrm[i, 1:2] * o
             rows = np.column_stack([bx.ravel(), by.ravel(), height(bx, by).ravel()])
@@ -624,7 +814,7 @@ def build_tiles(
         o = d - half_at(p, j)
         k = np.flatnonzero((o < VERGE) & ~past_end(p, j))
         along = t[j[k]] + rel[k, 1] * left[k, 0] - rel[k, 0] * left[k, 1]
-        r = np.clip(along / RIBBON_STEP, 0, len(rxy) - 1 - 1e-9)
+        r = np.clip(np.interp(along, st, np.arange(len(st))), 0, len(rxy) - 1 - 1e-9)
         r0 = r.astype(np.int64)
         zz = rib[: len(rxy) * nc, 2].reshape(len(rxy), nc)
         got = []
@@ -746,21 +936,25 @@ def build_tiles(
         used, tri = np.unique(mesh[in_tile], return_inverse=True)
         tri, cen = tri.reshape(-1, 3), mesh_cen[in_tile]
         dc, jc = tree.query(cen[:, :2], workers=-1)
-        hc = half_at(cen[:, :2], jc)
-        on_road = dc < hc
         lat = ((cen[:, :2] - cl[jc]) * cl_left[jc]).sum(axis=1)  # m to the left of the line
         on_left = lat >= 0
+        half_l, half_r = hl_d[jc], hr_d[jc]
+        if paved_d is not None:  # at the place itself: a kerb's face is narrower than the edge can move between samples
+            at = t[jc] + (cen[:, 1] - cl[jc, 1]) * cl_left[jc, 0] - (cen[:, 0] - cl[jc, 0]) * cl_left[jc, 1]
+            half_l, half_r = np.interp(at, t, hl_d), np.interp(at, t, hr_d)
+        hc = np.where(on_left, half_l, half_r)
+        on_road = dc < hc
         past = past_end(cen[:, :2], jc)  # no line, strip or ditch there
         mats = {}
         if paint_d is not None and on_road.any():  # the painted lines: their own material
             i0, lw = road_lines.inset, road_lines.width
-            in_l, in_r = hl_d[jc] - lat, hr_d[jc] + lat  # m in from each edge
+            in_l, in_r = half_l - lat, half_r + lat  # m in from each edge
             paint = ((in_l > i0) & (in_l < i0 + lw) & paint_d[0][jc].astype(bool)) | (
                 (in_r > i0) & (in_r < i0 + lw) & paint_d[1][jc].astype(bool)
             )
             style = paint_d[2][jc]
             dash = np.mod(t[jc], road_lines.dash + road_lines.gap) < road_lines.dash
-            on_mid = np.abs(lat - (hl_d[jc] - hr_d[jc]) / 2) < lw / 2
+            on_mid = np.abs(lat - (half_l - half_r) / 2) < lw / 2
             paint |= on_mid & ((style == 2) | ((style == 1) & dash))
             paint &= on_road & ~past
             if paint.any():
@@ -769,6 +963,14 @@ def build_tiles(
         for name in np.unique(surf_d[jc[on_road]]) if on_road.any() else []:
             mats[f"road_{name}"] = tri[on_road & (surf_d[jc] == name)]
         off = ~on_road & (dc >= hc)
+        if paved_d is not None and off.any():
+            wide = np.where(on_left, pavement[0].at(at)[2], pavement[1].at(at)[2])
+            on = off & ~past & (dc - hc < wide)
+            mats["kerb"], top = tri[on & (dc - hc < KERB_TOP)], on & (dc - hc >= KERB_TOP)
+            of = np.where(on_left, pavement[0].material(at), pavement[1].material(at))
+            for name in sorted(set(of[top])):
+                mats[name] = tri[top & (of == name)]
+            off &= ~on
         if area is not None and off.any():  # road areas beyond the band: side roads, corners, widenings
             ex = np.full(len(tri), None, dtype=object)
             k = np.flatnonzero(off)
@@ -793,7 +995,7 @@ def build_tiles(
             mats["verge_edge"] = tri[e]
             vg &= ~e
         mats["verge"] = tri[vg]
-        mats["terrain"] = tri[off & (dc >= hc + VERGE)]
+        mats["terrain"] = np.vstack([tri[off & (dc >= hc + VERGE)], mats.pop("terrain", tri[:0])])
         tiles.append(Tile(ix, iy, pts[used], normals[used], mats))
         if verbose:
             n_road = sum(len(v) for k, v in mats.items() if k.startswith("road_"))

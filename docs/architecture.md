@@ -74,6 +74,7 @@ src/acr_map_generator/
     landuse/france_ign.py        BD TOPO, BD CARTO, farm parcels (RPG), BD Forêt, wetlands (BCAE 2) from IGN's Géoplateforme WFS
     landuse/estonia_etak.py      Estonian Topographic Database (ETAK, WFS): outlines of fields, meadows, forest, yards, wetland
     landuse/spain_siose.py       SIOSE AR land cover (INSPIRE WFS, GML) and the crops declared in SIGPAC (OGC API)
+    groundcover/ign_cosia.py     IGN CoSIA: sealed and unsealed ground and buildings, told from the 20 cm photos (WMS-R picture)
     terrain/copernicus_dem.py    Copernicus DEM GLO-30 (30 m, surface model), anywhere: the fallback
     roads/overpass.py            OSM roads via Overpass
     imagery/ign_bdortho.py       IGN BD ORTHO aerial imagery (20 cm) via Géoplateforme WMS-R
@@ -97,6 +98,9 @@ src/acr_map_generator/
     vista.py       25 m DTM ~5 km around the route
     imagery.py     aerial imagery tiles around the route (two tiers, no finer than the source; projected grid, cached JPEG)
     landuse.py     the land use outlines along the route, kept by 4 km squares; a server that is down stops nothing
+    groundcover.py  where the ground is sealed, unsealed or built on (0.5 m, 80 m either side), kept by 256 m tiles
+    pavements.py   pavements and their lowered kerbs, measured in the point cloud
+    pavement_surface.py  what each is made of, from the ground cover and the aerial photo
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
     tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
     centreline.py  LiDAR road centreline, width, crossfall, bridges
@@ -288,12 +292,14 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | vista | reach | 25 m DTM ~5 km around the route |
 | imagery | reach | aerial imagery around the route |
 | landuse | reach | outlines of fields, meadows, forest, yards and wetland around the route (France: BD TOPO, RPG; Estonia: ETAK; Spain: SIOSE AR, SIGPAC), by squares of 4 km (Spain 1 km); a server that fails leaves a warning and the squares not there, asked for again by the next Fetch (a build leaves them) |
-| ground_classes | reach, landuse, imagery, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
+| groundcover | reach | where the ground within 80 m of the route is sealed, unsealed or built on, a class per 0.5 m cell (France: IGN CoSIA), by tiles of 256 m; a server that fails leaves a warning and the tiles not there, as the land use |
+| ground_classes | reach, landuse, imagery, groundcover, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there, a town's sealed and unsealed ground by the ground cover. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
+| pavements | centreline, junctions, groundcover, imagery, canopy | the pavements on each side of the road and where their kerbs are lowered, measured in the point cloud (`build/pavements/`); where they go is the stage file's (`[roadside]` runs), placed from these by Terrain |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
 | tree_heights | terrain, corridor, centreline, junctions | in place of `scenery` where no point cloud covers the stage: trees only, from the country's measured canopy height, else the worldwide estimated one (`process/tree_heights.py`); the same files in `scenery/` |
-| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, scenery or tree_heights | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
+| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, pavements, scenery or tree_heights | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
 | replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints

@@ -29,6 +29,8 @@ const ROADSIDE = {
   wall: { color: "#bcaaa4", casing: "#4e342e", key: "walls" },
   parapet: { color: "#ffe0b2", casing: "#e65100", key: "parapets" },
   rockface: { color: "#8d6e63", casing: "#212121", key: "rockfaces" },
+  pavement: { color: "#e1bee7", casing: "#6a1b9a", key: "pavements" },
+  dropped_kerb: { color: "#ffb300", casing: "#6a1b9a", key: "pavements" }, // where a pavement's kerb is lowered
   // the game's pieces in a line, by hand only (export/roadside.py LINE_PROPS): no rule, no toggle
   wire_fence: { color: "#81c784", casing: "#1b5e20" },
   wooden_fence: { color: "#a1887f", casing: "#3e2723" },
@@ -42,19 +44,24 @@ const ROADSIDE = {
   ...TREES, // planted by hand (planting.js)
 };
 // a kind's name and plural in the language chosen (locales terrain.kind.<kind>): asked for when drawn, never at load
-for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"])
+for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "pavement", "dropped_kerb", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"])
   Object.defineProperties(ROADSIDE[kind], {
     name: { get: () => t(`terrain.kind.${kind}`), enumerable: true, configurable: true },
     plural: { get: () => t(`terrain.kind.${kind}.plural`), enumerable: true, configurable: true },
   });
 // the panel's rows: the ground's kinds (Terrain), then what stands beside the road (Props)
-const ROADSIDE_ORDER = ["ditch", "wall", "rockface", "guardrail", "parapet"];
-const PART_KINDS = { terrain: ["ditch", "wall", "rockface"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"] };
+const ROADSIDE_ORDER = ["ditch", "wall", "rockface", "pavement", "dropped_kerb", "guardrail", "parapet"];
+const PART_KINDS = { terrain: ["ditch", "wall", "rockface", "pavement", "dropped_kerb"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"] };
+// built from where their ends are put, not from the line's nearest point (export/roadside.py EXACT_KINDS)
+const EXACT_KINDS = ["pavement", "dropped_kerb"];
 // the kinds the rules can place (Place by terrain); the others are placed by hand only
 const byRule = (kind) => ROADSIDE_ORDER.includes(kind);
 // a ditch's lining: its colour on the map (the ditch's blue casing kept)
 const DITCH_FINISH = { concrete: { color: "#b0bec5" }, gravel: { color: "#a1887f" }, earth: { color: "#8d6e3f" } };
 for (const [k, f] of Object.entries(DITCH_FINISH)) Object.defineProperty(f, "name", { get: () => t(`terrain.finish.${k}`), enumerable: true });
+// what a pavement is made of (core/stage.py PAVEMENT_SURFACES): its colour on the map
+const PAVEMENT_SURFACE = { slabs: { color: "#e1bee7" }, asphalt: { color: "#78808c" }, beige: { color: "#d7b899" }, cobbles: { color: "#8e7cc3" }, gravel: { color: "#a1887f" }, grass: { color: "#7cb342" } };
+for (const [k, f] of Object.entries(PAVEMENT_SURFACE)) Object.defineProperty(f, "name", { get: () => t(`terrain.surface.${k}`), enumerable: true });
 
 const terrain = {
   layer: L.layerGroup(),
@@ -71,7 +78,7 @@ const terrain = {
   cutting: false, // Add a change: the next click on the road starts a new surface
   show: "", // under the roadside: "" the map, "terrain" the LiDAR terrain shaded, "3d" the last build in 3D
   on3d: false, // the 3D view is up (this step's)
-  picked: null, // the ditch whose depth and lining show (its index in the stage file's runs)
+  picked: null, // the ditch or pavement whose popup shows (its index in the stage file's runs)
   hl: null, // the run picked in the list or on the map: drawn with a glow (its index in the stage file's runs)
   scenery: null, // scenery() of the selected stage: its [scenery] choices and whether its data can place them
   sceneryView: null, // scenery_view() of the selected stage: the trees and buildings its last build placed
@@ -638,6 +645,11 @@ const ROADSIDE_PICTURE = {
     '<path class="sea" d="M102 80c10-4 20 4 30 0s20 4 28 0v10h-58z"/>'],
   rockface: [null,
     FLAT + '<path class="rock" d="M108 62l8-36 18-12 26-4v52z"/>' + ROAD + '<path class="b" d="M78 62l3-10 9-3 7 5 2 8zM96 62l5-14 10 2 4 12z"/>'],
+  // the kerb's stone at the road's edge, the pavement behind it
+  pavement: [null,
+    FLAT + ROAD + '<path class="s" d="M72 56h7v8h-7z"/><path class="w" d="M79 56l57-1v8H79z"/>'],
+  dropped_kerb: [null,
+    FLAT + ROAD + '<path class="s" d="M72 57.6h7v6h-7z"/><path class="w" d="M79 57.6l40-2.6 17-.3V63H79z"/>'],
   wire_fence: [null,
     FLAT + ROAD + '<svg x="86" y="29" width="74" height="33"><path class="n" d="' + // a nested svg clips the mesh
     Array.from({ length: 19 }, (_, i) => `M${(i - 6) * 6} 33l33 -33M${i * 6} 33l-33 -33`).join("") +
@@ -904,7 +916,7 @@ terrain.renderRows = function () {
       pic.onmouseenter = () => terrain.showRowCard(kind, pic);
       pic.onmouseleave = () => (terrain.rowCard.hidden = true);
       const place = el("button", { textContent: t("terrain.row.place"), disabled: !built, hidden: !byRule(kind), title: t("terrain.row.place.title", { kinds: d.plural }) });
-      place.onclick = () => terrain.generate([kind]);
+      place.onclick = () => terrain.generate(kind === "pavement" ? EXACT_KINDS : [kind]); // with its lowered kerbs
       const clear = el("button", { textContent: t("terrain.row.clear"), title: t("terrain.row.clear.title", { kind: d.name.toLowerCase() }), hidden: !mine.length });
       clear.onclick = () => terrain.clear(kind);
       return el(
@@ -936,7 +948,7 @@ terrain.renderList = function () {
     const li = el(
       "li",
       {
-        title: t(r.kind === "ditch" ? "terrain.list.show.ditch" : "terrain.list.show"),
+        title: t(r.kind === "ditch" ? "terrain.list.show.ditch" : r.kind === "pavement" ? "terrain.list.show.pavement" : "terrain.list.show"),
         className: terrain.picked === r.i || terrain.hl === r.i ? "sel" : "",
       },
       el("span", { className: "swatch", style: `background:${terrain.colour(r)};border-color:${kind.casing}` }),
@@ -948,7 +960,7 @@ terrain.renderList = function () {
       const pts = terrain.offsetLine(r.kind, r.side, r.from_m, r.to_m, r.offset_m);
       if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.6), { maxZoom: 18 });
       terrain.hl = r.i;
-      if (r.kind === "ditch") terrain.pick(r.i, pts.length ? pts[Math.floor(pts.length / 2)] : null);
+      if (terrain.hasPopup(r)) terrain.pick(r.i, pts.length ? pts[Math.floor(pts.length / 2)] : null);
       else {
         terrain.picked = null;
         terrain.renderDitch();
@@ -981,29 +993,38 @@ terrain.offsetLineOf = function (v, kind, side, a, b, off = null) {
   const L_ = v.line;
   if (off == null) off = v.offsets[kind];
   const sg = side === "left" ? 1 : -1;
-  const at = (m) => {
+  const last = L_.m.length - 1;
+  const next = (m) => { // the first point past m
     let lo = 0,
-      hi = L_.m.length - 1;
+      hi = last;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (L_.m[mid] < m) lo = mid + 1;
+      if (L_.m[mid] <= m) lo = mid + 1;
       else hi = mid;
     }
     return lo;
   };
-  const i0 = at(a),
-    i1 = Math.max(at(b), i0 + 1);
   const out = [];
-  for (let i = i0; i <= Math.min(i1, L_.m.length - 1); i++) {
-    const j0 = Math.max(i - 1, 0),
-      j1 = Math.min(i + 1, L_.m.length - 1);
-    const c = Math.cos((L_.lat[i] * Math.PI) / 180);
+  const put = (m, i) => { // at m, between the points i - 1 and i
+    const h = Math.max(i - 1, 0);
+    const u = i === h ? 0 : Math.min(Math.max((m - L_.m[h]) / (L_.m[i] - L_.m[h] || 1), 0), 1);
+    const mix = (v) => v[h] + (v[i] - v[h]) * u;
+    const near = u < 0.5 ? h : i;
+    const j0 = Math.max(near - 1, 0),
+      j1 = Math.min(near + 1, last);
+    const lat = mix(L_.lat);
+    const c = Math.cos((lat * Math.PI) / 180);
     const dx = (L_.lon[j1] - L_.lon[j0]) * c,
       dy = L_.lat[j1] - L_.lat[j0];
     const len = Math.hypot(dx, dy) || 1;
-    const d = (sg * ((sg > 0 ? L_.left_m : L_.right_m)[i] + off)) / 111320; // degrees of latitude
-    out.push([L_.lat[i] + (dx / len) * d, L_.lon[i] - ((dy / len) * d) / c]);
-  }
+    const d = (sg * (mix(sg > 0 ? L_.left_m : L_.right_m) + off)) / 111320; // degrees of latitude
+    out.push([lat + (dx / len) * d, mix(L_.lon) - ((dy / len) * d) / c]);
+  };
+  let i = next(a);
+  put(a, i);
+  if (b <= a) b = L_.m[i];
+  for (; L_.m[i] < b && i < last; i++) put(L_.m[i], i);
+  put(b, i);
   return out;
 };
 // the nearest centre-line point to a map point, which side of the road it is on, and how far (m). Each move of the
@@ -1029,6 +1050,29 @@ terrain.at = function (latlng) {
   return { i, side: dx * py - dy * px > 0 ? "left" : "right", away: map.distance(latlng, [L_.lat[i], L_.lon[i]]) };
 };
 terrain.pointAt = (i) => [terrain.view.line.lon[i], terrain.view.line.lat[i]];
+// where a run of the kind ends for a map point: m along the line and [lon, lat] there; on one of its points, but for
+// EXACT_KINDS
+terrain.endAt = function (kind, latlng, i = terrain.at(latlng).i) {
+  const L_ = terrain.view.line;
+  let best = { m: L_.m[i], p: terrain.pointAt(i) };
+  if (!EXACT_KINDS.includes(kind)) return best;
+  const c = Math.cos((latlng.lat * Math.PI) / 180);
+  let least = Infinity;
+  for (const h of [i - 1, i]) {
+    if (h < 0 || h + 1 >= L_.m.length) continue;
+    const dx = (L_.lon[h + 1] - L_.lon[h]) * c,
+      dy = L_.lat[h + 1] - L_.lat[h];
+    const x = (latlng.lng - L_.lon[h]) * c,
+      y = latlng.lat - L_.lat[h];
+    const u = Math.min(Math.max((x * dx + y * dy) / (dx * dx + dy * dy || 1), 0), 1);
+    const d = Math.hypot(x - u * dx, y - u * dy);
+    if (d < least) {
+      least = d;
+      best = { m: L_.m[h] + u * (L_.m[h + 1] - L_.m[h]), p: [L_.lon[h] + (u * dx) / c, L_.lat[h] + u * dy] };
+    }
+  }
+  return best;
+};
 // a run's side ("left", "right": the stage file's) as shown
 terrain.sideName = (side) => t(`terrain.side.${side}`, { defaultValue: side });
 
@@ -1102,7 +1146,7 @@ terrain.draw = function () {
         { sticky: true }
       )
       .addTo(terrain.layer);
-    if (r.kind === "ditch")
+    if (terrain.hasPopup(r))
       pl.on("click", (e) => {
         if (terrain.adding) return;
         L.DomEvent.stop(e); // not on to the map, which would close the popup it opens
@@ -1126,15 +1170,14 @@ terrain.draw = function () {
         title: t("terrain.run.end.title", { kind: kind.name.toLowerCase() }),
       }).addTo(terrain.layer);
       mk.on("drag", () => {
-        const { i } = terrain.at(mk.getLatLng());
-        const m = v.line.m[i];
+        const { m } = terrain.endAt(r.kind, mk.getLatLng());
         const [a, b] = end === "start" ? [m, r.to_m] : [r.from_m, m];
         pl.setLatLngs(terrain.offsetLine(r.kind, r.side, Math.min(a, b), Math.max(a, b), r.offset_m));
       });
       mk.on("dragend", () => {
-        const { i } = terrain.at(mk.getLatLng());
+        const { p } = terrain.endAt(r.kind, mk.getLatLng());
         terrain.change((runs) => {
-          runs[r.i][end] = terrain.pointAt(i);
+          runs[r.i][end] = p;
         }, t("terrain.run.moved", { kind: kind.name }));
       });
     }
@@ -1162,6 +1205,9 @@ terrain.runs = () =>
     ...(r.depth_m != null ? { depth_m: r.depth_m } : {}), // a ditch's own depth and lining
     ...(r.finish ? { finish: r.finish } : {}),
     ...(r.offset_m != null ? { offset_m: r.offset_m } : {}), // a fence's or crowd barrier's own distance from the road
+    ...(r.height_m != null ? { height_m: r.height_m } : {}), // a pavement's own kerb and width
+    ...(r.width_m != null ? { width_m: r.width_m } : {}),
+    ...(r.surface ? { surface: r.surface } : {}),
     ...(r.color ? { color: r.color } : {}), // a tape's
     ...(r.poles ? { poles: r.poles } : {}), // a barbed wire's
   }));
@@ -1234,8 +1280,11 @@ terrain.generate = async function (kinds = ROADSIDE_ORDER) {
     terrain.view = nv;
     terrain.picked = terrain.hl = null; // the indices move
     terrain.render();
-    const n = nv.runs.filter((r) => kinds.includes(r.kind)).length;
-    setStatus(t("terrain.generate.done", { stage: shown(o), names, count: n }));
+    const placed = kinds.filter((k) => !nv.left_out.includes(k));
+    const n = nv.runs.filter((r) => placed.includes(r.kind)).length;
+    const named = (some) => some.map((k) => ROADSIDE[k].plural.toLowerCase()).join(", ");
+    const done = t("terrain.generate.done", { stage: shown(o), names: named(placed), count: n });
+    setStatus(nv.to_measure ? `${done} ${t("terrain.generate.unmeasured", { names: named(nv.left_out) })}` : done);
   } catch (e) {
     reportError(e.message);
   }
@@ -1272,16 +1321,17 @@ terrain.addClick = function (e) {
   const a = terrain.adding;
   if (!a) return;
   const p = terrain.at(e.latlng);
+  Object.assign(p, terrain.endAt(a.kind, e.latlng, p.i));
   if (!a.first) {
     a.first = p;
-    const at = terrain.offsetLine(a.kind, p.side, terrain.view.line.m[p.i], terrain.view.line.m[p.i], terrain.gap.last[a.kind])[0]; // on its side
+    const at = terrain.offsetLine(a.kind, p.side, p.m, p.m, terrain.gap.last[a.kind])[0]; // on its side
     a.marker = L.circleMarker(at, { radius: 6, color: ROADSIDE[a.kind].casing, fillColor: ROADSIDE[a.kind].color, fillOpacity: 1, interactive: false }).addTo(terrain.layer);
     setStatus(t("terrain.add.second", { kind: ROADSIDE[a.kind].name, side: terrain.sideName(p.side) }));
     return;
   }
-  const [i0, i1] = [a.first.i, p.i].sort((x, y) => x - y);
-  if (i0 === i1) return;
-  const run = { kind: a.kind, side: a.first.side, start: terrain.pointAt(i0), end: terrain.pointAt(i1) };
+  const [e0, e1] = [a.first, p].sort((x, y) => x.m - y.m);
+  if (e1.m - e0.m < 0.5) return;
+  const run = { kind: a.kind, side: a.first.side, start: e0.p, end: e1.p };
   if (terrain.gap.last[a.kind] != null) run.offset_m = terrain.gap.last[a.kind]; // as the last one was set
   if (a.kind === "tape_line" && terrain.gap.color) run.color = terrain.gap.color;
   if (a.kind === "barbed_wire" && terrain.gap.poles) run.poles = terrain.gap.poles;
@@ -1294,10 +1344,8 @@ terrain.addClick = function (e) {
 terrain.addMove = function (e) {
   const a = terrain.adding;
   if (!a || !a.first) return;
-  const L_ = terrain.view.line;
-  const p = terrain.at(e.latlng);
-  const [i0, i1] = [a.first.i, p.i].sort((x, y) => x - y);
-  const pts = i0 === i1 ? [] : terrain.offsetLine(a.kind, a.first.side, L_.m[i0], L_.m[i1], terrain.gap.last[a.kind]);
+  const [m0, m1] = [a.first.m, terrain.endAt(a.kind, e.latlng).m].sort((x, y) => x - y);
+  const pts = m0 === m1 ? [] : terrain.offsetLine(a.kind, a.first.side, m0, m1, terrain.gap.last[a.kind]);
   if (!a.rubber)
     a.rubber = L.polyline(pts, { color: terrain.colour({ kind: a.kind, color: terrain.gap.color }), weight: 4, opacity: 0.95, dashArray: "6 6", interactive: false }).addTo(terrain.layer);
   else a.rubber.setLatLngs(pts);
@@ -1387,16 +1435,19 @@ $("terrain-advanced-defaults").onclick = () => {
 };
 $("terrain-generate").onclick = () => terrain.generate(terrain.kindsHere().filter(byRule));
 
-// --- a ditch's depth and lining (the run clicked) ---
+// --- a ditch's depth and lining, a pavement's surface (the run clicked) ---
+terrain.hasPopup = (r) => r.kind === "ditch" || r.kind === "pavement";
+terrain.surfaceOf = (r) => PAVEMENT_SURFACE[r.surface || r.surface_found] || PAVEMENT_SURFACE.asphalt;
 terrain.finishOf = (r) => r.finish || (terrain.view && terrain.view.ditch ? terrain.view.ditch.finish : "concrete");
-terrain.colour = (r) => (r.kind === "ditch" ? (DITCH_FINISH[terrain.finishOf(r)] || DITCH_FINISH.concrete).color : r.kind === "tape_line" ? TAPE_COLORS[r.color || ""] : ROADSIDE[r.kind].color);
+terrain.colour = (r) => (r.kind === "ditch" ? (DITCH_FINISH[terrain.finishOf(r)] || DITCH_FINISH.concrete).color : r.kind === "pavement" ? terrain.surfaceOf(r).color : r.kind === "tape_line" ? TAPE_COLORS[r.color || ""] : ROADSIDE[r.kind].color);
 terrain.dash = (r) => (r.kind === "tape_line" && !r.color ? { dashArray: "7 7", lineCap: "butt" } : {}); // red and white: its white edge between
 terrain.ditchText = function (r) {
+  if (r.kind === "pavement") return ` · ${terrain.surfaceOf(r).name.toLowerCase()}`;
   if (r.kind !== "ditch") return "";
   const f = DITCH_FINISH[terrain.finishOf(r)];
   return ` · ${f ? f.name.toLowerCase() : terrain.finishOf(r)} · ${r.depth_m != null ? `${Math.round(r.depth_m * 100)} cm` : t("terrain.ditch.byTerrain")}`;
 };
-// a ditch clicked (on the map, or in the list): its depth and lining in a popup there (the #terrain-ditch box, moved
+// a ditch or a pavement clicked (on the map, or in the list): what can be set of it in a popup there (the #terrain-ditch box, moved
 // into the popup while it is open and back under the panel when it closes)
 const DITCH_HOME = $("terrain-ditch").parentElement;
 terrain.ditchPopup = L.popup({ closeButton: true, autoPan: true, minWidth: 250, className: "ditch-popup" }).setContent($("terrain-ditch"));
@@ -1421,15 +1472,26 @@ terrain.renderDitch = function () {
   const v = terrain.view;
   const r = v && v.runs && terrain.picked !== null ? v.runs[terrain.picked] : null;
   const box = $("terrain-ditch");
-  if (!r || r.kind !== "ditch") {
+  if (!r || !terrain.hasPopup(r)) {
     terrain.picked = null;
     box.hidden = true;
     if (map.hasLayer(terrain.ditchPopup)) map.closePopup(terrain.ditchPopup);
     return;
   }
   box.hidden = false;
+  $("terrain-ditch-rows").hidden = r.kind !== "ditch";
+  $("terrain-pavement-rows").hidden = r.kind !== "pavement";
+  $("terrain-ditch-title").textContent = `${ROADSIDE[r.kind].name}, ${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m`;
+  if (r.kind === "pavement") {
+    const found = PAVEMENT_SURFACE[r.surface_found] || PAVEMENT_SURFACE.asphalt;
+    $("terrain-pavement-surface").replaceChildren(
+      el("option", { value: "", textContent: t("terrain.pavement.found", { surface: found.name.toLowerCase() }) }),
+      ...Object.entries(PAVEMENT_SURFACE).map(([k, f]) => el("option", { value: k, textContent: f.name }))
+    );
+    $("terrain-pavement-surface").value = r.surface || "";
+    return;
+  }
   const about = v.ditch ? v.ditch.depth_m : 0.12;
-  $("terrain-ditch-title").textContent = `${ROADSIDE.ditch.name}, ${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m`;
   const auto = r.depth_m == null;
   $("terrain-ditch-auto").checked = auto;
   const depth = $("terrain-ditch-depth");
@@ -1463,6 +1525,8 @@ $("terrain-ditch-depth").oninput = (e) => ($("terrain-ditch-depth-v").textConten
 $("terrain-ditch-depth").onchange = (e) => terrain.setDitch({ depth_m: Number(e.target.value) / 100 }, t("terrain.ditch.deep", { cm: e.target.value }));
 $("terrain-ditch-finish").onchange = (e) =>
   terrain.setDitch({ finish: e.target.value || null }, t("terrain.ditch.lined", { finish: e.target.value ? DITCH_FINISH[e.target.value].name.toLowerCase() : t("terrain.ditch.stagesOwn") }));
+$("terrain-pavement-surface").onchange = (e) =>
+  terrain.setDitch({ surface: e.target.value || null }, t("terrain.pavement.set", { surface: e.target.value ? PAVEMENT_SURFACE[e.target.value].name.toLowerCase() : t("terrain.pavement.foundOwn") }));
 
 // --- how far from the road a fence or crowd barrier stands (a run's offset_m): the one clicked has a card on the map's
 // right, as a rally item has (rally.js), never over it; × or Esc closes it, and a click beside everything. While one of

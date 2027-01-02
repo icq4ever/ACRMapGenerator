@@ -40,6 +40,7 @@ FALLBACK = {
 GRASS = "#5c5c2d"  # any other texture: the default grass's colour
 # the road and the linings, by surface code (what is not the terrain): their colours in the view
 TARMAC, GRAVEL, SNOW, CONCRETE, PAINT = "#5b5c5f", "#978b77", "#e6ebef", "#a8aaac", "#e4e4e4"
+BEIGE = "#89796a"  # the light asphalt of pavements
 
 
 # the builder's road_edge_open_codes, when its config/visuals.toml cannot be read
@@ -231,9 +232,11 @@ def code_looks() -> dict[str, str]:
     for m, (code, _) in OTHER_MESH_MATERIALS.items():
         if m == "terrain":
             continue
-        if m in ("verge", "verge_edge", "ditch_gravel"):
+        if m in ("verge", "verge_edge", "ditch_gravel", "pavement_gravel"):
             out[code] = "verge"
-        elif m.startswith("ditch_concrete"):
+        elif m in ("pavement_asphalt", "pavement_beige"):
+            out[code] = {"pavement_asphalt": TARMAC, "pavement_beige": BEIGE}[m]
+        elif m.startswith(("ditch_concrete", "pavement", "kerb")):
             out[code] = CONCRETE
         elif m.startswith(("ditch_dirt", "ditch_earth")):
             out[code] = "dirt"

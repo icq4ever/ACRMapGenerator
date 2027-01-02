@@ -219,6 +219,51 @@ def test_bridge_has_guardrails_on_both_sides():
     assert not (plan.ditch_depth["left"][(plan.s >= 100) & (plan.s <= 130)] > 0).any()
 
 
+def test_a_drive_by_a_bridge_leaves_the_bridges_guardrail():
+    from acr_map_generator.process.pavements import Drop, Run
+
+    cl, hw, cf = road()
+    s = np.arange(60.0, 171.0)
+    drops = [Drop(a, a + 0.5, a + 4.5, a + 5.0, 0.02) for a in (94.0, 106.0)]
+    side = [Run(60.0, 170.0, 0.12, 2.0, s, s * 0 + HW, drops=drops)]
+    plan = rs.plan_roadside(
+        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=[{"from_m": 100.0, "to_m": 106.0}],
+        pavements={"left": side, "right": []},
+    )  # fmt: skip
+    g = plan.guardrail["left"]
+    assert g[(plan.s >= 100) & (plan.s <= 106)].all()
+    assert not g[(plan.s > 94) & (plan.s < 99)].any() and not g[(plan.s > 107) & (plan.s < 111)].any()
+
+
+def test_which_drives_open_a_barrier_and_what_is_left_of_it():
+    from acr_map_generator.process.pavements import Drop
+
+    s = np.arange(0.0, 200.0, rs.STEP)
+    span = lambda *ab: np.any([(s >= a) & (s <= b) for a, b in ab], axis=0)  # noqa: E731
+    none = np.zeros(len(s), dtype=bool)
+    drive = [Drop(20.0, 20.5, 29.5, 30.0, 0.02)]
+    gate = span((20, 30))
+    rail = span((6, 44))
+    # by a fall on both sides of the drive, short as they are; not by level ground, nor by a dip
+    assert (rs._open(rail, s, drive, span((6, 16), (34, 44)), none) == span((6, 18), (32, 44))).all()
+    assert not rs._open(rail, s, drive, none, none).any()
+    assert not rs._open(rail, s, drive, span((14, 16)), none).any()
+    # the drive as a whole: open but for a dip in it, wherever it is; shut where the ground falls behind most of it
+    for dip in ((28, 30), (24, 24)):
+        assert not rs._open(rail, s, drive, span(dip), none)[gate].any()
+    assert (rs._open(rail, s, drive, span((22, 44)), none) == rail).all()
+    short = [Drop(21.0, 21.5, 24.9, 25.4, 0.02)]
+    assert not rs._open(rail, s, short, span((22, 22)), none)[span((22, 24))].any()
+    # a fall with a sample just short of one in it is one
+    broken = span((10, 12), (16, 18), (34, 44))
+    assert rs._open(rail, s, drive, broken, none)[span((6, 18))].all()
+    # a wide one, placed by hand: a long fall beside a part of it keeps its barrier there
+    wide = rs._open(span((0, 100)), s, [Drop(20.0, 20.5, 69.5, 70.0, 0.02)], span((50, 100)), none)
+    assert not wide[span((20, 48))].any() and wide[span((50, 100))].all()
+    # a short piece elsewhere is as it was
+    assert rs._open(rail | span((100, 108)), s, drive, none, none)[span((100, 108))].all()
+
+
 class HalfFill(Terrain):
     """The fill on the right only for the first 200 m, level ground beyond."""
 
@@ -535,6 +580,53 @@ def test_rule_kinds_place_some_kinds_and_keep_the_others_as_placed():
     assert rs.plan_roadside(Terrain(), cl, hw, cf, cfg, runs=placed).runs == [
         {"kind": "guardrail", "side": "left", "from_m": 100.0, "to_m": 300.0}
     ]
+
+
+def test_nothing_stands_on_a_pavement():
+    """Walls and rockfaces placed before it are cut out where it is; what keeps a car from a fall stays, on it."""
+    from acr_map_generator.process.pavements import Run
+
+    cl, hw, cf = road()
+    s, on = (
+        np.array([100.0, 300.0]),
+        lambda side: {"left": [], "right": [], side: [Run(100.0, 300.0, 0.1, 2.0, s, s * 0 + HW)]},
+    )
+    k = np.arange(len(cl)) * 2.0
+    inside = (k > 101) & (k < 299)
+    cfg = RoadsideConfig(enabled=True)
+    for kind, got in (("wall", "wall_height"), ("rockface", "rockface")):
+        placed = [{"kind": kind, "side": "left", "from_m": 50.0, "to_m": 200.0}]
+        stands = (
+            getattr(rs.plan_roadside(Terrain(), cl, hw, cf, cfg, runs=placed, pavements=on("left")), got)["left"] > 0
+        )
+        assert stands[(k > 52) & (k < 98)].all() and not stands[inside].any()
+    assert rs.plan_roadside(Coast(20.0), cl, hw, cf, cfg, pavements=on("right")).parapet["right"][inside].all()
+    assert rs.plan_roadside(Terrain(), cl, hw, cf, cfg, pavements=on("right")).guardrail["right"][inside].all()
+
+
+def test_a_barrier_stands_on_the_pavement_and_leaves_a_drive_open():
+    from acr_map_generator.process.pavements import Drop, Run
+
+    class Drive(Terrain):  # level ground beside the road from 196 to 204 m, the fall of Terrain elsewhere
+        def sample(self, e, n):
+            e = np.asarray(e, float)
+            return np.where((np.abs(e - OX - 200) < 5) & (np.asarray(n) < OY), Z0, super().sample(e, n))
+
+    cl, hw, cf = road()
+    s = np.arange(100.0, 301.0)
+    side = [Run(100.0, 300.0, 0.12, 2.0, s, s * 0 + HW, drops=[Drop(197.5, 198.0, 202.0, 202.5, 0.02)])]
+    plan = rs.plan_roadside(Drive(), cl, hw, cf, RoadsideConfig(enabled=True), pavements={"left": [], "right": side})
+    k = np.arange(len(cl)) * 2.0
+    g = plan.guardrail["right"]
+    assert not g[(k > 197) & (k < 203)].any() and g[(k > 150) & (k < 190)].all() and g[(k > 210) & (k < 250)].all()
+    whole = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), pavements={"left": [], "right": side})
+    assert whole.guardrail["right"][(k > 110) & (k < 290)].all()  # a fall there too: kept
+
+    objects = rs.build_objects(whole, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)[0]
+    rails = [o for o in objects["instances"] if o["id"].startswith("guardrail_right")]
+    y = {round(o["transform"]["position"][0]): o["transform"]["position"][1] for o in rails}
+    on, off = [v for x, v in y.items() if 120 < x < 190], [v for x, v in y.items() if 30 < x < 90]
+    assert np.median(on) - np.median(off) == pytest.approx(0.12 - rs.SHOULDER_DZ, abs=0.03)
 
 
 def test_the_crowd_barriers_old_name_is_read_as_the_new_one():
@@ -939,7 +1031,7 @@ def test_generate_places_nothing_while_no_kind_is_turned_on():
     from types import SimpleNamespace
 
     for cfg in (RoadsideConfig(), RoadsideConfig(enabled=True, ditches=False, guardrails=False, parapets=False,
-                                                 walls=False, rockfaces=False)):  # fmt: skip
+                                                 walls=False, rockfaces=False, pavements=False)):  # fmt: skip
         stage = SimpleNamespace(name="x_t", config=SimpleNamespace(roadside=cfg))
         with pytest.raises(ValueError, match="no roadside kind"):
             rs.generate_runs(stage)

@@ -223,7 +223,7 @@ road_edge_detail_m = 0.25
 road_edge_wear_m = 0.08
 road_edge_wander_m = 0.1
 road_edge_wander_every_m = 2.5
-road_edge_not_over = ["concrete", "paint", "rock"]
+road_edge_not_over = ["concrete", "pavement", "pavement_asphalt", "pavement_beige", "pavement_cobbles", "pavement_gravel", "paint", "rock"]
 road_edge_open_codes = ["DitchEarth", "DB0+", "VergeEdge"]
 # fork extension, textured without DR2 textures (IR stages): roadside posts like French delineators instead of the physics
 # debug colour (needs the ground bake's MIC writer, else the [materials] posts colour stays), and with a ground bake,
@@ -245,6 +245,26 @@ ground_look_DitchGravel = "gravel"
 ground_look_DitchEarth = "earth"
 ground_concrete_texture = "/Game/Environments/MonteCarloShared/TileableMaterialsTextures/T_ConcreteWall01_B"   # 2048 DXT1 sRGB, not VT
 ground_concrete_tile_m = 2
+# ACRMapGenerator's pavements beside the road and their kerbs, both PM_SurfaceTarmacSmooth to drive on: the kerb in the light
+# concrete of the ditches, the pavement behind it in the game's smooth pale slabs (6 rows in a repeat: 50 cm each)
+ground_look_Kerb = "concrete"
+ground_look_Pavement = "pavement"
+ground_pavement_texture = "/Game/Environments/RallyShared/TileableMaterialsTextures/T_StonePavementUmkiahog_B"   # 2048 DXT1 sRGB, not VT
+ground_pavement_tile_m = 3
+# ... of another surface than slabs: Sisteron's grey road asphalt, Alsace's coarse brownish one for beige ones, dark cobbles (12 x 8 in a
+# repeat), Greece's soil and gravel
+ground_look_PavementAsphalt = "pavement_asphalt"
+ground_look_PavementBeige = "pavement_beige"
+ground_look_PavementCobbles = "pavement_cobbles"
+ground_look_PavementGravel = "pavement_gravel"
+ground_pavement_asphalt_texture = "/Game/Environments/MonteCarloShared/AsphaltTextures/T_MonteCarlo_AsphaltRoad_01_C"   # 2048 DXT1 sRGB, not VT
+ground_pavement_asphalt_tile_m = 3
+ground_pavement_beige_texture = "/Game/Environments/AlsaceShared/AsphaltTextures/T_AlsaceAsphalt1_C"   # 2048 DXT1 sRGB, not VT
+ground_pavement_beige_tile_m = 3
+ground_pavement_cobbles_texture = "/Game/Environments/RallyShared/TileableMaterialsTextures/T_StonePavementSciodjp_B"   # 2048 DXT1 sRGB, not VT
+ground_pavement_cobbles_tile_m = 1.5
+ground_pavement_gravel_texture = "/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_01_BC"
+ground_pavement_gravel_tile_m = 2
 ground_gravel_texture = "/Game/Environments/WalesShared/TerrainTextures/T_GravelOnSoil_00_BC"   # 2048 DXT1 sRGB, not VT
 ground_gravel_tile_m = 2
 # a gravel ditch beside a dirt road (ACRMapGenerator's DitchDirt*, physics PM_SurfaceGravelHard as DitchGravel): Wales' grey

@@ -1,6 +1,9 @@
 """Fetch (step 1): what a stage's data covers for its line as it is now."""
 
+import dataclasses
 import json
+
+import pytest
 
 from acr_map_generator import builds, pipeline
 from acr_map_generator.core import route_store
@@ -27,10 +30,24 @@ def test_fetch_view_none_then_current_then_the_stretch_moved(example_location, m
     assert v["have"] == list(pipeline.FETCH_STEPS)  # what the views are made from
 
     # the trees and buildings: never found is to fetch, out of date is the build's
-    for how, todo in (("missing", ["scenery"]), ("stale", [])):
-        rows = [{"step": n, "state": how if n == "scenery" else "ok"} for n in pipeline.FETCH_STEPS]
-        monkeypatch.setattr(pipeline, "status", lambda s, rows=rows: rows)
-        assert builds.fetch_view("x_t", line)["todo"] == todo
+    for name in ("scenery", "pavements"):
+        for how, todo in (("missing", [name]), ("stale", [])):
+            rows = [{"step": n, "state": how if n == name else "ok"} for n in pipeline.FETCH_STEPS]
+            monkeypatch.setattr(pipeline, "status", lambda s, rows=rows: rows)
+            v = builds.fetch_view("x_t", line)
+            assert v["todo"] == todo
+            assert bool(v.get("can_fetch")) is ((name, how) == ("pavements", "stale"))  # to place them before a build
+    # squares of the ground cover its server did not give: the next Fetch asks for them, none is needed for that
+    rows = [{"step": n, "state": "ok"} for n in pipeline.FETCH_STEPS]
+    rows[pipeline.FETCH_STEPS.index("groundcover")] = {"step": "groundcover", "state": "stale", "waiting": True}
+    monkeypatch.setattr(pipeline, "status", lambda s: rows)
+    v = builds.fetch_view("x_t", line)
+    assert v["state"] == "current" and v["can_fetch"] and "CoSIA" in v["groundcover_failed"]["title"]
+    # the pavements of a stage that has none: the same
+    rows = [{"step": n, "state": "ok"} for n in pipeline.FETCH_STEPS]
+    rows[pipeline.FETCH_STEPS.index("pavements")] = {"step": "pavements", "state": "missing", "waiting": True}
+    v = builds.fetch_view("x_t", line)
+    assert (v["state"], v["todo"], v["can_fetch"]) == ("current", [], True)
     monkeypatch.setattr(pipeline, "status", lambda s: [{"step": n, "state": "ok"} for n in pipeline.FETCH_STEPS])
 
     # a stretch moved about 25 m (not saved yet): that stretch has no data
@@ -225,3 +242,65 @@ def test_a_failed_request_stops_the_rest(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         reader.chunks("u", tmp_path, [(i * 100, 100, 1) for i in range(200)])
     assert len(asked) < 200
+
+
+def test_ground_cover_the_server_did_not_give_is_asked_for_again(example_location):
+    from acr_map_generator.core import manifest
+
+    example_location("ss1")
+    st = load_stage("x_t")
+    step = next(s for s in pipeline.STEPS if s.name == "groundcover")
+    assert pipeline._waiting(st, step) is None
+    m = manifest.load(st.area)
+    m["layers"]["groundcover"] = {"missing": [[1, 2]]}
+    manifest.save(st.area, m)
+    assert "failed at the last Fetch" in pipeline._waiting(st, step)
+
+
+@pytest.mark.parametrize(
+    ("roadside", "used"),
+    [
+        ("", False),
+        ("[roadside]\nenabled = true\n", True),
+        ("[roadside]\nenabled = true\npavements = false\n", False),
+        ("[roadside]\nenabled = true\nruns = []\n", False),
+    ],
+)
+@pytest.mark.parametrize("state", ["stale", "missing"])
+def test_pavements_count_only_for_a_stage_that_has_some(example_location, monkeypatch, roadside, used, state):
+    """Without any, a build neither reads the point cloud for them nor has something left to do; a Fetch measures them."""
+    example_location("ss1")
+    path = load_stage("x_t").path
+    path.write_text(path.read_text(encoding="utf-8") + "\n" + roadside, encoding="utf-8")
+    st, ran = load_stage("x_t"), []
+    monkeypatch.setitem(
+        pipeline.BY_NAME,
+        "pavements",
+        dataclasses.replace(pipeline.BY_NAME["pavements"], run=ran.append, optional=lambda st: True),
+    )
+    monkeypatch.setattr(pipeline, "STEPS", [pipeline.BY_NAME["pavements"]])
+    monkeypatch.setattr(pipeline, "_state", lambda *a: (state, "why"))
+    assert bool(pipeline.status(st)[0].get("waiting")) is not used
+    ir = pipeline.BY_NAME["stage_ir"]
+    prints = {pipeline._fingerprint(st, ir, {"pavements": {"fingerprint": f}}) for f in "ab"}
+    assert len(prints) == (2 if used else 1)  # another measurement makes the Stage IR out of date, or not
+    pipeline.build(st)
+    pipeline.build(st, force=True)
+    assert len(ran) == (2 if used else 0)
+    pipeline.build(st, ["pavements"])
+    pipeline.build(st, ["stage_ir"], only=["pavements"])
+    assert len(ran) == (4 if used else 2)
+
+
+def test_another_centre_line_has_the_pavements_measured_again(example_location, monkeypatch, tmp_path):
+    from acr_map_generator.core import manifest
+
+    example_location("ss1")
+    st = load_stage("x_t")
+    line = tmp_path / "centreline.geojson"
+    monkeypatch.setattr(manifest, "layer_path", lambda area, kind: line if kind == "centreline" else None)
+    seen = [pipeline._pavements_params(st)["line"]]
+    for text in ("one", "its edges changed", "half a fi"):  # told apart without reading it
+        line.write_text(text)
+        seen.append(pipeline._pavements_params(st)["line"])
+    assert seen[0] is None and len(set(seen)) == 4

@@ -16,6 +16,7 @@ def left_out(stage: Stage, trees: list[dict], buildings: list[dict]) -> list[str
     or against one) or "far" (beyond [scenery] max_distance_m, or over the most trees a stage takes). All "" where it
     cannot be told: no centre line yet, or no trees asked for."""
     from ..export import scenery as ex
+    from ..export.roadside import stage_pavements
     from ..process.centreline import centreline_inputs
     from ..process.scenery import town_lookup
 
@@ -23,7 +24,7 @@ def left_out(stage: Stage, trees: list[dict], buildings: list[dict]) -> list[str
     road = centreline_inputs(stage) if trees and cfg.enabled and cfg.trees else None
     if road is None:
         return [""] * len(trees)
-    edge = ex.EdgeDistance(road["cl"], road["hw"])
+    edge = ex.EdgeDistance(road["cl"], stage_pavements(stage, road["cl"], road["s"], road["hw"])[1])
     along = (-cfg.max_distance_m, float(road["s"][-1]) + cfg.max_distance_m)
     by_ref = ex.by_reference()
 

@@ -25,6 +25,7 @@ USES = {
     "pointcloud": "road surface and side roads",
     "imagery": "ground colour",
     "landcover": "ground cover",
+    "groundcover": "pavements and paved ground",
     "landuse": "fields, meadows and forest on the ground",
     "roads": "finding the route",
 }
