@@ -65,6 +65,7 @@ class StageEdit:
     deleted: bool = False  # Delete stage (GUI): left out of the project on Save, its folder into the recycle bin
     # the road's edges drawn, [{side, coords, vertices: [(lon, lat), ...]}] (None: unchanged; a project only)
     road_edges: list[dict] | None = None
+    unread: dict | None = None  # what its route file has that the app does not read (core/newer.py)
 
 
 SIDE_ROAD_COLOR = "#ff8a3d"  # the side roads' line colour in the file (as the app draws them)

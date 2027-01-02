@@ -147,6 +147,8 @@
   "map.leave.help": "Ne pas enregistrer les abandonne : le projet s'ouvrira la prochaine fois tel qu'il a été enregistré.",
   "map.leave.save": "Enregistrer",
   "map.leave.discard": "Ne pas enregistrer",
+  "map.readOnly.banner": "Ce projet nécessite ACR Map Generator {{version}} ou une version plus récente : il est ouvert en lecture seule. Vous pouvez le consulter, mais pas le modifier, le compiler ni l'installer ici. Mettez l'application à jour pour y travailler.",
+  "map.readOnly.refused": "Rien n'a été modifié : ce projet nécessite ACR Map Generator {{version}} ou une version plus récente et il est ici en lecture seule. Mettez l'application à jour pour y travailler.",
   "map.restore.heading": "Modifications non enregistrées de la dernière fois",
   "map.restore.help": "{{name}} a été fermé sans Enregistrer ni Ne pas enregistrer (l'application s'est arrêtée ou a planté, ou une version antérieure à la 0.12.0 l'a fermé) : ces modifications n'ont été ni enregistrées ni abandonnées. Restaurer : elles réapparaissent, pas encore enregistrées, et Enregistrer les garde. Abandonner : le projet tel qu'il a été enregistré.",
   "map.restore.restore": "Restaurer",
