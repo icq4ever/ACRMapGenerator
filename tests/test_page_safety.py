@@ -2,12 +2,14 @@
 
 import base64
 import hashlib
+import json
 import re
 
 import pytest
 from browser_page import WEB, use
 
 from acr_map_generator.core.files import beside
+from acr_map_generator.core.rally import MODELS
 
 BAD = '<img src=x onerror="window.ran=1"><svg onload="window.ran=1"></svg><a href="javascript:window.ran=1">x</a>'
 
@@ -34,6 +36,38 @@ return {{ tip: of(tip), pop: of(pop), sign: of(sign), ran: window.ran || 0,
     assert got["tip"] == got["pop"] == [0, True] and got["ran"] == 0
     assert got["sign"] == [1, True]  # a sign may have a shape, its onload gone
     assert (got["br"], got["cls"], got["badge"], got["node"]) == (1, 1, "color:red", True)  # the app's own marks stay
+
+
+def test_the_rally_items_marks_are_drawn_not_written(tmp_path):
+    """Every kind and model of 3 · Props, as a dot, a badge and seen from above: no tag of the app's own shown as text
+    (#775)."""
+    models = json.dumps({k: {m: list(c) for m, c in v.items()} for k, v in MODELS.items()})
+    got = use(
+        tmp_path,
+        f"""
+await openProject("A");
+const models = {models};
+rally.data = {{ models, livery: {{ model: "france" }} }};
+const written = [], seen = {{ dot: 0, badge: 0, foot: 0, nose: 0, arrow: 0, number: 0 }};
+for (const zoom of [14, 17, 19, 22]) {{
+  map.setMaxZoom(22).setView([42, 9], zoom, {{ animate: false }});
+  for (const kind of Object.keys(RALLY)) {{
+    if (RALLY_LINES.includes(kind)) continue;
+    for (const model of [undefined, ...Object.keys(models[kind] || {{}})]) {{
+      const e = rally.icon({{ kind, model, at: [9, 42], heading: 30 }}, false).createIcon();
+      if (e.textContent.includes("<")) written.push(`${{kind}} ${{model || ""}} at ${{zoom}}`);
+      for (const k of ["dot", "badge", "foot"]) seen[k] += e.classList.contains(`rk-${{k}}`);
+      seen.nose += !!e.querySelector("s[style*='rotate(30deg)'] > i");
+      seen.arrow += !!e.querySelector("u");
+      seen.number += !!e.querySelector("svg text");
+    }}
+  }}
+}}
+return {{ written, seen }};
+""",
+    )
+    assert got["written"] == []
+    assert all(got["seen"].values()), got["seen"]
 
 
 def test_no_script_runs_that_is_not_the_apps(tmp_path):
